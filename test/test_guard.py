@@ -582,7 +582,9 @@ class GuardTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 code, err = self.raw({"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": root})
                 self.assertEqual(code, 0, err)
-        for cmd in ("rm -rf /", "rm -rf /Users", "rm -rf ~", "chmod -R 777 /", "mv ~ /tmp/x",
+        # the folder above the home folder (/Users on a Mac, but anywhere when HOME is elsewhere)
+        homes = os.path.dirname(os.path.expanduser("~"))
+        for cmd in ("rm -rf /", f"rm -rf {homes}", "rm -rf ~", "chmod -R 777 /", "mv ~ /tmp/x",
                     "bash <<'EOF'\nrm -rf durum\nEOF", "sh <<EOF\ntouch durum/isler/x.json\nEOF",
                     "cat > durum/isler/x.json <<'EOF'\n{}\nEOF",
                     # the old text rule is unchanged: a trusted path named as plain text still blocks

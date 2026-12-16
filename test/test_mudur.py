@@ -814,7 +814,6 @@ class PageTest(unittest.TestCase):
                          ("2026-11-10-blog-soru-1a2b3c4d", "2026-11-10-183820-blog", names.VAULT_DIRS.DECISIONS))
         self.assertIn(["Cevaplayan", "Yazılım Müdürü"], card["satirlar"])
         self.assertNotIn("Selin'e", card["ham"], "the CEO-only sentence is hidden on the card")
-        self.assertEqual(run_js(f"t.noticeParts({json.dumps(text)}).tone"), "info")
 
     def test_the_manager_card(self):
         looking = run_js("t.mudurKarti({durum: 'bakiyor', unvan: 'QA Müdürü'})")

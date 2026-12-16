@@ -2,6 +2,8 @@
 
 **English** · [Türkçe](README.tr.md)
 
+*"Ofis" is Turkish for "office"; the project was born in Turkish, and its page and its CEO speak English or Turkish.*
+
 Ofis is an AI office that runs on your own Mac. You talk to one "CEO" — a Claude Code session — in a web page. The CEO
 turns your requests into jobs, starts a Claude Code background session for each job in the right project folder, and
 brings you their questions and results. The server proves every piece of work with a shell command of its own before
@@ -10,10 +12,14 @@ as a note in your Obsidian vault.
 
 It is a local Python server (standard library only) plus a single web page with a 3D view of the office.
 
-> **Language:** the commands, settings keys, vault folders and job states are English. The page, the vault notes and
-> the CEO's replies are **Turkish** by default; `language: en` (Ayarlar › Genel › Dil / Language) switches the page's
-> main views, the CEO's notices and its replies to English, while the vault notes stay Turkish for now. Most code
-> identifiers are still Turkish; code comments and the developer docs are English.
+> **Language:** the commands, settings keys, vault folders and job states are English. The office's display language is
+> `language` in `office.json`: `en` (the installer's default) or `tr` (Settings › General › Language). With `en`, the
+> **page**, the **CEO's replies**, the CEO's **job lifecycle notices** (finished, stuck, stopped, escalated, questions,
+> workflows, managers), the **prompts of the project sessions and reviewers** and the CEO's own rules are English.
+> **Still Turkish for now:** the vault notes and reports the server writes, some notices (the morning summary, the
+> end-of-day review, schedules, the Video Studio), the role instructions in [`roles/`](roles), and the demo office's data.
+> Most code identifiers are Turkish; code comments and the developer docs
+> are English.
 
 ## Contents
 
@@ -22,7 +28,7 @@ It is a local Python server (standard library only) plus a single web page with 
 - [Requirements](#requirements)
 - [Your Claude account, usage and Anthropic's terms](#your-claude-account-usage-and-anthropics-terms)
 - [Install and first run](#install-and-first-run)
-- [Adding projects (the Ayarlar tab)](#adding-projects-the-ayarlar-tab)
+- [Adding projects (the Settings tab)](#adding-projects-the-settings-tab)
 - [Daily use](#daily-use)
 - [Privacy and safety](#privacy-and-safety)
 - [Configuration reference](#configuration-reference)
@@ -33,9 +39,9 @@ It is a local Python server (standard library only) plus a single web page with 
 
 ## Screenshots
 
-![The demo office: the 3D office, the command desk, the job board and the quality view](docs/screenshots/ofis-demo.gif)
+![The demo office: the 3D office, the command desk, the job board and the quality view](docs/screenshots/office-demo.gif)
 
-A 70-second tour of the demo office: [ofis-demo.mp4](docs/screenshots/ofis-demo.mp4).
+A 70-second tour of the demo office: [office-demo.mp4](docs/screenshots/office-demo.mp4).
 
 All three show the demo office (`?demo=1`: fake data, no backend calls) in Turkish and in English (`?dil=en`).
 
@@ -46,13 +52,13 @@ All three show the demo office (`?demo=1`: fake data, no backend calls) in Turki
 |---|---|
 | ![The office](docs/screenshots/office-tr.png) | ![The office](docs/screenshots/office-en.png) |
 
-**The command desk (Komuta masası)** — the CEO chat, who is working right now, and the decision cards you answer:
+**The Command desk (Komuta masası)** — the CEO chat, who is working right now, and the decision cards you answer:
 
 | Türkçe | English |
 |---|---|
 | ![The command desk](docs/screenshots/command-desk-tr.png) | ![The command desk](docs/screenshots/command-desk-en.png) |
 
-**The job board (İşler)** — queued, running and finished jobs with their progress:
+**The job board, the Jobs tab (İşler)** — queued, running and finished jobs with their progress:
 
 | Türkçe | English |
 |---|---|
@@ -83,9 +89,9 @@ hands it a short summary of open work.
 
 ### Projects
 
-A project is a folder on your computer registered in `office.json` (you add it on the page's **Ayarlar** tab). Each job
-runs as its own Claude Code background session in that folder, with the job's model, effort, budget and call limit. The
-session gets a contract with the brief, the project's rules and its role, and reports back through `bin/office.py report`.
+A project is a folder on your computer registered in `office.json` (you add it on the page's **Settings** (Ayarlar)
+tab). Each job runs as its own Claude Code background session in that folder, with the job's model, effort, budget
+and call limit. The session gets a contract with the brief, the project's rules and its role, and reports back through `bin/office.py report`.
 The server's "post office" accepts a report only from the job's own session and folder.
 
 One project is built in: `arge`, the office's research desk (see [The Ar-Ge room](#the-ar-ge-room)).
@@ -100,7 +106,7 @@ Every job is a note in the vault under `Office/Jobs/`. The folder follows the st
 | `Jobs/Active/` | `starting`, `running`, `awaiting-decision` (a question is open), `in-review`, `checking` (the server runs its Check) |
 | `Jobs/Finished/` | `done`, `stuck`, `cancelled`, `failed` (could not start) |
 
-A job is written as a short Turkish brief: a title, **Goal** (what is true when done), **Why**, **Constraints**,
+A job is written as a short brief in the office's language: a title, **Goal** (what is true when done), **Why**, **Constraints**,
 **Out of scope** and **Check** (the proof command), plus the optional **Context** (where
 the relevant code lives) and **Files to touch** (files it is expected to touch) when they are known.
 
@@ -123,7 +129,8 @@ Each job gets a tier (`tier`). The tier picks the model, the effort, the default
 | `general` | reading, summarising, research (default) | sonnet | medium | 40 | $1.50 |
 | `easy` | mechanical, read-only: run a given command and report | haiku | low | 15 | $0.30 |
 
-On the page the models appear as staff ranks: Stajyer (Haiku), Uzman (Sonnet), Kıdemli (Opus), Genel Müdür (Fable).
+On the page the models appear as staff ranks: Intern (Haiku), Specialist (Sonnet), Senior (Opus) and General Manager
+(Fable) — in Turkish Stajyer, Uzman, Kıdemli and Genel Müdür.
 Each job also gets a specialisation (`backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`, `docs`,
 `security`, `general`), chosen by deterministic rules from the brief; its role instructions live in [`roles/`](roles). The server keeps verified lessons
 per specialisation and hands them to new jobs.
@@ -158,7 +165,7 @@ A workflow runs one piece of work as a chain of step jobs. Templates live in [`w
 - A **risk classifier** decides how many reviewers must agree: changes to authentication, payments, CI, migrations,
   build files or agent instructions are high risk and also get a **security reviewer**; docs- or tests-only changes are
   low risk.
-- A **hakem** (referee, one small Claude call) checks each serious finding and drops false or pre-existing ones. Only
+- A **referee** (hakem, one small Claude call) checks each serious finding and drops false or pre-existing ones. Only
   confirmed findings send the code back to the session (at most 2 rounds). If no external reviewer answers, a Claude
   review takes over.
 - The last step is **your approval card**: evidence first (how it was tested, what the Check proved and did not, the
@@ -185,28 +192,28 @@ only with your approval.
 
 ### The Ar-Ge room
 
-The built-in `arge` project is a read-only research desk.
+The built-in `arge` project ("Ar-Ge" is Turkish for R&D; the **R&D room** on the page) is a read-only research desk.
 
 - Once a day the server does a free check (no model call): the CLI versions of `claude`, `codex`, `opencode` and the
   list of free OpenCode models, compared with the previous day.
 - Research jobs (a daily schedule, if you set one up) write an Ar-Ge report to `Office/Research/`; every claim must have a
   source link.
-- **Yakala**: write `yakala: <url>` in the chat, or use the Yakala box on the Komuta masası for a link or a small
-  `.txt` / `.md` / `.pdf` file, and one research job reads it and recommends *kullan* (use), *fikir al* (take the idea) or *geç* (skip).
+- **Capture** (Yakala): write `yakala: <url>` in the chat, or use the Capture box on the Command desk for a link or a
+  small `.txt` / `.md` / `.pdf` file, and one research job reads it and recommends *kullan* (use), *fikir al* (take the
+  idea) or *geç* (skip).
 
 ### The Video Studio
 
-A room that makes videos for any project, using an external engine
-([videoGenerator](https://github.com/denizaydogdu/videoGenerator): OpenAI script and images, ElevenLabs voice and music,
-ffmpeg). It is **off by default** (`office.json` `studio.enabled`). The engine's repository is not public yet, so the
-studio cannot be used outside the author's machine for now.
+A room that makes videos for any project, using an external engine (OpenAI script and images, ElevenLabs voice and
+music, ffmpeg). It is **off by default** (`office.json` `studio.enabled`). The engine is not public yet, so the studio
+cannot be used outside the author's machine for now.
 
-- Each project that may ask for videos has a **studio profile** on the Ayarlar tab: its YouTube channel, its content
+- Each project that may ask for videos has a **studio profile** on the Settings tab: its YouTube channel, its content
   types (name, description, Shorts 9:16 or long 16:9), style, voice and language. A request names one of its types.
 - Ask the CEO ("make a video for myapp about …"). The server writes the script and a cost estimate and opens a card;
   the video is made **only after your yes** on that card. Any other answer re-writes the script with your note (at most
   twice).
-- The finished video plays in the page's **Stüdyo** panel, and a report note goes to `Office/Studio/`.
+- The finished video plays in the page's **Studio** (Stüdyo) panel, and a report note goes to `Office/Studio/`.
 - The engine spends **real money**, unlike Claude usage: caps of $2 per video and $20 per month by default, checked
   at request, approval and start, with the money reserved before every paid run; the page shows it apart from usage.
 - v1 never uploads anything; YouTube publishing (with a second approval) is planned.
@@ -217,14 +224,15 @@ studio cannot be used outside the author's machine for now.
 `http://127.0.0.1:8800` shows a 3D office (three.js, vendored) where each project has a team room and each job is a
 robot at a desk. Around it:
 
-- the **CEO chat** and the **Komuta masası** (command desk) with the CEO's steps, the decision cards and announcements;
+- the **CEO chat** and the **Command desk** (Komuta masası) with the CEO's steps, the decision cards and announcements;
 - a decision bell, "who is working now", per-job progress lines;
-- tabs: **İşler** (job board), **Raporlar**, **Kalite** (the scorecard), **Zamanlanmış** (schedules), **Son olanlar**
-  (event timeline) and **Ayarlar** (settings);
-- rooms for the server status ("Sunucu odası": computer load and your domains), Ar-Ge, and the reviewers;
-- the **Stüdyo** panel: video requests, their state, the real-money total and a player for finished videos;
+- tabs: **Jobs** (İşler, the job board), **Reports** (Raporlar), **Quality** (Kalite, the scorecard), **Scheduled**
+  (Zamanlanmış), **Recent events** (Son olanlar) and **Settings** (Ayarlar);
+- rooms for the server status (the **Server room**, Sunucu odası: computer load and your domains), the R&D room and the
+  reviewers;
+- the **Studio** (Stüdyo) panel: video requests, their state, the real-money total and a player for finished videos;
 - optionally (`npc_chat`, off by default), a question box on the staff cards: the character answers in its role's
-  voice from the office's own data, with one tool-less call to the Stajyer model.
+  voice from the office's own data, with one tool-less call to the Intern model.
 
 `?demo=1` shows a demo office with fake data, `?hafif=1` lowers the render quality for slower machines.
 
@@ -232,7 +240,8 @@ robot at a desk. Around it:
 
 - **macOS.** Autostart uses a launchd LaunchAgent, and parts of the server use macOS commands. Other systems are not
   supported.
-- **Python 3.9 or newer**, standard library only. Nothing to `pip install`.
+- **Python 3.9 or newer**, standard library only: the office itself needs nothing from `pip`. The one exception is the
+  optional API credit (below), which runs jobs through the Claude Agent SDK in a separate virtual environment.
 - **Claude Code CLI**, logged in, with a Claude subscription or API access. The `claude` command must be on `PATH`.
 - **An Obsidian vault.** The office writes into one folder of it (`Office/`). Obsidian itself only needs to be installed
   if you want to read the notes there; the page opens notes with `obsidian://` links.
@@ -252,8 +261,8 @@ your own login; it never reads, stores or forwards your Claude login or its toke
   source, this section is only a summary.
 - **Usage.** Ofis runs several sessions at once (the CEO, up to three jobs, reviewers, daily Ar-Ge runs). Anthropic
   states that Pro and Max usage limits assume ordinary, individual use, so a busy office reaches your plan's limits
-  quickly. A Max plan is the realistic minimum; for heavy use, run jobs on your own API key (`office.json`
-  `api_credit`, off by default), which Anthropic bills to you.
+  quickly. A Max plan is the realistic minimum. For heavy use you can run jobs on your own API key instead
+  ([the API credit](#optional-the-api-credit), off by default), which Anthropic bills to you.
 - **Claude Code versions.** Ofis uses Claude Code background sessions (`claude --bg`, `claude agents`, `claude stop`).
   A Claude Code update can change them and break Ofis until it is adapted.
 
@@ -262,11 +271,12 @@ answered slowly or not at all, and there is no guarantee that it works on your m
 
 ## Install and first run
 
-One command does the steps below (it asks for the paths and the two names, creates the folders and offers to
-start the server; an existing `office.json` is personal and never overwritten):
+One command does the steps below. It asks the language first (English by default, or Turkish), then the paths and
+the two names (`Owner` and `Office` by default in English), creates the folders and offers to start the server; an
+existing `office.json` is personal and never overwritten:
 
 ```sh
-bash kurulum.sh
+bash install.sh
 ```
 
 Or by hand:
@@ -283,11 +293,14 @@ Or by hand:
 
 2. Edit `office.json`:
 
-   - `vault_folder` — the `Office` folder inside your Obsidian vault, e.g. `~/Documents/Obsidian Vault/Office`;
-   - `owner_name` — your name as the office should call you (1–40 characters; default `Sahip`, "owner");
-   - `office_name` — the office's name shown on the page (default `Ofis`).
+   - `vault_folder` — a dedicated folder for the office **inside** your Obsidian vault, e.g.
+     `~/Documents/Obsidian Vault/Office`. The folder above it is treated as the vault: project folders inside the
+     vault are refused, so never point `vault_folder` at the vault itself, your home folder or `~/Documents`;
+   - `owner_name` — your name as the office should call you (1–40 characters; the example has `Owner`);
+   - `office_name` — the office's name shown on the page (the example has `Office`);
+   - `language` — `en` or `tr` (see the note at the top).
 
-   You can change both names later on the Ayarlar tab.
+   You can change the names and the language later on the Settings tab.
 
 3. Create the folders the example points at — the vault's `Office` folder and the Ar-Ge workspace
    (`projects.arge.path`, `~/ofis-arge` in the example):
@@ -315,7 +328,7 @@ Or by hand:
    python3 bin/server.py
    ```
 
-   It prints `Ofis: http://127.0.0.1:8800` (or the next free port up to 8819). Only one server runs at a time.
+   It prints `Office: http://127.0.0.1:8800` (or the next free port up to 8819). Only one server runs at a time.
 
    Or let macOS start it at every login and restart it after a crash:
 
@@ -328,12 +341,45 @@ Or by hand:
    The autostarted server logs to `~/Library/Logs/office/server.log`. Run `install` again after `claude` or `codex` move
    or your `PATH` changes.
 
-6. Open `http://127.0.0.1:8800`, add a project on the **Ayarlar** tab and say hello to the CEO in the chat. The first
+6. Open `http://127.0.0.1:8800`, add a project on the **Settings** tab and say hello to the CEO in the chat. The first
    message starts the CEO session.
 
-## Adding projects (the Ayarlar tab)
+### Optional: the API credit
 
-The **Ayarlar** (settings) tab is the one place to edit projects; you do not need to hand-edit `office.json`. Every save
+By default every Claude session runs on your Claude subscription. With `api_credit` the office can run jobs (and, if
+you choose it as the default, the CEO, the managers and the reviewers' Claude calls) on prepaid Anthropic API credit
+instead — real money, shown apart from subscription usage. It needs three things the repository cannot set up for
+you:
+
+1. A Python virtual environment with the Claude Agent SDK (the SDK needs a newer Python than the office; see its
+   documentation):
+
+   ```sh
+   python3 -m venv ~/.venvs/claude-sdk
+   ~/.venvs/claude-sdk/bin/pip install claude-agent-sdk
+   ```
+
+2. Your API key in the macOS Keychain, under the item the runner reads (`-w` given last makes `security` prompt for
+   the key, so it stays out of your shell history):
+
+   ```sh
+   security add-generic-password -a anthropic -s anthropic-api-key -w
+   ```
+
+   The key is never put in an environment, a file or a log; see
+   [`docs/developer/security.md`](docs/developer/security.md) for what protects it and what does not. A key of a
+   dedicated Console workspace with a low monthly spend limit is the safest choice.
+
+3. The `api_credit` block in `office.json`: `enabled: true`, `python` = the venv's python
+   (`~/.venvs/claude-sdk/bin/python`), `total_usd` = the credit you bought and `expires` (optional) — the page shows an
+   **estimate** of what is left, since no API returns the balance. `default` (`subscription` or `api`) is what a new
+   job uses; a queued job can be switched on the page. A job whose credit cannot cover it starts on the subscription.
+
+This path is newer and less tested than the subscription path; start with a small credit.
+
+## Adding projects (the Settings tab)
+
+The **Settings** (Ayarlar) tab is the one place to edit projects; you do not need to hand-edit `office.json`. Every save
 replaces the file atomically and the running server picks it up within seconds. The CEO gets a short notice about
 each change.
 
@@ -341,14 +387,14 @@ each change.
 
 | Field | Meaning |
 |---|---|
-| Proje adı | the project name: lower-case letters, digits and `-`, starts with a letter or digit, at most 40 characters; cannot be renamed later; `office` is reserved |
-| Klasör yolu | the project folder, an absolute path (`/…` or `~/…`), e.g. `~/Dev/blog` |
-| Açıklama | one-line description (required, at most 300 characters) |
-| Proje kuralları | the project's rules for every job (`notes`, up to 2000 characters) |
-| Gelişmiş → Hassas yollar | extra sensitive path globs that make a change high risk in review |
-| Gelişmiş → Durup sorması gerekenler / Asla yapmaması gerekenler / Teslim biçimi | where the project stops and asks, what it never does, how it delivers |
-| Gelişmiş → Domainler | host names (e.g. `blog.example.com`) that the Sunucu odası checks for HTTPS, certificate expiry and DNS |
-| Stüdyo profili | the project's Video Studio profile: YouTube channel, content types (one per line: `ad \| bicim \| açıklama`), style, voice, language; empty = the project cannot ask for videos |
+| Project name (Proje adı) | the project name: lower-case letters, digits and `-`, starts with a letter or digit, at most 40 characters; cannot be renamed later; `office` is reserved |
+| Folder path (Klasör yolu) | the project folder, an absolute path (`/…` or `~/…`), e.g. `~/Dev/blog` |
+| Description (Açıklama) | one-line description (required, at most 300 characters) |
+| Project rules (Proje kuralları) | the project's rules for every job (`notes`, up to 2000 characters) |
+| Advanced → Sensitive paths | extra sensitive path globs that make a change high risk in review |
+| Advanced → When it must stop and ask / Things it must never do / How to deliver | where the project stops and asks, what it never does, how it delivers |
+| Advanced → Domains | host names (e.g. `blog.example.com`) that the Server room checks for HTTPS, certificate expiry and DNS |
+| Studio profile | the project's Video Studio profile: YouTube channel, content types (one per line: `ad \| bicim \| açıklama`), style, voice, language; empty = the project cannot ask for videos |
 
 **A folder is refused when it:**
 
@@ -373,19 +419,19 @@ run.
 
 ## Daily use
 
-**Chat with the CEO.** Write what you want in plain Turkish. The CEO adds jobs, tells you who got the work and reports
+**Chat with the CEO.** Write what you want in plain words, in the office's language. The CEO adds jobs, tells you who got the work and reports
 the result when the job is done. For a new feature it first asks three short questions (who needs it, how we will know
 it worked, what is out of scope).
 
 **Decision cards.** When a project asks something, a workflow needs approval, or the CEO needs a yes or no, a card
-appears under "CEO soruyor" and the bell counts it. Answer on the card (a button for each option, or free text). Your
+appears under **CEO asks** (CEO soruyor) and the bell counts it. Answer on the card (a button for each option, or free text). Your
 answer reaches the waiting session; a second answer to the same card is refused.
 
 **Scheduled jobs.** Ask for recurring work ("every weekday at 09:00 …"). The CEO shows you the exact schedule (what,
-project, days and time, budget per run, Check) and adds it only after your yes. The Zamanlanmış tab lists them. A
+project, days and time, budget per run, Check) and adds it only after your yes. The Scheduled tab lists them. A
 schedule pauses itself after two failed runs in a row.
 
-**Announcements.** "Duyuru yap" on the Komuta masası sends one message to every running project session — only now,
+**Announcements.** "Make an announcement" on the Command desk sends one message to every running project session — only now,
 for today, for this week or until a date.
 
 **Morning summary.** Every morning (default 08:30, `morning_summary`) the server writes `Office/Summaries/<date>.md`:
@@ -396,10 +442,12 @@ the gist in two or three sentences.
 it adds one review job whose suggestions go into `Office/EndOfDay/`; code fixes still need your word.
 
 **Usage, not spending.** Every amount is shown as **tokens first, then the API-equivalent dollars**, e.g.
-`182 bin token · API karşılığı ~$0.41`. On a Claude subscription nothing is billed per job; the dollars are an estimate
+`182K tokens · API equivalent ~$0.41`. On a Claude subscription nothing is billed per job; the dollars are an estimate
 at API list prices and budgets are usage caps. Optionally, the top bar can show your plan's 5-hour and weekly usage
-limits: set `plan_limits.enabled` and let your own Claude Code statusline script write `~/.claude/ofis/limitler.json`
-(`{"five_hour": {"used_percentage", "resets_at"}, "seven_day": {…}, "saved_at"}`); the office only reads that file.
+limits and warn the CEO at 80 % and 95 % (`plan_limits`, on in the example; `warn` sets the thresholds). Nothing
+shows until your own Claude Code statusline script writes `~/.claude/ofis/limitler.json` (`plan_limits.file` changes
+the path) as `{"five_hour": {"used_percentage", "resets_at"}, "seven_day": {…}, "saved_at"}`; the office only reads
+that file, and without it the setting has no effect.
 
 **Obsidian.** Job notes, decisions (`Office/Decisions/`), reports and the scorecard are all plain Markdown with
 `[[wikilinks]]`; links on the page open them in Obsidian. Notes the server writes are for reading — change state only
@@ -447,7 +495,7 @@ through `xargs` or taken from a program's output. MCP or plugin tools are checke
 rules, unless denied outright. Every session runs as the same OS user, so a project session that really tried could
 act as the CEO; that is why a session's text is always treated as data and why the server acts only on its own records.
 With no `private_folders` set, nothing marks your vault as holding private notes. Treat these protections as guard rails,
-not as a sandbox. Details: [`docs/gelistirici/guvenlik.md`](docs/gelistirici/guvenlik.md).
+not as a sandbox. Details: [`docs/developer/security.md`](docs/developer/security.md).
 
 **Network.** The server binds `127.0.0.1` only, checks the `Host` and `Origin` headers, and every POST needs a token
 injected into the page. Besides Claude and Codex, only the free reviewers (the diff), the Ar-Ge research (web
@@ -462,15 +510,16 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 |---|---|
 | `office_name` | the office's name on the page |
 | `owner_name` | your display name in every text the office writes |
-| `language` | the page's and the CEO's language: `tr` (default) or `en` — English for the page's main views, server texts it shows, the job lifecycle's CEO notices (finished / stuck / stopped / escalated, workflows, managers) and the CEO's replies (Ayarlar › Genel › Dil / Language) |
+| `language` | the office's display language: `en` (the example and the installer's default) or `tr` (also used when the key is missing); see the note at the top for what it covers (Settings › General › Language) |
 | `ceo_session` | the CEO session's name (`office-ceo`) |
 | `ceo_rotation` | when to start a fresh CEO session: context size, cold cache, a new day |
-| `vault_folder` | the `Office` folder in your Obsidian vault |
-| `projects` | the project registry: `path`, `description`, `notes` (+ optional `sensitive_paths`, `lead`, `server_room`); edit on the Ayarlar tab |
+| `vault_folder` | a dedicated folder for the office inside your Obsidian vault (its parent is treated as the vault) |
+| `projects` | the project registry: `path`, `description`, `notes` (+ optional `sensitive_paths`, `lead`, `server_room`); edit on the Settings tab |
 | `tiers` | per tier: `model`, `effort`, default budget `budget_usd` |
 | `default_tier` | the tier when none is given (`general`) |
 | `default_budget_usd` | budget for a tier without `budget_usd` |
 | `default_max_calls` | model-call limit per tier |
+| `limit_warning_ratio` | the share of a job's budget or call limit at which its session is told once to report now (0.7; 0 = off) |
 | `max_running`, `max_running_per_project`, `max_queued_per_project` | dispatcher limits |
 | `ladder`, `max_escalations` | the escalation order after two failed Checks, and how often |
 | `quota_fallback` | backup model when a model hits its quota |
@@ -485,49 +534,56 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `end_of_day` | the end-of-day review: on/off, evening window, budget |
 | `memory_health` | the daily read-only health check of the vault notes |
 | `model_proposal` | thresholds for the scorecard's model proposals and pilots |
-| `office_scene` | the scene's lunch hour and the office time zone (`time_zone`, default: the system's) |
+| `office_scene` | the scene's lunch hour, work hours and the office time zone (`time_zone`, default: the system's) |
 | `advisor_pilot`, `hard_job_advisor` | an advisor model for code jobs: an A/B pilot (off) and for hard jobs |
-| `capture` | the Yakala inbox: on/off, budget per item, hourly limit, file size |
+| `capture` | the Capture (Yakala) inbox: on/off, budget per item, hourly limit, file size |
 | `studio` | the Video Studio (edited by hand): on/off, real-money caps `video_usd` (2) and `monthly_usd` (20), engine folder, timeout, `fake` dry mode |
-| `studio_profiles` | each project's studio profile (edited on the Ayarlar tab) |
-| `npc_chat` | NPC chat: ask a staff character a short question from its card (off by default; on/off and hourly limit on the Ayarlar tab) |
+| `studio_profiles` | each project's studio profile (edited on the Settings tab) |
+| `npc_chat` | NPC chat: ask a staff character a short question from its card (off by default; on/off and hourly limit on the Settings tab) |
 | `prompt_audit` | the prompt audit that runs when a tier's model changes |
-| `plan_limits` | the plan usage pill and its warning thresholds |
+| `plan_limits` | the plan usage pill: `enabled`, warning thresholds `warn` (80, 95), optional `file` |
 | `privacy` | your privacy rules (see above) |
+| `api_credit` | run sessions on prepaid API credit instead of the subscription (off; see [the API credit](#optional-the-api-credit)): `enabled`, `default`, `total_usd`, `expires`, `per_job_cap_usd`, `per_ceo_message_cap_usd`, `python`, `billing_url` |
 
 Optional keys, not in the example: `check_timeout_s` (900), `morning_summary` (`"08:30"`), `max_pending_approvals` (2),
 `workflow_probation_runs` (3), `codex_timeout_s` (900), `codex_bin` / `opencode_bin` / `agy_bin` (else found on `PATH`),
-`orphan_session_hours` (3). The full list with every detail is in [`docs/GELISTIRICI.md`](docs/GELISTIRICI.md#files).
+`orphan_session_hours` (3). The full list with every detail is in [`docs/DEVELOPER.md`](docs/DEVELOPER.md#officejson-keys).
 
 ## Running the tests
 
 ```sh
-python3 test/hepsi.py            # everything, in parallel (run this before a commit)
-python3 test/hepsi.py --hizli    # skip the slow tests
-python3 test/hepsi.py web npc    # only test files whose name contains a word
-python3 -I test/test_ofis.py     # one file
+nice -n 10 python3 -I test/test_ofis.py   # one file: run the files of what you changed while you work
+python3 test/hepsi.py                     # everything, in parallel: run it before you open a pull request
+python3 test/hepsi.py --fast              # skip the slow tests
+python3 test/hepsi.py web npc             # only test files whose name contains a word
 ```
+
+The full suite uses at most 4 workers and runs each file under `nice -n 10`.
 
 Never use `python3 -m unittest`: the `test` folder collides with Python's own `test` package. The tests of the page
 run the JavaScript with `node` and are skipped when node is missing. No browser is needed.
 
 ## Troubleshooting
 
-**A job stays queued: "Claude bu projenin klasörüne henüz güvenmiyor".** Claude Code does not trust the folder yet. Run
-`cd <folder> && claude` once and accept the prompt (the Ayarlar tab shows the command). The job then starts by itself.
+**A job stays queued: "Claude does not trust this project's folder yet".** Claude Code does not trust the folder yet.
+Run `cd <folder> && claude` once and accept the prompt (the Settings tab shows the command). The job then starts by
+itself.
 
-**"ofis: HATA Obsidian … notlarına erişilemiyor".** The server cannot read the vault folder. Check that `vault_folder`
-exists. If it does and the server was started by launchd, macOS privacy is blocking it: open System Settings → Privacy
-& Security → Full Disk Access, add the python binary the message names (its real path; press ⌘⇧G to type it), then run
-`python3 bin/autostart.py install` again. `python3 bin/autostart.py status` shows the error of the latest start.
+**"office: ERROR Obsidian notes cannot be read (…)".** The server cannot read the vault folder; it stays up, but jobs,
+decisions and notes cannot be read. Check that `vault_folder` exists. If it does and the server was started by
+launchd, macOS privacy is blocking it: open System Settings → Privacy & Security → Full Disk Access, add the python
+binary the message names (its real path; press ⌘⇧G to type it), then run `python3 bin/autostart.py install` again.
+`python3 bin/autostart.py status` shows the error of the latest start.
 
 **The server does not start.**
 
-- `ayar dosyası bulunamadı` — there is no `office.json` yet: `cp office.example.json office.json` and edit it.
-- `office.json needs 'ceo_session', 'vault_folder' and 'projects'` — one of these keys is missing.
-- `office.json'daki 'privacy.…' hatalı` — your privacy rules have the wrong shape; fix the named field.
-- A JSON parse error — the file is not valid JSON (a missing comma, a trailing comma).
-- `Ofis server already running` — another server is running (maybe the autostarted one); this one exits.
+- `office: settings file not found: …` — there is no `office.json` yet:
+  `bash install.sh`, or `cp office.example.json office.json` and edit it.
+- `office: office.json needs 'ceo_session', 'vault_folder' and 'projects'` — one of these keys is missing.
+- `office: 'privacy.…' in office.json is invalid: …` — your privacy rules have the wrong shape; fix the named field.
+- `office: office.json cannot be read: not valid JSON (line …, column …)` — a missing or trailing comma, usually.
+- `office: Ofis server already running (… is held); this process exits` — another server is running (maybe the
+  autostarted one).
 
 While `office.json` is broken, the guard hook also blocks the tool calls of Claude Code sessions in this folder.
 
@@ -545,7 +601,7 @@ The next message to the CEO then starts a fresh session with a handoff note.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The developer reference is [`docs/GELISTIRICI.md`](docs/GELISTIRICI.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). The developer reference is [`docs/DEVELOPER.md`](docs/DEVELOPER.md).
 
 ## License
 

@@ -8,6 +8,8 @@
 # Claude Code local caches and personal settings
 /.claude/tsc-cache/
 /.claude/settings.local.json
+# The owner's local CEO rules for this machine (Claude Code reads them next to CLAUDE.md)
+/CLAUDE.local.md
 # Python
 __pycache__/
 *.pyc

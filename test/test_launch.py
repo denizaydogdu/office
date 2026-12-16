@@ -675,8 +675,8 @@ class LaunchTest(unittest.TestCase):
                 with self.assertRaises(launch.Refused) as ctx:
                     launch.load(path)
                 msg = str(ctx.exception)
-                self.assertTrue(msg.startswith(f"ofis.json okunamadı: geçerli JSON değil (satır {line},"), msg)
-                self.assertIn("düzelt", msg)
+                self.assertTrue(msg.startswith(f"ofis.json cannot be read: not valid JSON (line {line},"), msg)
+                self.assertIn("Fix the file", msg)
 
     def test_a_file_that_is_not_utf8_is_a_clear_refusal(self):
         path = os.path.join(self.tmp.name, "ofis.json")
@@ -684,7 +684,7 @@ class LaunchTest(unittest.TestCase):
             f.write(b'{"ceo_session": "\xff"}')
         with self.assertRaises(launch.Refused) as ctx:
             launch.load(path)
-        self.assertIn("ofis.json okunamadı", str(ctx.exception))
+        self.assertIn("ofis.json cannot be read", str(ctx.exception))
 
 
 class EnglishNamesTest(LaunchTest):

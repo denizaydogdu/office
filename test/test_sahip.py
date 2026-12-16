@@ -181,6 +181,19 @@ class NameTest(unittest.TestCase):
         self.assertEqual(sahip.ad({"sahip_adi": "Ali"}), "Ali")
         self.assertEqual(sahip.ad(), "Selin")  # no file
 
+    def test_the_default_follows_the_language(self):
+        self.assertEqual(sahip.ad({"language": "en"}), "Owner")
+        self.assertEqual(sahip.ad({"dil": "en", "sahip_adi": ""}), "Owner")
+        self.assertEqual(sahip.ad({"language": "en", "owner_name": "Ali"}), "Ali")
+        self.assertEqual(sahip.ad({"language": "tr"}), "Sahip")
+        self.assertEqual(sahip.ad({}), "Sahip")
+        self.write({"language": "en"})
+        self.assertEqual(sahip.ad(), "Owner")
+        self.write({"language": "tr"})
+        self.assertEqual(sahip.ad(), "Sahip")
+        os.environ[sahip.ENV] = "Selin"  # the tests' name still fills in a missing key first
+        self.assertEqual(sahip.ad({"language": "en"}), "Selin")
+
     def test_a_broken_file_keeps_the_default(self):
         with open(sahip.CONFIG, "w", encoding="utf-8") as f:
             f.write("{bozuk")

@@ -17,7 +17,7 @@
     <button class="menu-btn" id="menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="Menü" data-t-aria-label="Menü"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
     <div class="brand"><span class="brand-ad" id="brand-ad">Ofis</span><span class="menu-bolum" id="menu-bolum"></span></div>
     <div class="topbar-right">
-      <button class="pill pill-btn" id="live-pill" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="calisanlar" title="Şu an iş başında"><span class="live-dot" aria-hidden="true"></span><span id="live-text">bağlanıyor…</span><span class="live-count" id="live-count" aria-hidden="true"></span></button>
+      <button class="pill pill-btn" id="live-pill" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="calisanlar" title="Şu an iş başında" data-t-title="Şu an iş başında"><span class="live-dot" aria-hidden="true"></span><span id="live-text">bağlanıyor…</span><span class="live-count" id="live-count" aria-hidden="true"></span></button>
       <!-- The owner's Claude plan usage limits (web/limitler.js limitPill); hidden without data; text only. A click opens
            the usage popup (GET /api/kullanim, web/limitler.js kullanimGorunumu; owner decision 2026-11-16) -->
       <span class="uyari-kap limit-kap">
@@ -345,7 +345,7 @@
             </div>
             <div class="ayar-alan">
               <label class="ayar-etiket" for="ayar-f-path" data-t="Klasör yolu">Klasör yolu</label>
-              <input class="input" id="ayar-f-path" type="text" maxlength="1024" spellcheck="false" placeholder="~/Dev/proje" aria-describedby="ayar-f-path-ipucu ayar-f-path-hata">
+              <input class="input" id="ayar-f-path" type="text" maxlength="1024" spellcheck="false" placeholder="~/Dev/proje" data-t-placeholder="~/Dev/proje" aria-describedby="ayar-f-path-ipucu ayar-f-path-hata">
               <p class="ayar-ipucu" id="ayar-f-path-ipucu" data-t="Projenin bilgisayardaki klasörü; / ya da ~ ile başlar.">Projenin bilgisayardaki klasörü; / ya da ~ ile başlar.</p>
               <p class="ayar-hata" id="ayar-f-path-hata" hidden></p>
             </div>
@@ -387,7 +387,7 @@
               </div>
               <div class="ayar-alan">
                 <label class="ayar-etiket" for="ayar-f-domainler" data-t="Domainler">Domainler</label>
-                <textarea class="input" id="ayar-f-domainler" rows="2" spellcheck="false" placeholder="ornek.com" aria-describedby="ayar-f-domainler-ipucu ayar-f-domainler-hata"></textarea>
+                <textarea class="input" id="ayar-f-domainler" rows="2" spellcheck="false" placeholder="ornek.com" data-t-placeholder="ornek.com" aria-describedby="ayar-f-domainler-ipucu ayar-f-domainler-hata"></textarea>
                 <p class="ayar-ipucu" id="ayar-f-domainler-ipucu" data-t="Sunucu odasının izlediği alan adları; yalnız ad (https:// ya da yol yok).">Sunucu odasının izlediği alan adları; yalnız ad (https:// ya da yol yok).</p>
                 <p class="ayar-hata" id="ayar-f-domainler-hata" hidden></p>
               </div>
@@ -408,11 +408,11 @@
             <h4 class="ayar-form-baslik" id="ayar-studyo-form-baslik"></h4>
             <div class="ayar-alan">
               <label class="ayar-etiket" for="ayar-s-youtube_kanali"><span data-t="YouTube kanalı">YouTube kanalı</span> <span class="ayar-istege" data-t="(isteğe bağlı)">(isteğe bağlı)</span></label>
-              <input class="input" id="ayar-s-youtube_kanali" type="text" maxlength="200" spellcheck="false" placeholder="https://www.youtube.com/@kanal">
+              <input class="input" id="ayar-s-youtube_kanali" type="text" maxlength="200" spellcheck="false" placeholder="https://www.youtube.com/@kanal" data-t-placeholder="https://www.youtube.com/@kanal">
             </div>
             <div class="ayar-alan">
               <label class="ayar-etiket" for="ayar-s-dil" data-t="Video dili">Video dili</label>
-              <input class="input ayar-sayi" id="ayar-s-dil" type="text" maxlength="10" spellcheck="false" placeholder="tr">
+              <input class="input ayar-sayi" id="ayar-s-dil" type="text" maxlength="10" spellcheck="false" placeholder="tr" data-t-placeholder="tr">
             </div>
             <div class="ayar-alan">
               <label class="ayar-etiket" for="ayar-s-ses"><span data-t="Ses kimliği (ElevenLabs)">Ses kimliği (ElevenLabs)</span> <span class="ayar-istege" data-t="(isteğe bağlı)">(isteğe bağlı)</span></label>
@@ -424,7 +424,7 @@
             </div>
             <div class="ayar-alan">
               <label class="ayar-etiket" for="ayar-s-turler" data-t="İçerik türleri">İçerik türleri</label>
-              <textarea class="input" id="ayar-s-turler" rows="4" spellcheck="false" placeholder="dilek-hikayesi | shorts | Bir dileğin kısa, sıcak hikâyesi" aria-describedby="ayar-s-turler-ipucu"></textarea>
+              <textarea class="input" id="ayar-s-turler" rows="4" spellcheck="false" placeholder="dilek-hikayesi | shorts | Bir dileğin kısa, sıcak hikâyesi" data-t-placeholder="dilek-hikayesi | shorts | Bir dileğin kısa, sıcak hikâyesi" aria-describedby="ayar-s-turler-ipucu"></textarea>
               <p class="ayar-ipucu" id="ayar-s-turler-ipucu" data-t="Her satıra bir tür: ad | biçim (shorts ya da uzun) | açıklama.">Her satıra bir tür: ad | biçim (shorts ya da uzun) | açıklama.</p>
             </div>
             <p class="ayar-hata" id="ayar-studyo-hata" role="alert" hidden></p>

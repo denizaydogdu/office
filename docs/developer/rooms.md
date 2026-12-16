@@ -2,7 +2,7 @@
 
 > Moved verbatim from the CEO's `CLAUDE.md` on 2026-11-13 (split approved by the owner). In this text "you" is the
 > CEO session. A section named in quotes ("see …") may live in another file: the index in
-> [`../GELISTIRICI.md`](../GELISTIRICI.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
+> [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
 ## Announcements (duyurular)
@@ -55,7 +55,7 @@ Plan "Sonraki iş (5)", owner decision 2026-11-12. `bin/sistem.py`, read-only.
   cloudflare: true|false}`, optional; nobody invents one. Until a list exists the IT ekibi's card says "Domain
   listesi henüz yok — Ar-Ge ilk çalışmasında soracak". The owner enters the domains himself on the page's **Ayarlar** tab
   (a project's "Gelişmiş" → Domainler, host names only; bin/ayarlar.py validates them and keeps `email_domain` /
-  `cloudflare`; see `sayfa.md` "Ayarlar"); the CEO no longer writes this key by hand — when the owner names domains in
+  `cloudflare`; see `page.md` "Ayarlar"); the CEO no longer writes this key by hand — when the owner names domains in
   the chat, tell him to add them there. The server's domain loop (`DomainKontrol`, its
   own thread, reads `office.json` again every pass) checks every registered domain every 6 hours and contacts nothing
   else: HTTPS (a HEAD request with a 5 s timeout: the status code; days until the TLS certificate expires, `ssl`), DNS
@@ -90,7 +90,7 @@ Plan "Sonraki iş (5)", owner decision 2026-11-12. `bin/sistem.py`, read-only.
   - **Off shift**: the person whose day shift ended at 16:00 stays as a colleague while its own office hours last
     (`personelSaati`: seeded within ±20 min of the end): its desk `sunucu-masa-2`, lunch, ordinary staff breaks
     (`personelRotasi`). The night person goes to the **Otel** at 08:00, the evening person at 24:00; the others stay at
-    the Otel (see "The Otel" in [`sahne.md`](sahne.md); before 2026-11-14 they went "home"); the walk crosses the street on its crosswalk — "The street" there). Without
+    the Otel (see "The Otel" in [`scene.md`](scene.md); before 2026-11-14 they went "home"); the walk crosses the street on its crosswalk — "The street" there). Without
     office hours (`mesai: ""`, the demo) the person of the previous shift stays (never after a night shift).
   - **Shift changes** at 08:00 / 16:00 / 24:00: the incoming person walks in from the Otel to the desk (one first seen
     on this page load comes out of the lift); the outgoing one ("nöbeti devretti · otele gidiyor") — and a colleague
@@ -273,7 +273,7 @@ module doc of `bin/studyo.py`; in short:
 ## Project sorumlusu notes (Office/Projects)
 Plan "Sonraki iş (7)", owner decision 2026-11-12; `bin/sorumlu.py`. Every registered project (except the `arge` workspace)
 has a sorumlu, for now with the generic name "<proje> sorumlusu". Projects are added, changed and removed on the
-page's **Ayarlar** tab (`sayfa.md` "Ayarlar"); a new project's note appears within a minute (the 60 s thread).
+page's **Ayarlar** tab (`page.md` "Ayarlar"); a new project's note appears within a minute (the 60 s thread).
 - **The note** `Office/Projects/<proje>.md` is written by the server (a thread every 60 s; deterministic, no clock in the
   text, atomic, only when its text changed, never through a link, never outside `Office/Projects`, never a forbidden
   project). Sections: Proje (description, folder base name), **Proje kuralları** (`office.json` `projects.<P>.notes`,
@@ -308,4 +308,4 @@ hours; never two for one day (the state `state/summary/son.json` and the note it
 note. Its family needs one `index.md` row: add it once. The note starts with a short "## Kısaca" table (Dün biten,
 Kontrol geçen, Dünkü harcama, Bekleyen karar, Takılan, Bugün sırada, Sunucu odası), then the sections. A section "Dünkü gün sonu
 değerlendirmesi" names yesterday's end-of-day note `[[EndOfDay-YYYY-MM-DD]]` (bad cases, review job) or says the evening
-window was skipped (`gunsonu.dunku`; see "End-of-day review" in `isler.md`).
+window was skipped (`gunsonu.dunku`; see "End-of-day review" in `jobs.md`).

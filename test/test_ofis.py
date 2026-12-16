@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -1159,6 +1160,105 @@ class EnglishNamesTest(OfisTest):
 
 for _name in [n for n in vars(OfisTest) if n.startswith("test_")]:
     setattr(EnglishNamesTest, _name, None)  # the other cases run once, in OfisTest
+
+
+class HelpTest(unittest.TestCase):
+    """`office.py --help` shows only the English commands, sub-actions, choices and flags; the old Turkish spellings
+    still parse (the author's scripts and history use them) but are never listed."""
+
+    @staticmethod
+    def parsers(parser, path=()):
+        yield path, parser
+        for action in parser._actions:
+            if isinstance(action, ofis.argparse._SubParsersAction):
+                seen = set()
+                for name, sub in action.choices.items():
+                    if id(sub) not in seen:  # an alias maps to the same parser
+                        seen.add(id(sub))
+                        yield from HelpTest.parsers(sub, path + (name,))
+
+    @staticmethod
+    def old_spellings():
+        words = set()
+
+        def walk(entries):
+            for entry in entries.values():
+                first = entry.write(names.WRITE)
+                words.update(x for x in entry.spellings() if x != first)
+                walk(entry.sub)
+        walk(names.COMMANDS.entries())
+        flags = set()
+        for entry in names.FLAGS.entries().values():
+            first = entry.write(names.WRITE)
+            flags.update(x for x in entry.spellings() if x != first)
+        return words, flags
+
+    def test_help_lists_no_old_spelling(self):
+        words, flags = self.old_spellings()
+        self.assertIn("ekle", words)
+        self.assertIn("--proje", flags)
+        for path, parser in self.parsers(ofis.build_parser()):
+            text = parser.format_help().replace("'yakala: <url>'", "")  # the chat trigger, not a command
+            with self.subTest(path=path):
+                for flag in flags:
+                    self.assertIsNone(re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", text), flag)
+                for word in words:  # a module's file name (bin/studyo.py) is no command
+                    self.assertIsNone(re.search(r"(?<![\w/-])" + re.escape(word) + r"(?![\w.-])", text), word)
+
+    def test_every_flag_has_a_help_text(self):
+        for path, parser in self.parsers(ofis.build_parser()):
+            for action in parser._actions:
+                if action.option_strings and action.help is not ofis.argparse.SUPPRESS and \
+                        "-h" not in action.option_strings:
+                    with self.subTest(path=path, flag=action.option_strings[0]):
+                        self.assertTrue(action.help, action.option_strings)
+
+    def test_help_texts(self):
+        text = ofis.build_parser().format_help()
+        self.assertNotIn("stuck (stuck)", text)
+        self.assertIn("yakala: <url>", text)  # the chat trigger the CEO answers to (CLAUDE.md)
+        sched = dict(self.parsers(ofis.build_parser()))[("schedule", "add")].format_help()
+        self.assertIn("HH:MM", sched)
+        self.assertIn("mon,tue", sched)
+
+    def test_old_spellings_still_parse_the_same(self):
+        parse = lambda *argv: vars(ofis._canon_args(ofis.build_parser().parse_args(list(argv))))  # noqa: E731
+        self.assertEqual(parse("ekle", "--proje", "x", "--baslik", "t", "--hedef", "g", "--katman", "kod"),
+                         parse("add", "--project", "x", "--title", "t", "--goal", "g", "--tier", "code"))
+        self.assertEqual(parse("zamanla", "ekle", "--ad", "a", "--saat", "09:00", "--gunler", "pzt"),
+                         parse("schedule", "add", "--name", "a", "--time", "09:00", "--days", "mon"))
+        self.assertEqual(parse("akis-karar", "g", "iptal"), parse("workflow-decision", "g", "cancel"))
+
+    def test_a_bad_choice_names_only_the_english_ones(self):
+        with self.assertRaises(ofis.Refused) as ctx:
+            ofis.build_parser().parse_args(["workflow-decision", "g", "nope"])
+        self.assertIn("resume", str(ctx.exception))
+        self.assertNotIn("devam", str(ctx.exception))
+        with self.assertRaises(ofis.Refused) as ctx:
+            ofis.build_parser().parse_args(["nope"])
+        self.assertIn("add", str(ctx.exception))
+        self.assertNotIn("ekle", str(ctx.exception))
+
+
+class StatusLanguageTest(OfisTest):
+    """`status` prints its table head in the office language: Turkish unless office.json says English."""
+
+    def test_turkish_by_default(self):
+        out = self.ok("status")
+        self.assertTrue(out.startswith("DURUM"), out)
+        self.assertIn("(iş yok)", out)
+
+    def test_english(self):
+        self.cfg["language"] = "en"
+        out = self.ok("status")
+        self.assertTrue(out.startswith("STATUS  JOB  PROJECT  TIER/MODEL  TITLE  WAITING"), out)
+        self.assertIn("(no jobs)", out)
+        self.add()
+        self.assertNotIn("(no jobs)", self.ok("status"))
+
+
+for _name in [n for n in vars(OfisTest) if n.startswith("test_")]:
+    setattr(StatusLanguageTest, _name, None)
 
 
 class ContractTest(unittest.TestCase):

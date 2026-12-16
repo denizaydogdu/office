@@ -2,7 +2,7 @@
 
 > Moved verbatim from the CEO's `CLAUDE.md` on 2026-11-13 (split approved by the owner). In this text "you" is the
 > CEO session. A section named in quotes ("see …") may live in another file: the index in
-> [`../GELISTIRICI.md`](../GELISTIRICI.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
+> [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
 ## Workflows (akışlar)
@@ -20,7 +20,7 @@ Start one with `python3 bin/office.py workflow <template> --project P --title "<
 [--why …] [--constraints …] [--out-of-scope …] [--context …] [--files a,b] [--budget USD]` or with `--brief-file
 state/drafts/<name>.json` (fields `project`, `title`, `goal`, `why`, `constraints`, `out_of_scope`, `context`, `files`,
 `check`, `budget`; every step gets `context` / `files` like Goal, see "Context and Files to touch" in
-`isler.md`). It prints the workflow id (`group`,
+`jobs.md`). It prints the workflow id (`group`,
 e.g. `akis-1111-100000-blog`) and the step jobs. Ask the owner the "what not to build" questions first, as for any new
 feature. The steps' tiers come from the template (plan: planning, reviews: review, code: code). The workflow's queued
 steps count as one entry in the project's queue.
@@ -114,6 +114,16 @@ steps count as one entry in the project's queue.
     that at the base commit and the change did not make it reachable): a pre-existing finding never goes to the code
     session and never causes FIX; the card lists it under "Önceden vardı (bu değişiklik getirmedi)". It names each
     finding's bug class; the code session gets the findings grouped by class with "fix every instance of this class".
+  - **The reply words in both languages** (`names.REVIEW_WORDS`): the hakem's, the proof pass's and the round-2
+    reply words are one names area, each entry with its English write form and its Turkish spelling — FINDING / BULGU,
+    VALID / GEÇERLİ, INVALID / GEÇERSİZ, NEW / YENİ, PRE-EXISTING / ÖNCEDEN, CLASS / SINIF, SAME / AYNI,
+    PREVIOUS / ÖNCEKİ, FIXED / DÜZELDİ, NOT FIXED / DÜZELMEDİ, `REFEREE: DONE` / `HAKEM: TAMAM`, PROVED / KANITLADI,
+    NOT PROVED / KANITLAMADI, QUESTION / SORU, ANSWER / CEVAP, `PROOF: DONE` / `KANIT: TAMAM`. The prompt asks for the
+    words of the office's language (`language: en` → the English write form, `denetci.hakem_prompt` in English;
+    otherwise the Turkish text, byte for byte as before), but the parsers (`HAKEM_LINE`, `SAME_LINE`, `PREVIOUS_LINE`,
+    `parse_proof`, `parse_quiz`, …) accept every spelling of every entry (`denetci._folded_forms`: folded to ASCII,
+    any run of spaces or dashes), so a reply that mixes the two languages still parses. A new reply word goes into
+    `REVIEW_WORDS` with both spellings, never as a literal in `bin/denetci.py`.
   - **What the Check proved, and the quiz** (the hakem's extra outputs): the hakem's call also gets the code step's
     Check command (from the trusted copy, quoted as data) and writes 2–5 `KANITLADI: …` and 2–5 `KANITLAMADI: …` lines
     (what the command really shows, what it does not — paths not run, cases not tried); for normal / high risk or a

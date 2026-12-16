@@ -50,8 +50,8 @@ committed. No file was left half-edited.
   board, the payer lines on job cards, and the toggle on queued cards.
 - Docs:
   - `CLAUDE.md` (CEO): the `--api-credit` flag and an "API credit" subsection.
-  - `docs/gelistirici/isler.md`: a new section.
-  - `docs/GELISTIRICI.md`: rows in the files table.
+  - `docs/developer/jobs.md`: a new section.
+  - `docs/DEVELOPER.md`: rows in the files table.
 - Config: `office.json` (git-ignored; rewritten by `json.dump` with indent 2) and `office.example.json` (credit off) both
   have the `api_credit` block.
 - Tests:
@@ -108,7 +108,7 @@ An independent review found 4 MAJOR and 6 MINOR issues; all 10 are fixed, with t
    - The guard refuses Keychain secret reads.
    - The runner refuses to start in a folder whose `.claude/settings*.json` sets `ANTHROPIC_BASE_URL`,
      `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, or `apiKeyHelper`.
-   - `guvenlik.md` documents the honest limits and the owner's optional manual ACL step.
+   - `security.md` documents the honest limits and the owner's optional manual ACL step.
 4. **Credit-cap stop**: the request records `sinir`. `error_max_budget_usd` under a binding credit cap now goes to the
    subscription; a stop at the job's own budget stays the job-limit stop.
 5. `KrediYok` covers the credit's own reasons. Any other start failure makes the job `stuck` with the real reason
@@ -123,5 +123,5 @@ An independent review found 4 MAJOR and 6 MINOR issues; all 10 are fixed, with t
 10. A run that ended in an error before the CLI sent anything (`mesaj_sayisi` 0), with no tool used, goes to the
     subscription. This applies to any run, not only run 1, because otherwise the job waits forever.
 
-Owner's manual step (optional): see `guvenlik.md` "The API credit's key in the Keychain". Neither the office nor a
+Owner's manual step (optional): see `security.md` "The API credit's key in the Keychain". Neither the office nor a
 session runs it.

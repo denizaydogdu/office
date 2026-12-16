@@ -24,7 +24,7 @@ tier (`sozlesme-<tier>.txt`: launch.contract for a sample job of that tier with 
 what a session is told; the per-job project rules, lessons and announcements are data and left out). One cross-process
 lock (flock) covers every change. The job: ONE normal job through the path of `ekle` (ofis.add_job): project `arge`, the
 configured tier, budget, specialisation `analiz`, no Kontrol (a read-only report). Its brief lists the new mapping and
-the exact files to read by absolute path: this repo's CLAUDE.md, roller/*.json, the snapshots, docs/GELISTIRICI.md (only
+the exact files to read by absolute path: this repo's CLAUDE.md, roller/*.json, the snapshots, docs/DEVELOPER.md (only
 if useful), and each registered project's CLAUDE.md / REVIEW.md that exists inside its folder (launch.resolve_project:
 never a forbidden project; never a file under the vault's root). Record `talimat_denetimi: <id>` (records.TALIMAT; never from a note):
 the post office keeps the job out of the Ar-Ge report path and withholds its done notice. Crash safety as in
@@ -410,7 +410,7 @@ def _brief(cfg, item, sozlesmeler, kisa):
         ofis.append(os.path.join(roller, "*.json") + " (hepsi)")
     dosyalar = [f"- {p}" for p in ofis] + [f"- {p}" for p in sozlesmeler]
     if not kisa:
-        dosyalar.append(f"- {os.path.join(ROOT, 'docs', 'GELISTIRICI.md')} (yalnız gerekirse)")
+        dosyalar.append(f"- {os.path.join(ROOT, 'docs', 'DEVELOPER.md')} (yalnız gerekirse)")
     dosyalar += [f"- {path} ({p} · {kind})" for p, kind, path in proje_dosyalari(cfg)]
     hedef = (neden + "Şimdiki eşleme (katman → model):\n" + "\n".join(eslem_satirlari(item.get("eslem") or {})) +
              "\n\nAşağıdaki dosyalardaki talimatları bu modeller için denetle. Okunacak dosyalar (YALNIZ OKUMA; "

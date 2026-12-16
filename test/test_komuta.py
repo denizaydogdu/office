@@ -18,9 +18,9 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 NODE = shutil.which("node")
 
 
-def run_k(expr):
+def run_k(expr, dil="tr"):
     """Evaluates `expr` with web/komuta.js imported as `k` (its imports resolve in a temp folder with
-    package.json type=module); returns the JSON-decoded result."""
+    package.json type=module) in the page language dil; returns the JSON-decoded result."""
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "package.json").write_text('{"type": "module"}', encoding="utf-8")
         for name in ("komuta.js", "ofis-sahne.js", "ofis-davranis.js", "ofis-text.js"):
@@ -30,7 +30,7 @@ def run_k(expr):
         code = (f"import * as k from {uri};\n{PRELUDE}\n"
                 f"process.stdout.write(JSON.stringify({expr}));")
         proc = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=30,
-                              cwd=tmp, env=dict(os.environ, TZ="UTC"))
+                              cwd=tmp, env=dict(os.environ, TZ="UTC", OFIS_DIL=dil))
     if proc.returncode != 0:
         raise AssertionError(proc.stderr)
     return json.loads(proc.stdout)
@@ -151,6 +151,35 @@ class StepTextTest(unittest.TestCase):
           k.adimMetni({arac: 'Yeni', hedef: ''}), k.adimMetni(null),
           k.adimMetni({arac: 'Read', hedef: 'a\\u2028b\\nc' + 'x'.repeat(80), ozet: 'okudu'}).length <= 'okudu: '.length + 48]""")
         self.assertEqual(out, ["okudu: Index.md", "çalıştırdı: python3 ofis.py durum", "aradı", "Yeni kullandı", "", True])
+
+    def test_the_server_turkish_verb_never_reaches_an_english_page(self):
+        # bin/adimlar.py sends its Turkish `ozet`; the page draws its own translated word for every tool it knows
+        expr = """[k.adimMetni({arac: 'Read', hedef: 'Index.md', ozet: 'okudu'}),
+          k.adimMetni({arac: 'TodoWrite', hedef: '', ozet: 'yapılacakları güncelledi'}),
+          k.adimMetni({arac: 'Yeni', hedef: '', ozet: 'Yeni kullandı'}),
+          k.ceoSimdiMetni({state: 'busy'}, {arac_simdi: {arac: 'Bash', hedef: 'python3 ofis.py durum', ozet: 'komut çalıştırıyor'}, sure_sn: 190}),
+          k.ceoSimdiMetni({state: 'busy'}, {arac_simdi: {arac: 'ToolSearch', hedef: '', ozet: 'araç arıyor'}, sure_sn: 10}),
+          k.turAltMetni({adim: 4, usd: 0.12, token: 182000, isler: [
+            {note: 'a.md', baslik: 'Login', unvan: 'Kıdemli', akis: '', adim_sayisi: 0},
+            {note: 'b.md', baslik: 'Profile', unvan: '', katman: 'planlama', akis: '', adim_sayisi: 0}]}).isler.map((j) => j.metin)]"""
+        self.assertEqual(run_k(expr, "en"), [
+            "read: Index.md", "updated the to-do list", "used Yeni",
+            "CEO now: working · running a command: python3 ofis.py durum · 3 min",
+            "CEO now: working · searching for a tool · <1 min",
+            ["Job opened: Login → Senior", "Job opened: Profile → planning"]])
+        # Turkish: exactly the server's words, as before
+        self.assertEqual(run_k(expr)[:5], ["okudu: Index.md", "yapılacakları güncelledi", "Yeni kullandı",
+                                           "CEO şu an: çalışıyor · komut çalıştırıyor: python3 ofis.py durum · 3 dk",
+                                           "CEO şu an: çalışıyor · araç arıyor · <1 dk"])
+
+    def test_the_page_knows_every_tool_the_server_names(self):
+        sys.path.insert(0, str(WEB.parent / "bin"))
+        import adimlar
+        expr = ("[" + ", ".join(f"k.adimMetni({{arac: {json.dumps(n)}}})" for n in adimlar.PAST) + "], ["
+                + ", ".join(f"k.simdiMetni({{arac: {json.dumps(n)}}})" for n in adimlar.NOW) + "]")
+        past, now = run_k("[" + expr + "]")
+        self.assertEqual(past, list(adimlar.PAST.values()))
+        self.assertEqual(now, list(adimlar.NOW.values()))
 
     def test_the_ceo_header_line(self):
         out = run_k("""[

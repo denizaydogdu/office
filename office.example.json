@@ -1,7 +1,7 @@
 {
-  "office_name": "Ofis",
-  "owner_name": "Sahip",
-  "language": "tr",
+  "office_name": "Office",
+  "owner_name": "Owner",
+  "language": "en",
   "ceo_session": "office-ceo",
   "ceo_rotation": {
     "enabled": true,
@@ -14,8 +14,8 @@
   "projects": {
     "arge": {
       "path": "~/ofis-arge",
-      "description": "Ar-Ge — ofisin araştırma masası: yeni modeller ve ücretsiz katmanlar, Claude Code / Codex / OpenCode yenilikleri, ofis projeleri için öneriler. Yalnız okuyan araştırma; ürün kodu yok.",
-      "notes": "Read-only research: never change, build or run anything in another project and never write outside this folder. Only the office projects' names and descriptions may leave this machine (web searches, outside services) — never code, file contents, paths or secrets. Every claim carries its source link; inventing facts, versions, prices or terms is forbidden — write 'bilinmiyor' instead. Every model suggestion states its license (commercial use) and its data terms."
+      "description": "Research (Ar-Ge) — the office's research desk: new models and free tiers, Claude Code / Codex / OpenCode news, suggestions for the office's projects. Read-only research; no product code.",
+      "notes": "Read-only research: never change, build or run anything in another project and never write outside this folder. Only the office projects' names and descriptions may leave this machine (web searches, outside services) — never code, file contents, paths or secrets. Every claim carries its source link; inventing facts, versions, prices or terms is forbidden — write 'unknown' instead. Every model suggestion states its license (commercial use) and its data terms."
     }
   },
   "tiers": {
@@ -168,7 +168,7 @@
     "enabled": false,
     "video_usd": 2,
     "monthly_usd": 20,
-    "engine_folder": "~/Dev/videoGenerator",
+    "engine_folder": "~/EDIT-ME/videoGenerator",
     "timeout_s": 1800,
     "fake": true
   },
@@ -213,7 +213,7 @@
     "expires": null,
     "per_job_cap_usd": null,
     "per_ceo_message_cap_usd": 2,
-    "python": "~/.venvs/claude-sdk/bin/python",
+    "python": "~/EDIT-ME/claude-agent-sdk-venv/bin/python",
     "billing_url": "https://platform.claude.com/settings/billing"
   }
 }

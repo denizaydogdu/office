@@ -87,6 +87,7 @@ AD = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 AYRILMIS = names.spellings(names.OFFICE, names.OFFICE_PROJECT)
 YERLESIK = ("arge",)  # built in: the Ar-Ge room's workspace (bin/arge.py PROJE); its folder may change, never removed
 VARSAYILAN_OFIS_ADI = "Ofis"
+VARSAYILAN_OFIS_ADI_EN = "Office"  # the default when the config's language is English (bin/dil.py kod)
 OFIS_ADI_SINIRI = 40
 ACIKLAMA_SINIRI = 300
 NOTLAR_SINIRI = 2000
@@ -278,8 +279,11 @@ def _tek_deger(v, entry, koru=False):
 # --- validation ---
 
 def ofis_adi(cfg):
-    value = (cfg or {}).get(C.OFFICE_NAME)
-    return value.strip() if isinstance(value, str) and value.strip() else VARSAYILAN_OFIS_ADI
+    cfg = cfg if isinstance(cfg, dict) else {}
+    value = cfg.get(C.OFFICE_NAME)
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return VARSAYILAN_OFIS_ADI_EN if dil.kod(cfg) == "en" else VARSAYILAN_OFIS_ADI
 
 
 def ofis_adi_dogrula(value):

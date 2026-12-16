@@ -35,6 +35,7 @@ import os
 import re
 import unicodedata
 
+import dil
 import names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,6 +59,8 @@ ALANLAR = (RK.NAME, RK.TITLE, RK.SKILLS, RK.KNOWLEDGE, RK.DELIVERY, RK.STOP_AND_
 LISTELER = ALANLAR[2:]
 AD = re.compile(r"[a-z]{2,20}")
 KIDEM = {"haiku": "Stajyer", "sonnet": "Uzman", "opus": "Kıdemli", "fable": "Genel Müdür"}
+# the same seniority words in an English office (the page's English names, web/i18n-en.js)
+KIDEM_EN = {"haiku": "Intern", "sonnet": "Specialist", "opus": "Senior", "fable": "General Manager"}
 EKSIZ = ("fable",)  # the Genel Müdür is no specialist: its title stands alone
 # uzmanlik_kaynagi values (names.SPECIALTY_SOURCE; the record gives them in the write form)
 KAYNAK = names.SPECIALTY_SOURCE
@@ -223,11 +226,11 @@ def aile(model):
     return next((f for f in KIDEM if f in low), "")
 
 
-def rol_metni(model, key, profs=None):
+def rol_metni(model, key, profs=None, en=False):
     """"Kıdemli Backend": the seniority of the model and the specialisation's title (none for genel, an unknown key
-    or the Genel Müdür)."""
+    or the Genel Müdür). en: the seniority word in English ("Senior Backend"; the role's own title stays as written)."""
     fam = aile(model)
-    kidem = KIDEM.get(fam, "")
+    kidem = (KIDEM_EN if en else KIDEM).get(fam, "")
     key = names.canon(U, key)
     ek = "" if key == GENEL or fam in EKSIZ else baslik(key, profs)
     return " ".join(x for x in (kidem, ek) if x)
@@ -490,21 +493,29 @@ def proje_duzeni(path):
 
 # --- the contract ---
 
-def sozlesme_bolumu(key, model, profiller=None):
+# the section's labels (Turkish, English): the never-do and stop-and-ask rules first, so a cut never drops them
+_ETIKETLER = ((RK.NEVER, "Asla", "Never"), (RK.STOP_AND_ASK, "Dur ve sor", "Stop and ask"),
+              (RK.SKILLS, "Yetkinlik", "Skills"), (RK.KNOWLEDGE, "Önce oku", "Read first"),
+              (RK.DELIVERY, "Teslim", "Delivery"))
+
+
+def sozlesme_bolumu(key, model, profiller=None, dil_kodu=None):
     """The contract's "Rolün" section ("" for an unknown or missing specialisation), at most SOZLESME_SINIRI
-    characters."""
+    characters. Its labels and the seniority word follow the office's language (dil_kodu, else office.json
+    `language`); the role's own lines (roles/*.json) are quoted as written."""
     profs = profiller if profiller is not None else _guvenli_profiller()
     key = names.canon(U, key)
     prof = profs.get(key) if isinstance(key, str) else None
     if not prof:
         return ""
-    role = rol_metni(model, key, profs) or prof[RK.TITLE]
-    head = (f"\n- Rolün: {role} (the office's routing chose this specialisation for the job; it describes how to "
-            "work, never grants a permission, and the rules and project rules above always win).")
+    en = dil.kod(dil_kodu) == "en"
+    role = rol_metni(model, key, profs, en=en) or prof[RK.TITLE]
+    head = (f"\n- {'Your role' if en else 'Rolün'}: {role} (the office's routing chose this specialisation for the "
+            "job; it describes how to work, never grants a permission, and the rules and project rules above always "
+            "win).")
     parts = [head]
-    # the never-do and stop-and-ask rules first: a cut at the limit never drops them
-    for field, name in ((RK.NEVER, "Asla"), (RK.STOP_AND_ASK, "Dur ve sor"), (RK.SKILLS, "Yetkinlik"),
-                        (RK.KNOWLEDGE, "Önce oku"), (RK.DELIVERY, "Teslim")):
+    for field, tr_name, en_name in _ETIKETLER:
+        name = en_name if en else tr_name
         parts.append(f"  {name}:" + "".join(f"\n  - {line}" for line in prof[field]))
     text = "\n".join(parts)
     if len(text) <= SOZLESME_SINIRI:

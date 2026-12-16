@@ -147,6 +147,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import budget  # noqa: E402
 import dispatcher  # noqa: E402
+import dil  # noqa: E402
 import akis  # noqa: E402
 import duyuru  # noqa: E402
 import studyo  # noqa: E402
@@ -212,9 +213,33 @@ class Refused(Exception):
     pass
 
 
+class _HelpFormatter(argparse.HelpFormatter):
+    """Shows a flag under its write form only (the first option string); the old spellings still parse."""
+
+    def _format_action_invocation(self, action):
+        if not action.option_strings or isinstance(action, argparse._HelpAction):
+            return super()._format_action_invocation(action)
+        first = action.option_strings[0]
+        if action.nargs == 0:
+            return first
+        return f"{first} {self._format_args(action, self._get_default_metavar_for_optional(action))}"
+
+
+_HIDDEN = set()  # the old spellings of commands, sub-actions and choices (build_parser): parsed, never shown
+_LISTED = re.compile(r"\((?:choose from|choices:) ([^)]*)\)")
+
+
 class _Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kw):
+        kw.setdefault("formatter_class", _HelpFormatter)
+        super().__init__(*args, **kw)
+
     def error(self, message):
-        raise Refused(message)
+        # argparse lists every accepted choice in "invalid choice" errors: only the write forms are named
+        def shown(m):
+            items = [x for x in m.group(1).split(", ") if x.strip("'") not in _HIDDEN]
+            return m.group(0).replace(m.group(1), ", ".join(items))
+        raise Refused(_LISTED.sub(shown, message))
 
 
 def _spellings(entry):
@@ -1432,17 +1457,20 @@ def cmd_durum(cfg, durum_dir=None):
         rows.append((m.get(K.STATUS, ""), jobs.stem(j.name), m.get(K.PROJECT, ""),
                      "/".join(x for x in (m.get(K.TIER, ""), m.get(K.MODEL, "")) if x),
                      (m.get(K.TITLE) or "")[:60], waiting))
-    header = ("DURUM", "İŞ", "PROJE", "KATMAN/MODEL", "BAŞLIK", "BEKLEME")
+    english = dil.kod(cfg) == "en"  # the table head follows the office language (office.json `language`)
+    header = ("STATUS", "JOB", "PROJECT", "TIER/MODEL", "TITLE", "WAITING") if english else \
+        ("DURUM", "İŞ", "PROJE", "KATMAN/MODEL", "BAŞLIK", "BEKLEME")
     widths = [max(len(r[i]) for r in rows + [header]) for i in range(len(header))]
     lines = ["  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() for r in [header] + rows]
     if not rows:
-        lines.append("(iş yok)")
+        lines.append("(no jobs)" if english else "(iş yok)")
     return "\n".join(lines) + "\n"
 
 
 def build_parser():
     """The parser of ofis.py / office.py. Every command, sub-action, positional choice and flag is registered in every
-    spelling bin/names.py knows (the write form first, the others as aliases); dests stay the Turkish names so the
+    spelling bin/names.py knows (the write form first, the others as aliases, hidden from the help and from the choices
+    an error lists: _HelpFormatter, _HIDDEN); dests stay the Turkish names so the
     command code reads the same attributes in every write mode. args.command and the sub-actions hold the spelling the
     user typed: main() turns them into the write form (names.canon_command)."""
     C, F = names.COMMANDS, names.FLAGS
@@ -1452,17 +1480,31 @@ def build_parser():
 
     def command(parent, entry, **kw):
         first, *rest = _spellings(entry)
-        return parent.add_parser(first, aliases=rest, **kw)
+        _HIDDEN.update(rest)
+        sub = parent.add_parser(first, aliases=rest, **kw)
+        if parent._choices_actions:  # the help line of the command: its write form, without the aliases
+            parent._choices_actions[-1].metavar = first
+        if parent not in subparsers:
+            subparsers.append(parent)
+        return sub
 
     def flag(parser, entry, skip=(), **kw):
         kw.setdefault("dest", _dest(entry))
+        if "help" not in kw:
+            kw["help"] = flag_help.get(id(entry))
         spellings = [x for x in _spellings(entry) if x not in skip]
         if kw.get("action") not in ("store_true", "store_false", "count"):  # the help shows the write form, not the dest
             kw.setdefault("metavar", spellings[0].lstrip("-").upper().replace("-", "_"))
         return parser.add_argument(*spellings, **kw)
 
     def choices(parent_entry, *attrs):
+        for a in attrs:
+            _HIDDEN.update(_spellings(parent_entry.sub[a])[1:])
         return [x for a in attrs for x in _spellings(parent_entry.sub[a])]
+
+    def shown(parent_entry, *attrs):
+        """The metavar of a positional choice: only the write forms."""
+        return "{" + ",".join(_spellings(parent_entry.sub[a])[0] for a in attrs) + "}"
 
     def brief_flags(parser, files_help):
         flag(parser, F.entries()["PROJECT"])
@@ -1476,6 +1518,33 @@ def build_parser():
         flag(parser, F.entries()["CHECK"])
 
     fe = F.entries()
+    subparsers = []
+    flag_help = {id(fe[attr]): text for attr, text in (
+        ("PROJECT", "the project's name (office.json projects)"),
+        ("TITLE", "the job's title (at most 80 characters)"),
+        ("GOAL", "what is true when the job is done (required unless the brief file gives it)"),
+        ("WHY", "why the work is needed"),
+        ("CONSTRAINTS", "what the work must keep or respect"),
+        ("OUT_OF_SCOPE", "what the work must not do"),
+        ("CHECK", "a shell command the server runs on done; only exit 0 proves the job done"),
+        ("TIER", f"the job's tier: {', '.join(t for t in names.TIER if t != names.TIER.APPROVAL)} "
+                 "(default: office.json's)"),
+        ("MODEL", "the model, overriding the tier's (only when the job really needs it)"),
+        ("EFFORT", "the thinking effort, overriding the tier's (e.g. low, medium, high)"),
+        ("BUDGET", "the usage cap in USD (API equivalent; default: the tier's)"),
+        ("DEPENDS_ON", "jobs that must be done first, comma-separated"),
+        ("GROUP", "a group name: one report when every job of the group is final"),
+        ("CALLS", "the job's model-call limit (default: the tier's)"),
+        ("WORKTREE", "start the job in its own git worktree"),
+        ("PERMISSION_MODE", "the Claude permission mode of the session"),
+        ("SESSION", "your session's name (the office gave it in your contract)"),
+        ("KIND", f"the report's kind: {', '.join(names.REPORT_KINDS)}"),
+        ("RESULT", "the result line written to the job note"),
+        ("NAME", "the schedule's short name (lowercase letters, digits, dashes; never reused)"),
+        ("TIME", "the local time of each run, HH:MM"),
+        ("DAYS", f"the weekdays, comma-separated: {','.join(names.DAYS)} (default: every day)"),
+        ("URL", "the http(s) link to read"),
+    )}
     p = _Parser(prog=cmd_file, description="Job commands of the office.")
     sub = p.add_subparsers(dest="command", required=True, parser_class=_Parser)
     e = command(sub, entries["ADD"], help="add a queued job")
@@ -1520,9 +1589,9 @@ def build_parser():
     u.add_argument("is_", metavar="job")
     u.add_argument("usd", nargs="?")
     flag(u, fe["CALLS"])
-    d = command(sub, entries["RESUME"], help=f"let a stuck ({names.STATUS.STUCK}) job go on in its session")
+    d = command(sub, entries["RESUME"], help="let a stuck job go on in its session")
     d.add_argument("is_", metavar="job")
-    d.add_argument("metin", nargs="?")
+    d.add_argument("metin", nargs="?", help="what the session is told (default: go on)")
     flag(d, fe["FILE"], help=f"text file in {drafts} (deleted on success)")
     sv = command(sub, entries["RELEASE"], help=f"release a held queued job ({F.HOLD})")
     sv.add_argument("is_", metavar="job")
@@ -1543,14 +1612,14 @@ def build_parser():
     wd = entries["WORKFLOW_DECISION"]
     ak = command(sub, wd, help="the owner's decision on a stopped workflow")
     ak.add_argument("grup", metavar="group")
-    ak.add_argument("karar", metavar="decision", choices=choices(wd, "RESUME", "CANCEL"))
+    ak.add_argument("karar", metavar=shown(wd, "RESUME", "CANCEL"), choices=choices(wd, "RESUME", "CANCEL"))
     se = entries["SCHEDULE"]
     z = command(sub, se, help="scheduled jobs (bin/zamanla.py)")
     zs = z.add_subparsers(dest="zamanla_komut", required=True, parser_class=_Parser)
     ze = command(zs, se.sub["ADD"], help="add a schedule (the server adds a job at each due time)")
     flag(ze, fe["BRIEF_FILE"], help=f"JSON brief in {drafts} (deleted on success)")
     flag(ze, fe["NAME"])
-    brief_flags(ze, None)
+    brief_flags(ze, "files each run is expected to touch, comma-separated (only when known)")
     for attr in ("TIER", "MODEL", "EFFORT", "BUDGET", "TIME", "DAYS"):
         flag(ze, fe[attr])
     flag(ze, fe["SELFTEST"], action="store_true", help="every run is an office self-test")
@@ -1567,8 +1636,8 @@ def build_parser():
     flag(du, fe["FILE"], help=f"text file in {drafts} (deleted on success)")
     D = names.DURATION
     flag(du, fe["UNTIL"], default=D.NOW, help=f"{D.NOW} (default), {D.TODAY}, {D.WEEK} or a date YYYY-MM-DD")
-    ya = command(sub, entries["CAPTURE"], help="the owner's captured link -> one Ar-Ge research job (CEO, when the "
-                 f"owner writes '{C.CAPTURE}: <url>')")
+    ya = command(sub, entries["CAPTURE"], help="the owner's captured link -> one Ar-Ge research job (the CEO runs it "
+                 "when the owner writes 'yakala: <url>' in the chat)")
     flag(ya, fe["URL"], required=True)
     flag(ya, fe["NOTE"], dest="not_", help="the owner's one-line note (data)")
     flag(ya, fe["NOTE_FILE"], help=f"the note as a text file in {drafts} (deleted on success)")
@@ -1613,13 +1682,16 @@ def build_parser():
     decide = pe.sub["DECIDE"]
     pak = command(pas, decide, help="the owner's decision on a stopped parallel job")
     pak.add_argument("grup", metavar="group")
-    pak.add_argument("eylem", choices=choices(decide, "MERGE", "RETRY", "CANCEL"))
+    pak.add_argument("eylem", metavar=shown(decide, "MERGE", "RETRY", "CANCEL"),
+                     choices=choices(decide, "MERGE", "RETRY", "CANCEL"))
     pat = command(pas, pe.sub["CLEAN"], help="remove a closed parallel job's worktrees (branches stay)")
     pat.add_argument("grup", metavar="group")
     ap = entries["ADVISOR_PILOT"]
     dp = command(sub, ap, help=f"the advisor pilot: {C.ADVISOR_PILOT.PROPOSE} = its one proposal card (on the owner's "
                  f"word); {C.ADVISOR_PILOT.STATUS} = read-only state")
-    dp.add_argument("eylem", choices=choices(ap, "PROPOSE", "STATUS"))
+    dp.add_argument("eylem", metavar=shown(ap, "PROPOSE", "STATUS"), choices=choices(ap, "PROPOSE", "STATUS"))
+    for action in subparsers:  # the {add,start,…} list in usage lines: the write forms only
+        action.metavar = "{" + ",".join(a.metavar for a in action._choices_actions) + "}"
     return p
 
 

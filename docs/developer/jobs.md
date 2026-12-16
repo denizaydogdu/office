@@ -2,7 +2,7 @@
 
 > Moved verbatim from the CEO's `CLAUDE.md` on 2026-11-13 (split approved by the owner). In this text "you" is the
 > CEO session. A section named in quotes ("see …") may live in another file: the index in
-> [`../GELISTIRICI.md`](../GELISTIRICI.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
+> [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
 ## Jobs (iş notları)
@@ -470,8 +470,8 @@ tests: `test/test_mudur.py`.
   record, one line, ≤ 160 characters) or "<Unvan> cevap veremedi (<why>)" for a fallback — and "hâlâ <sahip>'in cevabını
   bekliyor" while the note is `pending`; the notice's decision line gets " · müdürün <sahip>'e bıraktığı: K". Every
   model- or project-derived text of the summary (titles, the manager's reason, names, suggestions) goes through
-  `ozet._veri`: one line (newlines collapsed), capped, `[` `]` `|` escaped and `](` broken (no `[[x]]`, `![](…)`,
-  `[a](…)`), `<` `>` as entities (no `<img>` fetching remote content in Obsidian), no backticks.
+  `ozet._veri`: one line (newlines collapsed), capped, `[` `]` `|` escaped and `](` broken (no `[[x]]`, `![](https://…)`,
+  `[a](https://…)`), `<` `>` as entities (no `<img>` fetching remote content in Obsidian), no backticks.
 
 ## The dispatcher (starting jobs)
 The server's dispatcher (deterministic code, no model calls) starts queued jobs by itself, oldest first: a `queued`
@@ -900,11 +900,11 @@ for quota / auth / a missing binary, the job does not wait: it starts as a norma
   group reports (`rapor.summarise`: no cost, not a verified job; "Dış kodlayıcı: N iş, X token" apart) and the
   end-of-day review leave its rows out of the Claude figures.
 - **Review**: a workflow whose code step the external coder wrote never gets a free reviewer of the same model family
-  (`akis.independent_panel`, `dis_kodlayici.familya`: "glm", "deepseek", "kimi", …; see `denetim.md`).
+  (`akis.independent_panel`, `dis_kodlayici.familya`: "glm", "deepseek", "kimi", …; see `review.md`).
 - **Its own folders**: `~/.cache/ofis-dis-kodlayici/<job stem>/` (data — its own opencode database and sessions —,
   cache, state, config, tmp; `$OFIS_DIS_ALAN_KOK` in tests), outside this office folder, kept across its runs (`-s`
   needs the data). The shared `~/.local/share/opencode` is neither readable nor writable for it; `"snapshot": false`.
-- **Security**: see `guvenlik.md` "The external coder's sandbox".
+- **Security**: see `security.md` "The external coder's sandbox".
 
 ## The API credit (API kredisi, owner decisions 2026-12-07)
 
@@ -942,7 +942,7 @@ permission mode; only the payer differs. The money is **real**: shown apart from
   goes to the subscription (the `geri_donus` path) only when the credit bound it; otherwise it is the job's own limit
   (the post office's limit stop).
 - **A run that never started** (the runner failed before the CLI sent anything: no key, the SDK or the CLI missing, a
-  refused folder setting — see `guvenlik.md` "The API credit's key"), with no tool used, goes to the subscription the
+  refused folder setting — see `security.md` "The API credit's key"), with no tool used, goes to the subscription the
   same way; it would otherwise wait for a message that never comes.
 - **A run that cannot start for a reason that is not the credit** (no SDK session id, the folder gone, the runner could
   not be started or recorded): the job stops `stuck` with that reason and the CEO gets one notice (`api-hata`); the
@@ -960,7 +960,7 @@ permission mode; only the payer differs. The money is **real**: shown apart from
 - **Secrets**: the server never reads the key. The runner reads it from the Keychain right before the SDK starts (to
   fail early and to mask it); the claude child gets it through `apiKeyHelper` (the same Keychain command), never an
   environment; no file, log, note, command line or page ever holds it. What keeps a session from reading it, and what
-  does not: `guvenlik.md` "The API credit's key in the Keychain". The API
+  does not: `security.md` "The API credit's key in the Keychain". The API
   child gets no subscription token; no subscription child gets `ANTHROPIC_API_KEY` (`yasaklar.claude_ortami`,
   `abonelik_ortami`, `api_ortami`). Tests use a fake SDK and a fake key command (`OFIS_TEST` only).
 - **The CEO on the credit** (`bin/ceo.py` "API credit"): while the credit is on, not expired and its estimate covers
@@ -1117,7 +1117,7 @@ cannot run slash commands, so the office runs it as one read-only Ar-Ge job.
   `ofis.add_job`: project `arge`, the configured tier and budget, specialisation `analysis`, no Check; record
   `prompt_audit: <id>` (records.TALIMAT) — the post office keeps it out of the Ar-Ge report path and withholds its
   done notice. The brief (Turkish, fits `launch.MAX_TASK`; roles collapse to a glob when long) lists the mapping and, by
-  absolute path, this repo's CLAUDE.md, `roles/*.json`, the snapshots, docs/GELISTIRICI.md (only if useful) and each
+  absolute path, this repo's CLAUDE.md, `roles/*.json`, the snapshots, docs/DEVELOPER.md (only if useful) and each
   registered project's CLAUDE.md / REVIEW.md that is a plain file inside its real folder (`launch.resolve_project`:
   never a forbidden project; never under the vault's root; a link out of the folder is dropped). The method: `Skill("claude-api",
   "prompt-audit")` when available, else the same checks by hand. Report: `## Bulgular` (`BULGU: file:line | pattern |
@@ -1158,7 +1158,7 @@ resume`) or remove it; the same notice comes when the stored Check no longer mat
 server writes the note `Office/Schedules/<name>.md` (what, when, next run, last runs with links, paused or not): read
 it, never edit it (display only; the server never reads it back). The page shows the schedules in a small list.
 A run's brief is the definition's with two Ar-Ge placeholders filled at the moment the run is added (`{{last_report}}`,
-`{{projects:a,b}}`; see "Ar-Ge odası" in `gelistirici/odalar.md`); a brief without them is used as written.
+`{{projects:a,b}}`; see "Ar-Ge odası" in `developer/rooms.md`); a brief without them is used as written.
 
 ## End-of-day review (Gün sonu değerlendirme ekibi, owner decision 2026-11-13)
 `bin/gunsonu.py` (thread `GunSonu.run`, every 30 s). Switch and window: `office.json` `end_of_day: {"enabled": true,

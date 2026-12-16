@@ -206,6 +206,26 @@ class SayfaSozluguTest(unittest.TestCase):
     def test_placeholders_match(self):
         self.assertEqual(yer_sorunlari(self.en), [])
 
+    def test_every_page_module_with_texts_is_checked(self):
+        # a web module that draws Turkish text must be in JS_DOSYALARI (or the texts escape the checks above);
+        # the dictionaries and the generated code tables are not page texts
+        disari = {"i18n.js", "i18n-en.js", "names.js"}
+        tr_literal = re.compile("'[^'\\n]*[çğıöşüÇĞİÖŞÜ][^'\\n]*'|\"[^\"\\n]*[çğıöşüÇĞİÖŞÜ][^\"\\n]*\"")
+        missing = []
+        for path in sorted(WEB.glob("*.js")):
+            if path.name in disari or path.name in JS_DOSYALARI:
+                continue
+            code = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
+                             if not line.lstrip().startswith("//"))
+            if JS_CAGRI.search(code) or tr_literal.search(code):
+                missing.append(path.name)
+        self.assertEqual(missing, [])
+
+    def test_no_english_entry_is_written_twice(self):
+        text = (WEB / "i18n-en.js").read_text(encoding="utf-8")
+        keys = re.findall(r'^  ("(?:[^"\\]|\\.)*"):', text, re.M)
+        self.assertEqual(sorted({k for k in keys if keys.count(k) > 1}), [])
+
     def test_the_static_page_marks_its_texts(self):
         html = (WEB / HTML).read_text(encoding="utf-8")
         self.assertIn('data-t="', html)
@@ -219,6 +239,13 @@ class SunucuSozluguTest(unittest.TestCase):
     def setUpClass(cls):
         cls.keys, cls.sorunlar = py_anahtarlari()
 
+    def test_every_module_that_translates_is_checked(self):
+        # a bin module calling dil.t / dil.Metin / dil.N_ / dil.cevir must be in PY_DOSYALARI
+        use = re.compile(r"\bdil\.(?:t|Metin|N_|cevir)\(|\bM = dil\.Metin\b")
+        missing = sorted(p.name for p in BIN.glob("*.py")
+                         if p.name not in PY_DOSYALARI and use.search(p.read_text(encoding="utf-8")))
+        self.assertEqual(missing, [])
+
     def test_no_fstring_keys(self):
         self.assertEqual(self.sorunlar, [])
 
@@ -231,6 +258,22 @@ class SunucuSozluguTest(unittest.TestCase):
 
     def test_placeholders_match(self):
         self.assertEqual(yer_sorunlari(dil.EN), [])
+
+    def test_no_key_is_written_twice(self):
+        # a second entry silently replaces the first (one Turkish word, two English uses: give it one meaning)
+        tree = ast.parse((BIN / "dil.py").read_text(encoding="utf-8"))
+        twice = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Dict):
+                keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+                twice += sorted({k for k in keys if keys.count(k) > 1})
+        self.assertEqual(twice, [])
+
+    def test_the_english_texts_use_the_english_names(self):
+        # the Check (never "Kontrol") and the `ask` card (never `sor`) in every English entry
+        bad = [form for v in dil.EN.values() for form in formlar(v)
+               if isinstance(form, str) and re.search(r"\bKontrol\b|`sor`", form)]
+        self.assertEqual(bad, [])
 
 
 class DilTest(unittest.TestCase):
@@ -412,6 +455,54 @@ class SayfaTest(unittest.TestCase):
                          ["kurucu", "Durum", "Ofis sağlıklı", "masasında · şu an çalışan iş yok",
                           "blog · Kıdemli Backend", "Yazılım Müdürü"])
 
+    def test_the_schedule_tab_follows_the_language(self):
+        import zamanla  # noqa: E402
+        files = ("ofis-text.js",)
+        cases = [list(range(7)), [0, 1, 2, 3, 4], [5, 6], [0, 4], [2]]
+        expr = json.dumps([{"gunler": g, "saat": "09:00", "zaman": "eski"} for g in cases]) + \
+            ".map((s) => ofis_text.zamanlamaMetni(s))"
+        # Turkish: word for word what bin/zamanla.py when_text writes
+        defs = [{zamanla.B.DAYS: [zamanla.DAYS[i] for i in g], zamanla.B.TIME: "09:00"} for g in cases]
+        self.assertEqual(run_js(expr, "tr", files), [zamanla.when_text(d) for d in defs])
+        self.assertEqual(run_js(expr, "en", files), ["every day 09:00", "every weekday 09:00", "weekend 09:00",
+                                                     "Monday, Friday 09:00", "Wednesday 09:00"])
+        self.assertEqual(run_js("ofis_text.zamanlamaMetni({zaman: 'her gün 07:00'})", "en", files), "her gün 07:00")
+        reasons = ["art arda 2 koşu başarısız oldu", "Kontrol kaydı değişmiş", "Selin'in isteğiyle duraklatıldı",
+                   "elle: tatil"]
+        expr = json.dumps(reasons) + ".map((r) => ofis_text.duraklatmaNedeni(r))"
+        self.assertEqual(run_js(expr, "tr", files), reasons)
+        self.assertEqual(run_js(expr, "en", files), ["2 runs in a row failed", "the Check record changed",
+                                                     "paused at Selin's request", "elle: tatil"])
+        # the reasons the page knows are the ones bin/zamanla.py writes
+        code = (BIN / "zamanla.py").read_text(encoding="utf-8")
+        for src in ("art arda {count} koşu başarısız oldu", '"Kontrol kaydı değişmiş"', "isteğiyle duraklatıldı"):
+            self.assertIn(src, code)
+
+    def test_the_answered_refusals_and_the_manager_titles_in_english(self):
+        files = ("ofis-text.js",)
+        server = (BIN / "server.py").read_text(encoding="utf-8")
+        sent = re.search(r'^ALREADY_SENT_TEXT = "(.+)"$', server, re.M).group(1)
+        answered = re.search(r'^ANSWERED_TEXT = "(.+)"$', server, re.M).group(1)
+        expr = (f"[ofis_text.answerResult(409, {{kod: 'cevap-iletildi', error: {json.dumps(sent)}}}).text, "
+                f"ofis_text.answerResult(409, {{kod: 'cevap-iletildi', error: {json.dumps(answered)}}}).text, "
+                "ofis_text.mudurKarti({durum: 'cevapladi', unvan: 'Yazılım Müdürü', cevap: 'x'}).rozet, "
+                "ofis_text.mudurKarti({durum: 'bakiyor', unvan: 'QA Müdürü'}).rozet, "
+                "ofis_text.bolumBasligi('Nasıl geri alınır'), ofis_text.bolumBasligi('Check (evidence)'), "
+                "ofis_text.bolumBasligi('Bilinmeyen')]")
+        self.assertEqual(run_js(expr, "en", files),
+                         ["Your answer to this decision was already delivered; the CEO will update the note.",
+                          "This decision has already been answered.", "Manager's decision · Software Manager",
+                          "QA Manager is looking", "How to undo it", "Check (evidence)", "Bilinmeyen"])
+        self.assertEqual(run_js(expr, "tr", files),
+                         [sent, answered, "Müdür kararı · Yazılım Müdürü", "QA Müdürü bakıyor", "Nasıl geri alınır",
+                          "Kontrol (kanıt)", "Bilinmeyen"])
+        # every section title bin/state.py sends has its English title on the page
+        import state  # noqa: E402
+        titles = sorted({t for v in state.EVIDENCE_OF.values() for t in v})
+        shown = run_js(json.dumps(titles) + ".map((x) => ofis_text.bolumBasligi(x))", "en", files)
+        self.assertEqual([t for t, e in zip(titles, shown) if TR_HARF.search(e) or e == t and t != "Check (evidence)"],
+                         [])
+
     def test_the_approval_buttons_send_what_the_parser_accepts(self):
         import akis  # noqa: E402
         sent = run_js("[i18n.t('Onaylıyorum'), i18n.t('Hayır')]", "en", ("i18n.js",))
@@ -419,6 +510,123 @@ class SayfaTest(unittest.TestCase):
         self.assertTrue(akis.is_approval(sent[0]))
         self.assertFalse(akis.is_approval(sent[1]))
         self.assertIn("submit(T('Onaylıyorum'))", (WEB / "app.js").read_text(encoding="utf-8"))
+
+
+TR_HARF = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
+
+
+def anahtar(*parcalar):
+    """The one bin/dil.py EN key that starts with parcalar[0] and contains the rest."""
+    found = [k for k in dil.EN if k.startswith(parcalar[0]) and all(p in k for p in parcalar[1:])]
+    if len(found) != 1:
+        raise AssertionError(f"{parcalar!r}: {len(found)} keys")
+    return found[0]
+
+
+def yasam_bildirimleri(kod, used=None):
+    """[(name, notice text without the system prefix)] of every job lifecycle template of bin/dil.py in language kod,
+    filled the way bin/postoffice.py, kontrol.py, akis.py, mudur.py and dispatcher.py fill them."""
+    cfg = {"dil": kod}
+    ek = sahip.ekler(cfg)
+    stem = "2026-12-16-101500-blog"
+    v = dict(proje="blog", what=f"Login fix ({stem})", baslik="Login fix", stem=stem, sahip_e=ek["e"],
+             sahip_in=ek["in"], sahip=ek["adi"], cevapla="office.py answer", dk=12, n=2, cikis=1, son="> exit 1",
+             grup="akis-2612-101500-blog", kart="2026-12-16-blog-approval-akis", karar="2026-12-16-blog-soru-1a2b3c4d",
+             middle="", quote_metin="> Which date format?", unvan="Yazılım Müdürü", soru="> Which date format?",
+             cevap_metni="> ISO 8601.", dep="2026-12-16-100000-blog", sinir=2, rapor="> Fixed; 12 tests pass.",
+             eski="easy", yeni_katman="general", yeni="2026-12-16-101600-blog", why="", adim=3, turu="code",
+             devam="office.py workflow-decision g resume", iptal="office.py workflow-decision g cancel",
+             yedek="Uzman (Sonnet)", saat="14:00", metin="Disk full.", arac="Bash", raise_it="`office.py budget x 6`")
+    used = set() if used is None else used
+
+    def t(key, **x):
+        used.add(key)
+        return dil.t(key, cfg, **{**v, **x})
+
+    nok = t("Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı.")
+    step_head = t("{proje} akış adımı bitti ({adim}/{toplam} · {turu})", adim=2, toplam=5)
+    return [
+        ("adim", t(anahtar("{step_head}: {what}."), step_head=step_head) + "\n> Plan written."),
+        ("takildi", t(anahtar("{proje} işi takıldı: {what}. {nok}", "Projenin raporu:"), nok=nok) + "\n> Half done."),
+        ("bitti", t(anahtar("{proje} işi bitti: {what}. Kontrol yok (yalnız")) + "\n> Fixed."),
+        ("takildi", t("{proje} işi takıldı: {what}. Neden:") + "\n> The build is red."),
+        ("durduruldu", t(anahtar("{proje} işi durduruldu:"), stop=t("Oturum durduruldu."),
+                         reason=t("İşin çağrı sınırı aşıldı: {kullanilan} / {sinir} model çağrısı", kullanilan=41,
+                                  sinir=40))),
+        ("kota", t(anahtar("{proje} işi: {stem} üçüncü kez"))),
+        ("kota", t(anahtar("{proje} işi: {stem} kota döndüğü"))),
+        ("izin", t(anahtar("{proje} işi izin onayı bekliyor:"))),
+        ("ilerlemiyor", t(anahtar("{proje} işi ilerlemiyor:"))),
+        ("diger", t(anahtar("{proje} işi Claude ile sürüyor:"), neden="limit")),
+        ("diger", t(anahtar("{proje} işi abonelikle sürüyor:"), neden="limit")),
+        ("diger", t(anahtar("{proje} işi izin onayı istedi:"))),
+        ("takildi", t("{proje} işi takıldı: {baslik} ({stem}). {metin} {sahip_e} sor.")),
+        ("takildi", t("{proje} işi takıldı: {what}. {nok} {sahip_e} bildir.", nok=nok)),
+        ("takildi", t(anahtar("{proje} işi takıldı: {what}. Kontrol çalıştırılmadı"), neden="timeout")),
+        ("bitti", t("{proje} işi bitti: {what}. Kontrol yok. Özet:\n{rapor}")),
+        ("bitti", t(anahtar("{proje} işi bitti: {what}. Kontrol geçti"), n=1)),
+        ("yukseltme", t(anahtar("{proje} işi bir üst katmana taşındı:"))),
+        ("takildi", t(anahtar("{proje} işi takıldı: {what}. Kontrol {n}."))),
+        ("akis-durdu", t(anahtar("{proje} akışı durdu:"), neden=t("bulunamadı"), baslik="Login fix")),
+        ("onay", t(anahtar("{proje} akışı onay bekliyor:"))),
+        ("soru", t(anahtar("{proje} soruyor (karar:"))),
+        ("mudur", t(anahtar("{proje} sorusunu {unvan} cevapladı:"), stem=v["karar"])),
+        ("engel", t(anahtar("{proje} işi bekliyor:"), durum=t("takıldı"))),
+        ("birikti", t(anahtar("Onay bekleyen {n} kart var"), n=3)),
+        ("diger", t(anahtar("{unvan} kotada;"))),
+        ("diger", t(anahtar("{proje} işinin başlatılması doğrulanamadı:"))),
+        ("diger", t(anahtar("{proje} işi sırada bekliyor:"), neden="not trusted")),
+        ("baslatilamadi", t(anahtar("{proje} işi başlatılamadı:"), neden="claude not found")),
+    ]
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class BildirimKartiTest(unittest.TestCase):
+    """Every job lifecycle notice of bin/dil.py, rendered in English on an English page, gets the same chat card as
+    its Turkish twin on a Turkish page (web/ofis-text.js bildirimKarti): kind, tone, links and the same table, its
+    labels translated; no Turkish word left on the English card."""
+
+    @classmethod
+    def setUpClass(cls):
+        files = ("ofis-text.js",)
+        cls.kartlar = {}
+        for kod in ("tr", "en"):
+            notices = yasam_bildirimleri(kod)
+            cls.kartlar[kod] = list(zip(notices, run_js(
+                f"{json.dumps([n for _, n in notices])}.map((x) => ofis_text.bildirimKarti(x))", kod, files)))
+        cls.en = en_sozluk()
+
+    def test_every_template_is_covered(self):
+        # a new lifecycle template must be added to yasam_bildirimleri (and get its English card pattern)
+        used = set()
+        yasam_bildirimleri("en", used)
+        lifecycle = [k for k in dil.EN if re.match(r"\{(proje|step_head|unvan)\}(:| (işi|işinin|akış|akışı|soruyor|"
+                                                    r"sorusunu|kotada)\b)", k) and len(k) > 20]  # not the bare "{proje} işi" label
+        self.assertGreater(len(lifecycle), 25)
+        self.assertEqual([k[:60] for k in lifecycle if k not in used], [])
+
+    def test_the_english_card_matches_the_turkish_one(self):
+        for ((tur, tr_text), tr), ((_, en_text), en) in zip(self.kartlar["tr"], self.kartlar["en"]):
+            with self.subTest(tur=tur, en=en_text[:70]):
+                self.assertEqual(tr["tur"], tur, tr_text[:120])
+                self.assertEqual(en["tur"], tur, en_text[:120])
+                for key in ("tone", "ikon", "is", "karar", "not", "klasor"):
+                    self.assertEqual(en[key], tr[key], key)
+                self.assertEqual([lbl for lbl, _ in en["satirlar"]],
+                                 [self.en.get(lbl, lbl) for lbl, _ in tr["satirlar"]])
+                self.assertEqual(en["etiket"], self.en.get(tr["etiket"], tr["etiket"]))
+                for (lbl, tr_val), (_, en_val) in zip(tr["satirlar"], en["satirlar"]):
+                    if lbl in ("Proje", "İş", "Karar kartı", "Yeni iş", "Akış", "Bekleyen kart"):
+                        self.assertEqual(en_val, tr_val, lbl)
+                if tur != "diger":
+                    shown = [en["etiket"], en["baslik"]] + [x for row in en["satirlar"] for x in row]
+                    self.assertEqual([s for s in shown if TR_HARF.search(str(s)) or "Kontrol" in str(s)], [])
+
+    def test_the_ceo_only_parts_are_hidden_in_english_too(self):
+        for (_, en_text), en in self.kartlar["en"]:
+            with self.subTest(en=en_text[:70]):
+                self.assertNotIn("office.py", en["ham"])
+                self.assertNotRegex(en["ham"], r"\bSelin\b")
 
 
 if __name__ == "__main__":

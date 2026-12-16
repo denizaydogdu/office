@@ -64,8 +64,8 @@ ENTRYPOINT = re.compile(rb'"entrypoint":\s*"([a-z-]{1,20})"')
 OFIS_ADI = re.compile("(?:" + "|".join(re.escape(p) for p in names.spellings(names.OFFICE, names.SESSION_PREFIX))
                       + r")([a-z0-9-]{1,40}?)-\d{4}-\d{6}-[0-9a-f]{4}")  # a job session of any generation
 
-CEO, IS, YAN, GELISTIRICI, JARVIS, DIGER, KUCUK = "ceo", "is", "yan", "gelistirici", "jarvis", "diger", "kucuk"
-ADLAR = {CEO: "CEO", YAN: dil.N_("Müdür ve hakem çağrıları"), GELISTIRICI: dil.N_("Geliştirici oturumu"),
+CEO, IS, YAN, DEVELOPER, JARVIS, DIGER, KUCUK = "ceo", "is", "yan", "gelistirici", "jarvis", "diger", "kucuk"
+ADLAR = {CEO: "CEO", YAN: dil.N_("Müdür ve hakem çağrıları"), DEVELOPER: dil.N_("Geliştirici oturumu"),
          JARVIS: "Jarvis", DIGER: dil.N_("Ofis dışı diğer oturumlar")}  # translated where drawn (dil.t)
 NOT_METNI = dil.N_("Plan yüzdesi tokenlarla birebir orantılı değildir (önbellekten okunan tokenlar daha hafif sayılır); "
              "bu liste kimin en çok kullandığını gösterir, kesin payını değil.")
@@ -237,7 +237,7 @@ def _sinif(kind, proje, oturum_adlari, entry, sid, ceo_name, isler, projeler, di
     if kind == "proje" and not oturum_adlari and entry == "sdk-cli":
         return YAN, ad_(YAN), YAN
     if kind == "ofis" and entry != "sdk-cli":
-        return GELISTIRICI, ad_(GELISTIRICI), GELISTIRICI
+        return DEVELOPER, ad_(DEVELOPER), DEVELOPER
     if kind == "jarvis":
         return JARVIS, ad_(JARVIS), JARVIS
     return DIGER, ad_(DIGER), DIGER

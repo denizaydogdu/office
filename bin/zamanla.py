@@ -410,6 +410,8 @@ def summaries(durum_dir, now):
         last = d["kosular"][-1] if d["kosular"] else None
         # the page's field names stay (phase 3: /api/* fields)
         out.append({"ad": ad, "proje": d[B.PROJECT], "baslik": d.get(B.TITLE, ""), "zaman": when_text(d),
+                    # the same as data (weekday indices, Monday 0; HH:MM): the page writes it in its language
+                    "gunler": [DAYS.index(x) for x in d[B.DAYS]], "saat": d[B.TIME],
                     "sonraki": f"{nxt:{SLOT}}" if nxt else "", "duraklatildi": d["durum"] == PAUSED,
                     "neden": d.get("durdurma_nedeni", "") if d["durum"] == PAUSED else "",
                     "son_is": last["is"] if last else "", "son_sonuc": (last.get("sonuc") or "") if last else "",

@@ -7,7 +7,8 @@ their budget or call limit, runs the jobs' Kontrol (bin/kontrol.py) and writes t
 
 At login it can be started by launchd (bin/autostart.py install). A second server exits 0 ("already running") so
 launchd does not restart it; at start it prints a marker line and, when the vault cannot be read (macOS privacy may
-refuse ~/Documents to a launchd-started python), one Turkish error line that `autostart.py status` shows.
+refuse ~/Documents to a launchd-started python), one error line that `autostart.py status` shows. These terminal
+lines are English for every office (developer-facing); `python3 bin/server.py --help` prints the usage and exits.
 
 Python standard library only. Binds 127.0.0.1. Every request must carry Host 127.0.0.1:<port> or localhost:<port>
 (DNS-rebinding guard). POST additionally needs the exact Origin, Content-Type application/json, a body of at most
@@ -18,6 +19,7 @@ unless ofis.json npc_sohbet.acik is true. The Jarvis gate (bin/jarvis.py:
 GET /.well-known/agent-card.json, POST /a2a with its own bearer key, loopback only, no Origin) is 404 unless ofis.json
 jarvis.acik is true.
 """
+import argparse
 import base64
 import fcntl
 import hashlib
@@ -384,8 +386,8 @@ class App:
             except Exception as e:  # unreadable or not an object: the start's config, said once until it reads again
                 if not getattr(self, "_config_warned", False):
                     self._config_warned = True
-                    print(f"ofis: {os.path.basename(self.config_path)} okunamadı ({type(e).__name__}); "
-                          "başlangıçtaki ayarlar kullanılıyor",
+                    print(f"office: {os.path.basename(self.config_path)} cannot be read ({type(e).__name__}); "
+                          "using the settings from the start",
                           file=sys.stderr, flush=True)
         return self.cfg
 
@@ -1105,8 +1107,9 @@ def make_server(app, ports=PORTS):
 
 
 def vault_problem(cfg):
-    """A Turkish error line when the vault's OFIS folder cannot be read, else None. Started by launchd at login
-    (bin/autostart.py), python may be refused ~/Documents by macOS privacy (TCC): "Operation not permitted"."""
+    """An error line (English: a developer-facing terminal line) when the vault's office folder cannot be read, else
+    None. Started by launchd at login (bin/autostart.py), python may be refused ~/Documents by macOS privacy (TCC):
+    "Operation not permitted"."""
     folder = os.path.expanduser(cfg[names.CONFIG.VAULT_FOLDER])
     try:
         os.listdir(folder)
@@ -1114,10 +1117,10 @@ def vault_problem(cfg):
     except OSError as e:
         reason = e.strerror or type(e).__name__
     python = os.path.realpath(sys.executable)
-    return (f"{autostart.VAULT_ERROR} notlarına erişilemiyor ({folder}): {reason}. Sunucu açık kalır ama işler, "
-            "kararlar ve notlar okunamaz. macOS izin vermiyorsa: Sistem Ayarları > Gizlilik ve Güvenlik > Tam Disk "
-            f"Erişimi'ne {python} ekleyin (ya da Dosyalar ve Klasörler'de Belgeler iznini verin), sonra sunucuyu "
-            "yeniden başlatın.")
+    return (f"{autostart.VAULT_ERROR} notes cannot be read ({folder}): {reason}. The server stays up, but jobs, "
+            "decisions and notes cannot be read. If macOS refuses access: add "
+            f"{python} under System Settings > Privacy & Security > Full Disk Access (or allow Documents under Files "
+            "and Folders), then restart the server.")
 
 
 LOG_FILE = os.path.join(autostart.LOG_DIR, autostart.LOG_NAME)  # the launchd log (bin/autostart.py's plist)
@@ -1177,12 +1180,12 @@ class LogRotator:
             os.truncate(self.path, 0)
             stream = self.stream if self.stream is not None else sys.stdout
             stream.flush()
-            lines = self.header + [f"ofis: günlük {size} bayttı; son kısmı {os.path.basename(old)} dosyasında"]
+            lines = self.header + [f"office: the log was {size} bytes; its last part is in {os.path.basename(old)}"]
             stream.write("".join(line + "\n" for line in lines))
             stream.flush()
             return True
         except OSError as e:
-            print(f"ofis: günlük döndürülemedi: {e}", file=sys.stderr, flush=True)
+            print(f"office: log rotation failed: {e}", file=sys.stderr, flush=True)
             return False
 
     def run(self, stop_event, interval=LOG_CHECK_SECONDS):
@@ -1190,10 +1193,21 @@ class LogRotator:
             self.check()
 
 
-def main(durum_dir=DURUM_DIR):
+def parse_args(argv):
+    """The command line: no options besides --help (the server reads everything else from office.json)."""
+    p = argparse.ArgumentParser(prog="server.py", description=(
+        "The office server: the page on http://127.0.0.1:8800 (or the next free port up to 8819), the post office, "
+        "the dispatcher and the background passes. It takes no options; settings live in office.json. "
+        "To start it at login: python3 bin/autostart.py install."))
+    return p.parse_args(argv)
+
+
+def main(durum_dir=DURUM_DIR, argv=None):
+    if argv is not None:
+        parse_args(argv)  # --help prints the usage and exits before anything starts
     if yasaklar.test_ortami_var():  # the test-only config override (bin/yasaklar.py): never under the live office
-        print("ofis: OFIS_TEST / OFIS_CONFIG ayarlı: bunlar yalnız testler içindir, ofis bu ortamla başlamaz. "
-              "Bu değişkenleri kaldırıp yeniden başlatın.", file=sys.stderr, flush=True)
+        print("office: OFIS_TEST / OFIS_CONFIG are set: they are for the tests only, the office does not start with "
+              "them. Unset them and start again.", file=sys.stderr, flush=True)
         return 1
     rotator = LogRotator()
     rotator.remember(f"{autostart.START_MARKER} (pid {os.getpid()})")
@@ -1202,21 +1216,21 @@ def main(durum_dir=DURUM_DIR):
         lock = acquire_lock(durum_dir)
     except AlreadyRunning as e:
         # exit 0: under launchd (KeepAlive SuccessfulExit=false) a second server must not be restarted in a loop
-        print(f"ofis: {e}; bu süreç kapanıyor", file=sys.stderr, flush=True)
+        print(f"office: {e}; this process exits", file=sys.stderr, flush=True)
         return 0
     config_file = names.config_path(ROOT)  # office.json if it exists, else ofis.json (no test override: refused above)
     try:
         cfg = names.canon_config(launch.load(config_file))  # every spelling of every key -> the write form
     except launch.Refused as e:  # no ofis.json yet (first start) or not an object: a plain line, no traceback
-        print(f"ofis: {e}", file=sys.stderr, flush=True)
+        print(f"office: {e}", file=sys.stderr, flush=True)
         return 1
     akis.announce(durum_dir)  # this process runs workflows (`ofis.py akis` checks it, bin/akis.py)
     paralel.announce(durum_dir)  # and parallel jobs (`ofis.py paralel iste` checks it, bin/paralel.py)
     try:  # review panel snapshots a killed server left behind (bin/denetci.py)
         for folder in denetci.sweep(cfg):
-            rotator.remember(f"ofis: eski denetçi kopyası silindi: {folder}")
+            rotator.remember(f"office: removed an old reviewer snapshot: {folder}")
     except Exception as e:  # never stops the start
-        rotator.remember(f"ofis: denetçi kopyası temizliği yapılamadı: {type(e).__name__}: {e}")
+        rotator.remember(f"office: the reviewer snapshot cleanup failed: {type(e).__name__}: {e}")
     # the vault's error and event record (bin/olaylar.py): errors only, never the request lines
     events = olaylar.Olaylar(os.path.expanduser(cfg[names.CONFIG.VAULT_FOLDER]))
     events.eski_ad_kancasi()  # the first read of each old name per day becomes one event line
@@ -1236,7 +1250,7 @@ def main(durum_dir=DURUM_DIR):
     events.watch("projeler", "teslim", app.postoffice.delivery_errors)  # errors and launch warnings per session
     httpd = make_server(app)
     app.start_threads()
-    rotator.remember(f"Ofis: http://127.0.0.1:{app.port}")
+    rotator.remember(f"Office: http://127.0.0.1:{app.port}")
     print(rotator.header[-1], flush=True)
     events.record("başlangıç", f"sunucu başladı (pid {os.getpid()}, port {app.port})")
     for target in (rotator.run, events.run):
@@ -1314,4 +1328,4 @@ def main(durum_dir=DURUM_DIR):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))

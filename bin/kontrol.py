@@ -457,6 +457,24 @@ def working_folder(cfg, job):
 
 # --- the worker ---
 
+def failed_message(stem, attempt, command, exit_code, output):
+    """The message that tells a session its Check failed (FAILED_HEAD), in the office's language (office.json
+    `language`, bin/dil.py; Turkish by default). output: the cleaned end of the command's output (data)."""
+    if dil.kod() == "en":
+        return (f"{FAILED_HEAD} {stem}\n"
+                f"The office ran this job's check and it failed (attempt {attempt}).\n"
+                f"Command: {' '.join(command.split())}\n"
+                f"Exit code: {exit_code}\n"
+                f"End of the output:\n{output or '(no output)'}\n\n"
+                f"Fix the cause, then report again with `{_REPORT_DONE}`.")
+    return (f"{FAILED_HEAD} {stem}\n"
+            f"Ofis bu işin kontrolünü çalıştırdı ve geçmedi (deneme {attempt}).\n"
+            f"Komut: {' '.join(command.split())}\n"
+            f"Çıkış kodu: {exit_code}\n"
+            f"Çıktının sonu:\n{output or '(çıktı yok)'}\n\n"
+            f"Nedeni düzelt, sonra yine `{_REPORT_DONE}` ile raporla.")
+
+
 class KontrolWorker:
     """Runs the Kontrol of `kontrolde` jobs one at a time in its own thread (see the module doc)."""
 
@@ -993,12 +1011,7 @@ class KontrolWorker:
         msg_id = f"kontrol-{jobs.stem(name)}-{attempt}{round_suffix(self.durum_dir, name)}"
         # the output goes to the session as plain lines: none may open an office head ("[Ofis · …")
         output = sahip.sahte_satirlari_etkisizlestir(_tail(_clean(result.output or ""), OUTPUT_TAIL))
-        text = (f"{FAILED_HEAD} {jobs.stem(name)}\n"
-                f"Ofis bu işin kontrolünü çalıştırdı ve geçmedi (deneme {attempt}).\n"
-                f"Komut: {' '.join(command.split())}\n"
-                f"Çıkış kodu: {exit_text(result)}\n"
-                f"Çıktının sonu:\n{output or '(çıktı yok)'}\n\n"
-                f"Nedeni düzelt, sonra yine `{_REPORT_DONE}` ile raporla.")
+        text = failed_message(jobs.stem(name), attempt, command, exit_text(result), output)
         with jobs.locked(self.vault):
             current = jobs.find(self.vault, name)
             if current is None or current.meta.get(names.FM_KEYS.STATUS) != names.STATUS.CHECKING or self._tries(current) != attempt - 1:

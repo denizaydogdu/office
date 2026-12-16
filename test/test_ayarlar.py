@@ -237,6 +237,14 @@ class NameAndFieldTest(Base):
         self.assertEqual(ayarlar.ofis_adi(names.canon_config({"ofis_adi": "Atölye"})), "Atölye")  # an old file
         self.assertEqual(ayarlar.ofis_adi({C.OFFICE_NAME: 5}), "Ofis")
 
+    def test_the_default_office_name_follows_the_language(self):
+        self.assertEqual(ayarlar.ofis_adi({C.LANGUAGE: "en"}), "Office")
+        self.assertEqual(ayarlar.ofis_adi({C.LANGUAGE: "en", C.OFFICE_NAME: " "}), "Office")
+        self.assertEqual(ayarlar.ofis_adi({C.LANGUAGE: "en", C.OFFICE_NAME: "Atölye"}), "Atölye")
+        self.assertEqual(ayarlar.ofis_adi({C.LANGUAGE: "tr"}), "Ofis")
+        self.assertEqual(ayarlar.ofis_adi(names.canon_config({"dil": "en"})), "Office")  # an old spelling
+        self.assertEqual(ayarlar.ofis_adi(None), "Ofis")
+
 
 class WriteTest(Base):
     def test_key_order_trailing_newline_mode_and_the_job_lock(self):
@@ -665,14 +673,15 @@ class FakeCfgThreadTest(Base):
 
 
 def local_personal_words(example):
-    """The personal values of this machine's own (git-ignored) ofis.json and home folder, lower-cased: none of them may
-    leak into the versioned example. Values the example itself ships (the built-in `arge`, the default names) are left
-    out. On a fresh clone without an ofis.json only the home folder's name is checked."""
+    """The personal values of this machine's own (git-ignored) config — office.json, or the older ofis.json, as
+    names.config_path picks it — and home folder, lower-cased: none of them may leak into the versioned example. Values
+    the example itself ships (the built-in `arge`, the default names) are left out. On a fresh clone without a config
+    only the home folder's name is checked."""
     words = [os.path.basename(os.path.expanduser("~"))]
     try:
-        with open(os.path.join(ROOT, "ofis.json"), encoding="utf-8") as f:
+        with open(names.config_path(ROOT), encoding="utf-8") as f:
             cfg = json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, names.NameConflict):
         cfg = {}
     cfg = names.canon_config(cfg) if isinstance(cfg, dict) else {}
     for name, entry in (cfg.get("projects") or {}).items():
@@ -708,8 +717,15 @@ class ConfigLoadTest(unittest.TestCase):
         self.assertEqual(list(example["projects"]), ["arge"])
         self.assertEqual(example["projects"]["arge"]["path"], "~/ofis-arge")
         self.assertEqual(example[C.FREE_REVIEWER_PROJECTS], [])
-        self.assertEqual(example[C.OFFICE_NAME], "Ofis")
-        self.assertEqual(example[C.OWNER_NAME], "Sahip")
+        self.assertEqual(example[C.OFFICE_NAME], "Office")
+        self.assertEqual(example[C.OWNER_NAME], "Owner")
+        self.assertEqual(example[C.LANGUAGE], "en")  # a fresh install is English (install.sh asks)
+        arge = example["projects"]["arge"]
+        self.assertIsNone(re.search(r"[çğıöşüÇĞİÖŞÜ]", arge["description"] + arge["notes"]))
+        self.assertIn("'unknown'", arge["notes"])
+        # paths the owner must set themselves are visible placeholders, never a developer's own folders
+        self.assertIn("EDIT-ME", example[C.STUDIO][C.STUDIO.ENGINE_FOLDER])
+        self.assertIn("EDIT-ME", example[C.API_CREDIT][C.API_CREDIT.PYTHON])
         self.assertNotIn(C.JARVIS, example)  # off when missing (jarvis.ayar); kept out of the public example
         self.assertTrue(example[C.VAULT_FOLDER].startswith("~/"))
         launch.load(example_path())  # loads like a real one

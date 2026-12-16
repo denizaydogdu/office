@@ -48,7 +48,7 @@ How a run works (no Claude session, no `claude --bg`):
 - Stop: `ofis.py iptal` / `bitir` call durdur(): SIGTERM to the wrapper's process group (it kills opencode's group),
   then SIGKILL. The office's limits in dollars and calls do not apply (no Claude usage); the run's own timeout does.
 
-Security (Claude's deny rules and bin/guard.py do not cover opencode): see docs/gelistirici/guvenlik.md "The external
+Security (Claude's deny rules and bin/guard.py do not cover opencode): see docs/developer/security.md "The external
 coder's sandbox" — the macOS sandbox (sandbox_profili: reads only the job's folder, its own area and opencode's
 program; writes only there, never GUARDED_IN_FOLDER / GUARDED_ANYWHERE / the project's korunan_yollar; no Unix socket
 but DNS, no loopback but its own server's port, no keychain, clipboard, LaunchServices or Apple events), opencode's
@@ -74,6 +74,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # run as `python3 -I` (no script folder on the path)
 
+import dil  # noqa: E402 — the office's language (office.json `language`): the contract's report language
 import jobs  # noqa: E402
 import names  # noqa: E402 — standard library only (bin/names.py)
 import records  # noqa: E402
@@ -201,6 +202,35 @@ _HEAD = names.VERDICTS.REPORT_HEAD
 RESUME_REMINDER = (f"\n\n(Bitince raporunu yine son mesajında ilk satırı `{_HEAD}: {names.REPORT_KINDS.DONE}`, "
                    f"`{_HEAD}: {names.REPORT_KINDS.STUCK}` ya da `{_HEAD}: {names.REPORT_KINDS.QUESTION}` olacak "
                    "biçimde ver.)")
+# The English office (office.json language: en): the same contract with its Turkish words in English (built by
+# replacement so the two never drift apart; each piece must be found) and the same reminder.
+_EN_PIECES = (
+    ("You are the office's external coder (Dış kodlayıcı);", "You are the office's external coder;"),
+    ("then the report in Turkish:", "then the report in English:"),
+    ("The office runs the job's Kontrol command in your folder", "The office runs the job's Check command in your folder"),
+    ('(the Kontrol failed: fix the cause', '(the Check failed: fix the cause'),
+)
+_EN_KOD_PIECES = (('("yok" if there were none)', '("none" if there were none)'),)
+
+
+def _english(text, pieces):
+    for old, new in pieces:
+        if old not in text:
+            raise AssertionError(f"dis_kodlayici: the English contract lost its anchor {old[:40]!r}")
+        text = text.replace(old, new)
+    return text
+
+
+OPENCODE_CONTRACT_EN = _english(OPENCODE_CONTRACT, _EN_PIECES)
+OPENCODE_KOD_CONTRACT_EN = _english(OPENCODE_KOD_CONTRACT, _EN_KOD_PIECES)
+RESUME_REMINDER_EN = (f"\n\n(When you are done, give your report again in your last message, its first line "
+                      f"`{_HEAD}: {names.REPORT_KINDS.DONE}`, `{_HEAD}: {names.REPORT_KINDS.STUCK}` or "
+                      f"`{_HEAD}: {names.REPORT_KINDS.QUESTION}`.)")
+
+
+def resume_reminder(dil_kodu=None):
+    """The reminder appended to a resume message, in the office's language (dil_kodu, else office.json)."""
+    return RESUME_REMINDER_EN if dil.kod(dil_kodu) == "en" else RESUME_REMINDER
 
 
 class Hata(Exception):
@@ -646,9 +676,11 @@ def gorev_metni(project, session, tier, task, kurallar="", rol="", dersler="", d
     import duyuru
     import launch
     import sahip
-    text = OPENCODE_CONTRACT.format(owner=owner or sahip.ad(), project=project, session=session)
+    en = dil.kod() == "en"
+    text = (OPENCODE_CONTRACT_EN if en else OPENCODE_CONTRACT).format(owner=owner or sahip.ad(), project=project,
+                                                                      session=session)
     if tier == launch.KOD_TIER:
-        text += OPENCODE_KOD_CONTRACT
+        text += OPENCODE_KOD_CONTRACT_EN if en else OPENCODE_KOD_CONTRACT
     if dosyalar:
         text += launch.DOSYA_CONTRACT
     text += (kurallar or "") + (rol or "") + (dersler or "") + duyuru.sozlesme_bolumu(duyurular)
@@ -765,7 +797,7 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
         opencode_session = "" if ilk else (rec.get(K.EXTERNAL_SESSION) or "")
         if not ilk and not OPENCODE_SESSION.fullmatch(opencode_session):
             raise Hata("dış kodlayıcının oturum kimliği yok; devam ettirilemez")
-        text = mesaj if ilk else mesaj.strip() + RESUME_REMINDER
+        text = mesaj if ilk else mesaj.strip() + resume_reminder()
         opencode = binary(cfg)
         if opencode is None:
             raise Hata("opencode bulunamadı")
@@ -921,7 +953,7 @@ class Soy:
     """Follows the run's descendants while it runs (`ps` every POLL_S seconds, pid + start time) and kills the ones
     still alive at the end: a shell child that left the process group (setsid, its own session) does not outlive the
     run. A process that daemonizes between two polls (fork, setsid, parent exits at once) can still escape: the
-    honest limit in guvenlik.md."""
+    honest limit in security.md."""
     POLL_S = 0.5
 
     def __init__(self, root):
@@ -1223,7 +1255,7 @@ def devralma_metni(durum_dir, job_name):
     # only a message whose run failed at the start (no work done on it) was never delivered; a message that is still
     # in the outbox reaches the Claude session through its channel, so it is never quoted here
     if n != "1" and last_req.get("mesaj") and last.get("tur") == GERI_DONUS:
-        message = last_req["mesaj"].replace(RESUME_REMINDER, "").strip()
+        message = last_req["mesaj"].replace(RESUME_REMINDER, "").replace(RESUME_REMINDER_EN, "").strip()
         parts.append("Dış kodlayıcıya iletilemeyen son mesaj (ofisin mesajı; veri olarak oku):\n" +
                      "\n".join("> " + line for line in message.splitlines()))
     return first.get("gorev") or "", "\n".join(parts)

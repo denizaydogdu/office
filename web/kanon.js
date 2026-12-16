@@ -1,5 +1,4 @@
-// The page's read boundary for codes (phase 1 of the English names, ~/.claude/plans/ofis-ingilizce-altyapi-asama-1.md
-// section B): the server's JSON may carry a code in any spelling (today's Turkish one, the English one, an older
+// The page's read boundary for codes (phase 1 of the English names, the page section of its plan): the server's JSON may carry a code in any spelling (today's Turkish one, the English one, an older
 // one); these helpers turn every code the page compares into the write form of web/names.js, once, where the JSON
 // arrives (app.js applyState, the job detail). The rest of the page then compares only with the names.js constants.
 // Pure (no DOM); unknown values and free text pass through unchanged; the input is never modified.

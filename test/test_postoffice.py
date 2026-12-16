@@ -136,7 +136,7 @@ class PostOfficeTest(unittest.TestCase):
         self.po.process_inbox()
         [notice] = self.ceo_queue()
         self.assertTrue(notice.startswith(names.PREFIXES.SYSTEM + "blog job finished: Giriş hatası"), notice)
-        self.assertIn("No Kontrol (only the project's own report). Summary:", notice)
+        self.assertIn("No Check (only the project's own report). Summary:", notice)
         self.other_job(SESSION, status="calisiyor")  # the stuck variant on the same English path
         self.report("tikandi", "Simülatör açılmıyor.", session=SESSION)
         self.po.process_inbox()

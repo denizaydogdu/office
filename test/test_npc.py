@@ -2403,7 +2403,7 @@ class PerformanceTest(unittest.TestCase):
     # per job: 611; 03:00: 363; hafif: 398)
     # 2026-11-13: the work calendar adds nothing; the Dinlenme odası's 20 beds are static furniture merged per material
     # (no extra draw call); at night everyone off shift sleeps there (the robots only move) — see the numbers in
-    # docs/gelistirici/sahne.md
+    # docs/developer/scene.md
     # 2026-11-14: measured as a walking sequence (below) the 16:00 change peaked at 732 — every standing or walking robot
     # drew its two legs separately; now all legs are one InstancedMesh: 695 there, 675 from scratch
     DRAW_LIMIT = 725

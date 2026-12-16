@@ -2,7 +2,7 @@
 
 > Moved verbatim from the CEO's `CLAUDE.md` on 2026-11-13 (split approved by the owner). In this text "you" is the
 > CEO session. A section named in quotes ("see …") may live in another file: the index in
-> [`../GELISTIRICI.md`](../GELISTIRICI.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
+> [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
 ## Server internals (part of "The office page")
@@ -56,7 +56,7 @@
   the latest start. **Turn it off**: `python3 bin/autostart.py uninstall` (`launchctl bootout` + removes only our
   plist; the running server stops, the log stays); afterwards start the server by hand again.
   macOS privacy: a python started by launchd may be refused the Obsidian vault under `~/Documents` ("Operation not
-  permitted"). The server then logs one line starting with `ofis: HATA Obsidian` and keeps running (but cannot read
+  permitted"). The server then logs one line starting with `office: ERROR Obsidian` (an older server's log: `ofis: HATA Obsidian`, still recognised) and keeps running (but cannot read
   jobs or decisions); `status` shows it. Fix: System Settings > Privacy & Security > Full Disk Access (Tam Disk
   Erişimi) → add the python binary the line names (its real path, e.g. under `/opt/homebrew/Cellar/…`; `+`, then
   ⌘⇧G to type the path), or allow Documents under Files and Folders when macOS asks; then `python3 bin/autostart.py

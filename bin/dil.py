@@ -6,7 +6,7 @@ reasons of the progress line; bin/kullanim.py; bin/limitler.py `sayfa`; bin/sist
 bin/mudur.py, bin/dispatcher.py — every notice of a job finishing, sticking, being stopped or escalated, of a
 workflow stopping or waiting for approval, of a manager answering, of the dispatcher holding work back), each at
 the place it is enqueued, with the owner's name through bin/sahip.py `e`/`in_` (English: the bare name / "Name's");
-web/ofis-text.js `noticeParts` knows their English shapes for the cards' tones. Codes stay codes; vault notes,
+web/ofis-text.js `bildirimKarti` knows their English shapes for the chat cards. Codes stay codes; vault notes,
 session contracts, the notes' own Turkish blocks and `ofis.py` output stay Turkish. The rest of the CEO notices
 (morning summary, end-of-day, model cards, Ar-Ge, Yakala, domains, memory health, schedules, announcements) stay
 Turkish for now. Strings are keyed by their Turkish source: t(text, cfg) returns it as is in Turkish and the
@@ -153,10 +153,10 @@ EN = {
     "{proje} işi takıldı: {what}. {nok} {sahip_e} bildir. Projenin raporu:":
         "{proje} job stuck: {what}. {nok} Tell {sahip_e} in a sentence. The project's report:",
     "{proje} işi bitti: {what}. Kontrol yok (yalnız projenin kendi raporu). Özet:":
-        "{proje} job finished: {what}. No Kontrol (only the project's own report). Summary:",
+        "{proje} job finished: {what}. No Check (only the project's own report). Summary:",
     "{proje} işi takıldı: {what}. Neden:": "{proje} job stuck: {what}. Why:",
     "Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı.":
-        "No trusted Kontrol record was found; the job was not closed without proof.",
+        "No trusted Check record was found; the job was not closed without proof.",
     "İşin kullanım sınırı aşıldı: API karşılığı ~${harcanan} / ~${sinir}; {token}":
         "This job's usage cap was exceeded: API equivalent ~${harcanan} / ~${sinir}; {token}",
     "İşin kullanım sınırı aşıldı: API karşılığı ~${harcanan} / ~${sinir}":
@@ -231,21 +231,21 @@ EN = {
 
     # bin/kontrol.py — the Kontrol worker's CEO notices
     "{proje} işi takıldı: {what}. Kontrol çalıştırılmadı: {neden}. {sahip_e} bildir.":
-        "{proje} job stuck: {what}. The Kontrol was not run: {neden}. Tell {sahip_e} in a sentence.",
+        "{proje} job stuck: {what}. The Check was not run: {neden}. Tell {sahip_e} in a sentence.",
     "{proje} işi bitti: {what}. Kontrol yok. Özet:\n{rapor}":
-        "{proje} job finished: {what}. No Kontrol. Summary:\n{rapor}",
+        "{proje} job finished: {what}. No Check. Summary:\n{rapor}",
     "{proje} işi bitti: {what}. Kontrol geçti (deneme {n}; kanıt iş notunda). Özet:\n{rapor}":
-        "{proje} job finished: {what}. The Kontrol passed (attempt {n}; the evidence is on the job's note). "
+        "{proje} job finished: {what}. The Check passed (attempt {n}; the evidence is on the job's note). "
         "Summary:\n{rapor}",
     "{proje} işi bir üst katmana taşındı: {what}. Kontrol {n}. denemede de geçmedi (çıkış kodu: {cikis}); iş {eski} "
     "yerine {yeni_katman} katmanında, temiz bir oturumda yeniden açıldı: {yeni}. Sırası gelince kendiliğinden "
     "başlar; {sahip_e} kısaca bildir. Çıktının sonu:\n{son}":
-        "{proje} job moved up a tier: {what}. The Kontrol did not pass on attempt {n} either (exit code: {cikis}); "
+        "{proje} job moved up a tier: {what}. The Check did not pass on attempt {n} either (exit code: {cikis}); "
         "the job was reopened in the {yeni_katman} tier instead of {eski}, in a clean session: {yeni}. It starts by "
         "itself when its turn comes; tell {sahip_e} briefly. End of the output:\n{son}",
     "{proje} işi takıldı: {what}. Kontrol {n}. denemede de geçmedi (çıkış kodu: {cikis}); iş durduruldu{why}. "
     "{sahip_e} sor: nasıl devam edilsin? Çıktının sonu:\n{son}":
-        "{proje} job stuck: {what}. The Kontrol did not pass on attempt {n} either (exit code: {cikis}); the job was "
+        "{proje} job stuck: {what}. The Check did not pass on attempt {n} either (exit code: {cikis}); the job was "
         "stopped{why}. Ask {sahip_e}: how should it go on? End of the output:\n{son}",
     "iş en üst katmanda ({katman}); yükseltilecek katman yok":
         "the job is on the top tier ({katman}); there is no tier to escalate to",
@@ -274,7 +274,7 @@ EN = {
     "Kontrol, değişiklik özeti, inceleme, kullanım). Hiçbir şey commit edilmedi. {sahip_e} sor; cevabını kelimesi "
     "kelimesine `{cevapla} {kart}` ile ilet (\"Onaylıyorum\" akışı kapatır; başka bir cevabı sen ele alırsın).":
         "{proje} workflow is waiting for approval: {baslik} ({grup}). The decision note was written: {kart}. The "
-        "card carries the evidence (plan summary, Kontrol, change summary, review, usage). Nothing was committed. "
+        "card carries the evidence (plan summary, Check, change summary, review, usage). Nothing was committed. "
         "Ask {sahip_e}; pass the answer word for word with `{cevapla} {kart}` (\"Onaylıyorum\" closes the "
         "workflow; any other answer is yours to handle).",
 
@@ -297,13 +297,14 @@ EN = {
     "{proje} işi bekliyor: {what}. Bağımlı olduğu {dep} işi {durum}; bu iş kendiliğinden başlamaz. {sahip_e} sor: "
     "bağımlılık kaldırılsın mı (`office.py depends {stem} --remove {dep}`), yoksa iş iptal mi edilsin "
     "(`office.py cancel {stem}`)?":
-        "{proje} job is waiting: {what}. The job it depends on, {dep}, {durum}; this job does not start by itself. "
+        "{proje} job is waiting: {what}. The job it depends on, {dep}: {durum}; this job does not start by itself. "
         "Ask {sahip_e}: drop the dependency (`office.py depends {stem} --remove {dep}`) or cancel the job "
         "(`office.py cancel {stem}`)?",
-    "takıldı": "is stuck",
-    "iptal edildi": "was cancelled",
+    # the dependency's state after "The job it depends on, <job>:" (bin/state.py shares "takıldı" and "başlatılamadı")
+    "takıldı": "stuck",
+    "iptal edildi": "cancelled",
     "başlatılamadı": "could not start",
-    "bulunamadı": "was not found",
+    "bulunamadı": "not found",
     "Onay bekleyen {n} kart var (sınır {sinir}, office.json max_pending_approvals): dağıtıcı yeni kod işlerini ve yeni "
     "akışları başlatmıyor; okuma ve araştırma işleri sürüyor. {sahip_e} tek satırla söyle: kartlara cevap verince "
     "kod işleri kendiliğinden başlar.":
@@ -323,7 +324,7 @@ EN = {
     "sayılmadı. {sahip_e} bir `sor` kartıyla söyle: o klasörde bir kez `claude` çalıştırıp güven sorusuna evet "
     "desin; iş ondan sonra kendiliğinden başlar.":
         "{proje} job is waiting in the queue: {what}. Claude does not trust this project's folder yet ({neden}); "
-        "the job was not counted as failed. Tell {sahip_e} with a `sor` card: run `claude` once in that folder and "
+        "the job was not counted as failed. Tell {sahip_e} with an `ask` card: run `claude` once in that folder and "
         "answer the trust prompt yes; the job then starts by itself.",
     "{proje} işi başlatılamadı: {what}. Dağıtıcı işi kendiliğinden başlatmayı denedi; neden: {neden}. "
     "{sahip_e} bildir.":
@@ -457,10 +458,8 @@ EN = {
     "{proje} proje sorumlusu": "{proje} project lead",
 
     # bin/state.py (the progress line's reason words)
-    "başlatılamadı": "could not start",
     "iptal": "cancelled",
     "kullanım sınırı doldu": "usage limit reached",
-    "takıldı": "stuck",
     "çağrı sınırı": "call limit",
     "üst katmana taşındı": "moved up a tier",
 
@@ -657,9 +656,9 @@ EN = {
     "{proje} paralel işi durdu: {baslik}. Projenin son commit'i okunamadı; parçalar başlatılmadı. {sahip_e} bildir.":
         "{proje} parallel job stopped: {baslik}. The project's last commit could not be read; no part was started. "
         "Tell {sahip_e}.",
-    "birleşik Kontrol geçti": "the combined Kontrol passed",
-    "birleşik Kontrol geçmedi": "the combined Kontrol failed",
-    "birleşik Kontrol çalıştırılmadı": "the combined Kontrol did not run",
+    "birleşik Kontrol geçti": "the combined Check passed",
+    "birleşik Kontrol geçmedi": "the combined Check failed",
+    "birleşik Kontrol çalıştırılmadı": "the combined Check did not run",
     "{proje} paralel işi durdu: {baslik}. {kod} parçası eklenemedi: {neden}. {sahip_e} bildir; kapatmak için "
     "`{iptal}`.":
         "{proje} parallel job stopped: {baslik}. Part {kod} could not be added: {neden}. Tell {sahip_e}; to close "

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -592,7 +593,7 @@ class ServerTest(unittest.TestCase):
                     with open(path, "w", encoding="utf-8") as f:
                         f.write(text)
                     self.assertIs(self.app.current_config(), self.app.cfg)
-        self.assertEqual(err.getvalue().count("ofis.json okunamadı"), 1)  # said once
+        self.assertEqual(err.getvalue().count("ofis.json cannot be read"), 1)  # said once
         os.remove(path)
         self.assertIs(self.app.current_config(), self.app.cfg)
 
@@ -845,7 +846,7 @@ class LockTest(unittest.TestCase):
                     with contextlib.redirect_stderr(err):
                         code = server.main(durum_dir=self.tmp.name)
                     self.assertEqual(code, 1)
-                    self.assertIn("yalnız testler içindir", err.getvalue())
+                    self.assertIn("for the tests only", err.getvalue())
         finally:
             server.acquire_lock = real_lock
             for k, v in saved.items():
@@ -876,7 +877,23 @@ class LockTest(unittest.TestCase):
         self.assertIn("Ofis server already running", err.getvalue())
         # it names the lock it found, under the real state folder (not a hard-coded old name)
         self.assertIn(os.path.join(self.tmp.name, "server.lock") + " is held", err.getvalue())
-        self.assertIn("ofis: başlatılıyor", err.getvalue())  # the start marker `autostart.py status` reads
+        self.assertIn("office: starting (pid ", err.getvalue())  # the start marker `autostart.py status` reads
+        self.assertEqual(server.autostart.START_MARKER, "office: starting")
+
+
+class HelpTest(unittest.TestCase):
+    def test_help_prints_usage_and_never_starts_a_server(self):
+        p = subprocess.run([sys.executable, "-I", server.__file__, "--help"], capture_output=True, text=True,
+                           timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("usage:", p.stdout)
+        self.assertNotIn("office: starting", p.stdout + p.stderr)
+
+    def test_an_unknown_argument_is_refused(self):
+        p = subprocess.run([sys.executable, "-I", server.__file__, "--nope"], capture_output=True, text=True,
+                           timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(p.returncode, 2)
+        self.assertNotIn("office: starting", p.stderr)
 
 
 class VaultCheckTest(unittest.TestCase):
@@ -886,7 +903,7 @@ class VaultCheckTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(server.vault_problem({"vault_folder": tmp}))
 
-    def test_an_unreadable_vault_gives_a_turkish_hint(self):
+    def test_an_unreadable_vault_gives_an_english_hint(self):
         with tempfile.TemporaryDirectory() as tmp:
             locked = os.path.join(tmp, "OFIS")
             os.makedirs(locked)
@@ -895,14 +912,15 @@ class VaultCheckTest(unittest.TestCase):
                 text = server.vault_problem({"vault_folder": locked})
             finally:
                 os.chmod(locked, 0o755)
-        self.assertTrue(text.startswith("ofis: HATA Obsidian"), text)
+        self.assertTrue(text.startswith("office: ERROR Obsidian"), text)
         self.assertIn(locked, text)
-        self.assertIn("Tam Disk Erişimi", text)
+        self.assertIn("Full Disk Access", text)
         self.assertIn(os.path.realpath(sys.executable), text)
 
     def test_a_missing_vault_is_reported_too(self):
         text = server.vault_problem({"vault_folder": "/nonexistent/ofis-test-vault"})
-        self.assertTrue(text.startswith("ofis: HATA Obsidian"), text)
+        self.assertTrue(text.startswith("office: ERROR Obsidian"), text)
+        self.assertTrue(text.isascii(), text)  # a developer-facing terminal line: English for every office
 
 
 class EventRecordWiringTest(unittest.TestCase):
@@ -973,7 +991,7 @@ class LogRotationTest(unittest.TestCase):
         with open(self.path, encoding="utf-8") as f:
             lines = f.read().splitlines()
         self.assertEqual(lines[:2], ["ofis: başlatılıyor (pid 1)", "Ofis: http://127.0.0.1:8801"])
-        self.assertTrue(lines[2].startswith("ofis: günlük "), lines)
+        self.assertTrue(lines[2].startswith("office: the log was "), lines)
         self.assertEqual(lines[-1], "sonraki satir")  # appended at the new end, no hole
         self.assertLess(os.path.getsize(self.path), 200)
         import autostart  # `status` still finds the port of the latest start

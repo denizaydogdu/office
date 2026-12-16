@@ -16,7 +16,7 @@ import {
   danismanMetni, danismanPilotuSatirlari, disGeriDonusMetni, disKodlayiciMetni, disKullanimMetni,
   kaliteKutulari, reportVerifiedText, kararBildirimi, sekmeBasligi, kararArtti,
   seniBekleyenMetni, secenekDugmeleri, cevapBekleyenRozetleri,
-  calisanMetni, canliPill, onayBiriktiMetni, onayBekletmeMetni, kotaDevamMetni, kartBolumleri, sinavMaddeleri, SINAV_BASLIGI, tarihMetni,
+  calisanMetni, canliPill, onayBiriktiMetni, onayBekletmeMetni, kotaDevamMetni, kartBolumleri, bolumBasligi, sinavMaddeleri, SINAV_BASLIGI, tarihMetni,
   mudurKarti, toastOlaylari, toastYigini, TOAST_SURE_MS,
   ceoToastlari, sohbetGorulmedi, okunmamisSayi, okunmamisMetni, sekmeSayisi,
   raporDugumu, katmanAdi,
@@ -581,7 +581,7 @@ ceviriUygula(document); // the first paint in the remembered language (localStor
 let ofisAdi = null;
 function renderOfisAdi() {
   const o = state && state.ofis;
-  const ad = (o && typeof o.adi === 'string' && o.adi.trim()) || 'Ofis';
+  const ad = (o && typeof o.adi === 'string' && o.adi.trim()) || T('Ofis');
   if (ad === ofisAdi) return;
   ofisAdi = ad;
   baseTitle = ad;
@@ -651,7 +651,13 @@ function renderTop() {
   renderKredi();
   const pill = $('live-pill');
   pill.classList.toggle('is-down', !online);
-  if (!online) { $('live-text').textContent = T('Sunucu kapalı'); renderCalisanlar(); return; }
+  if (!online) {
+    $('live-text').textContent = T('Sunucu kapalı');
+    pill.title = T('Sunucu kapalı'); // not the last "who is at work" tooltip
+    pill.setAttribute('aria-label', T('Sunucu kapalı'));
+    renderCalisanlar();
+    return;
+  }
   const n = state ? state.summary.working + (state.ceo.state === 'busy' ? 1 : 0) : 0;
   // one pill: who works, the running limit only at the limit, the approval backlog's hold (canliPill)
   const live = canliPill(state && state.summary, n);
@@ -1565,7 +1571,7 @@ function syncAsks(map, host, empty) {
       const box = h('details', 'ask-ev');
       box.dataset.key = e.title;
       box.open = opened.has(e.title) || (ilk && e.title === T('Müdürün cevabı'));
-      box.append(h('summary', null, e.title), linkli('pre', 'proof-text', e.text));
+      box.append(h('summary', null, bolumBasligi(e.title)), linkli('pre', 'proof-text', e.text));
       return box;
     }));
     card.parts.evidence.hidden = ev.length === 0;
@@ -2731,7 +2737,7 @@ async function loadAyarlar() {
 function renderAyarlar(data) {
   ayarlar = data;
   renderStudyoProfilleri(data);
-  const ad = typeof data.ofis_adi === 'string' ? data.ofis_adi : 'Ofis';
+  const ad = typeof data.ofis_adi === 'string' ? data.ofis_adi : T('Ofis');
   $('ayar-ofis-adi').maxLength = Number(data.kurallar && data.kurallar.ofis_adi_siniri) || 40;
   // an unsaved office name (a project saved or deleted meanwhile) keeps its text and its baseline
   if (!ofisAdiKirli(ayarGenelBaslangic, $('ayar-ofis-adi').value)) {

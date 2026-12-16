@@ -426,7 +426,7 @@ class ModuleConstantTest(unittest.TestCase):
         self.assertEqual((talimat_denetimi.FOLDER, talimat_denetimi.NOT_ONEK), (v.RESEARCH, n.PROMPT_AUDIT))
         self.assertEqual((yakala.FOLDER, yakala.NOT_ONEK), (v.RESEARCH, n.CAPTURE))
         self.assertEqual((gunsonu.FOLDER, gunsonu.NOT_ONEK), (v.END_OF_DAY, n.END_OF_DAY))
-        self.assertEqual(gunsonu.GELISTIRICI_FOLDER, v.DEVELOPER)
+        self.assertEqual(gunsonu.DEVELOPER_FOLDER, v.DEVELOPER)
         self.assertEqual(gunsonu.OFIS_PROJE, names.OFFICE_PROJECT)
         self.assertEqual(gunsonu.gelistirici_adi("2026-12-01"), f"{n.DEVELOPER}2026-12-01")
         self.assertEqual(hafiza_saglik.FOLDER, v.HEALTH)

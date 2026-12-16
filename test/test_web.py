@@ -50,41 +50,37 @@ def run_js(expr):
 
 @unittest.skipUnless(NODE, "node is not installed")
 class NoticeCardTest(unittest.TestCase):
-    def test_first_line_is_the_title_and_quoted_lines_the_body(self):
+    """The tone of a notice's chat card (bildirimKarti). Every English lifecycle notice of bin/dil.py is checked
+    against its Turkish twin in test/test_dil.py BildirimKartiTest."""
+
+    def tone(self, text):
+        return run_js(f"t.bildirimKarti({json.dumps(text)}).tone")
+
+    def test_first_line_is_the_title_and_quoted_lines_the_report(self):
         text = "yayin işi bitti: Giriş hatası (2026-11-10-1-yayin). Özet:\n> Düzeldi.\n> \n> 12 test geçti."
-        self.assertEqual(run_js(f"t.noticeParts({json.dumps(text)})"),
-                         {"title": "yayin işi bitti: Giriş hatası (2026-11-10-1-yayin). Özet:",
-                          "body": "Düzeldi.\n\n12 test geçti.", "tone": "done"})
+        card = run_js(f"t.bildirimKarti({json.dumps(text)})")
+        self.assertEqual((card["tur"], card["tone"], card["baslik"], card["is"]),
+                         ("bitti", "done", "yayin işi bitti", "2026-11-10-1-yayin"))
+        self.assertEqual(card["teknik"], "Düzeldi.\n\n12 test geçti.")
 
     def test_tone_follows_the_kind_of_notice(self):
-        for first, tone in (("yayin işi takıldı: x. Neden:", "blocked"),
-                            ("yayin soruyor (karar: a.md): x. Soru:", "ask"),
+        for first, tone in (("yayin işi takıldı: Giriş (2026-11-10-1-yayin). Neden:", "blocked"),
+                            ("yayin soruyor (karar: a.md): Giriş (2026-11-10-1-yayin). Soru:", "ask"),
                             ("başka bir bildirim", "info")):
             with self.subTest(first=first):
-                self.assertEqual(run_js(f"t.noticeParts({json.dumps(first + chr(10) + '> x')}).tone"), tone)
-
-    def test_tone_follows_the_kind_of_notice_in_english_too(self):
-        # the CEO notices of the job lifecycle follow ofis.json dil (the owner, 2026-11-19): their English shapes
-        # get the same tones as the Turkish ones
-        for first, tone in (("yayin job finished: Fix (n). Summary:", "done"),
-                            ("yayin workflow step finished (2/5 · kod): Fix.", "done"),
-                            ("yayin job stuck: Fix. Why:", "blocked"),
-                            ("yayin job stopped: Fix. This job's usage cap was exceeded:", "blocked"),
-                            ("yayin workflow stopped: Fix (g), step 3 (kod).", "blocked"),
-                            ("yayin workflow is waiting for approval: Fix (g).", "ask"),
-                            ("yayin is asking (decision: a.md): Fix.", "ask"),
-                            ("yayin job moved up a tier: Fix.", "info"),
-                            ("yayin's question was answered by the Software Manager: Fix.", "info"),
-                            ("something else entirely", "info")):
-            with self.subTest(first=first):
-                self.assertEqual(run_js(f"t.noticeParts({json.dumps(first + chr(10) + '> x')}).tone"), tone)
+                self.assertEqual(self.tone(first + chr(10) + "> x"), tone)
 
     def test_a_group_report_notice_is_a_done_card(self):
         text = "yayin grubu bitti: Giriş (giris). 2 iş: 2 bitti. Rapor: [[giris]] (Obsidian'da OFIS/Raporlar)."
-        self.assertEqual(run_js(f"t.noticeParts({json.dumps(text)}).tone"), "done")
+        self.assertEqual(self.tone(text), "done")
 
-    def test_a_notice_without_quoted_lines_keeps_its_text(self):
-        self.assertEqual(run_js("t.noticeParts('tek satır')"), {"title": "tek satır", "body": "", "tone": "info"})
+    def test_an_unknown_notice_keeps_its_text(self):
+        card = run_js("t.bildirimKarti('tek satır')")
+        self.assertEqual((card["tur"], card["tone"], card["baslik"], card["teknik"]), ("diger", "info", "tek satır", ""))
+
+    def test_the_old_notice_splitter_is_gone(self):
+        # noticeParts was never called by the page: the card builder knows both languages
+        self.assertNotIn("noticeParts", (WEB / "ofis-text.js").read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(NODE, "node is not installed")
@@ -154,8 +150,8 @@ class BudgetTextTest(unittest.TestCase):
         self.assertEqual(run_js("t.budgetText({status: 'running'})"), "")
 
     def test_a_stopped_job_notice_is_a_blocked_card(self):
-        text = "yayin işi durduruldu: Giriş (x). Bütçe aşıldı: $4,00 / $3,00."
-        self.assertEqual(run_js(f"t.noticeParts({json.dumps(text)}).tone"), "blocked")
+        text = "yayin işi durduruldu: Giriş (2026-11-10-1-yayin). Bütçe aşıldı: $4,00 / $3,00."
+        self.assertEqual(run_js(f"t.bildirimKarti({json.dumps(text)}).tone"), "blocked")
 
 
 @unittest.skipUnless(NODE, "node is not installed")
@@ -196,7 +192,7 @@ class ScheduleTextTest(unittest.TestCase):
         for text in ("yayin zamanlanmış işi duraklatıldı: Günlük (gunluk). Art arda 2 koşu başarısız oldu.",
                      "yayin zamanlanmış işi eklenemedi: Günlük (gunluk), 11 Kasım koşusu. Neden: x."):
             with self.subTest(text=text):
-                self.assertEqual(run_js(f"t.noticeParts({json.dumps(text)}).tone"), "blocked")
+                self.assertEqual(run_js(f"t.bildirimKarti({json.dumps(text)}).tone"), "blocked")
 
 
 @unittest.skipUnless(NODE, "node is not installed")
@@ -222,8 +218,9 @@ class DispatcherTextTest(unittest.TestCase):
         self.assertEqual(run_js("t.escalationText({escalated_from: ''})"), "")
 
     def test_an_escalation_notice_is_its_own_card(self):
-        text = "yayin işi bir üst katmana taşındı: Giriş (x). Kontrol 2. denemede de geçmedi."
-        self.assertEqual(run_js(f"t.noticeParts({json.dumps(text)}).tone"), "info")
+        text = "yayin işi bir üst katmana taşındı: Giriş (2026-11-10-1-yayin). Kontrol 2. denemede de geçmedi."
+        self.assertEqual(run_js(f"t.bildirimKarti({json.dumps(text)}).tur"), "yukseltme")
+        self.assertEqual(run_js(f"t.bildirimKarti({json.dumps(text)}).tone"), "info")
 
 
 @unittest.skipUnless(NODE, "node is not installed")
@@ -262,9 +259,11 @@ class WorkflowTextTest(unittest.TestCase):
         self.assertEqual(run_js("t.budgetText({status: 'awaiting-decision', step_kind: 'approval', budget: 0.01})"), "")
 
     def test_a_workflow_notice_gets_a_tone(self):
-        self.assertEqual(run_js("t.noticeParts('yayin akış adımı bitti (1/5 · plan): x. Rapor:').tone"), "done")
-        self.assertEqual(run_js("t.noticeParts('yayin akışı onay bekliyor: x').tone"), "ask")
-        self.assertEqual(run_js("t.noticeParts('yayin akışı durdu: x').tone"), "blocked")
+        for text, tone in (("yayin akış adımı bitti (1/5 · plan): x (2026-11-10-1-yayin). Rapor:", "done"),
+                           ("yayin akışı onay bekliyor: Giriş (akis-1). Kararlar notu yazıldı: k.", "ask"),
+                           ("yayin akışı durdu: Giriş (akis-1), adım 2 (kod). İnceleme okunamadı.", "blocked")):
+            with self.subTest(text=text):
+                self.assertEqual(run_js(f"t.bildirimKarti({json.dumps(text)}).tone"), tone)
 
 
 @unittest.skipUnless(NODE, "node is not installed")
@@ -334,7 +333,7 @@ class PageWiringTest(unittest.TestCase):
     def test_app_uses_the_helpers_and_the_page_has_the_warning_strip(self):
         app = (WEB / "app.js").read_text(encoding="utf-8")
         self.assertIn("from './ofis-text.js'", app)
-        self.assertIn("bildirimKarti(", app)  # the notice card (2026-11-13; noticeParts stays for other callers)
+        self.assertIn("bildirimKarti(", app)  # the notice card (2026-11-13)
         self.assertIn("postofficeWarnings(", app)
         self.assertNotRegex(app, r"\.innerHTML\s*=|insertAdjacentHTML\(|\.outerHTML\s*=")
         self.assertNotRegex((WEB / "ofis-text.js").read_text(encoding="utf-8"), r"innerHTML|document\.")
@@ -624,7 +623,7 @@ class ReportAndQualityTextTest(unittest.TestCase):
                       "ile denensin mi?",
                       "yayin kadro denemesi bitti: kolay işler Uzman (Sonnet) ile (3 iş). Pilot başarılı."):
             with self.subTest(first=first):
-                self.assertEqual(run_js(f"t.noticeParts({json.dumps(first)}).tone"), "ask")
+                self.assertEqual(run_js(f"t.bildirimKarti({json.dumps(first + ' Karar kartı: [[k]]')}).tone"), "ask")
 
     def test_report_text_becomes_safe_blocks(self):
         text = ("---\ngrup: x\n---\n\n# yayin — Giriş (x)\n\n> Sunucu yazar.\n> İkinci satır.\n\n## İşler\n\n"

@@ -3,7 +3,7 @@
 // "CEO şu an: …" header and the actions of a system notice card. Every text is a plain string for textContent.
 // Tested with node in test/test_komuta.py.
 import { calisanIpucu, calisanRolu, calisanlarTablosu, rolAdi } from './ofis-sahne.js';
-import { harcamaText, stepText, workflowProgressText } from './ofis-text.js';
+import { harcamaText, katmanAdi, stepText, workflowProgressText } from './ofis-text.js';
 import { sahip } from './ofis-davranis.js';
 import { t as T, N_ } from './i18n.js';
 import { STATUS } from './names.js'; // job / workflow status codes in the write form (app.js applyState: web/kanon.js)
@@ -104,7 +104,8 @@ export function baglamEtiketi(item) {
 }
 
 // The message as sent: the owner's text, then one plain line "İlgili: [[a]], [[b]]" for the chips (the CEO opens the job
-// notes by these links). '' when there is no text.
+// notes by these links). '' when there is no text. "İlgili:" stays Turkish in every language: it is a protocol token the
+// CEO's CLAUDE.md names ("İlgili: [[<note>]], …"), not a display text (the chip's own label is translated).
 export function mesajMetni(text, chips) {
   const body = String(text || '').trim();
   if (!body) return '';
@@ -126,15 +127,19 @@ export function metinSiniri(chips) {
 
 // --- the CEO's steps and its header line ---
 
-// marked for translation (T() where drawn)
+// marked for translation (T() where drawn). The same words as bin/adimlar.py PAST / NOW, whose Turkish `ozet` the page
+// shows only for a tool it does not know (so an English page never shows the server's Turkish verb).
 const GECMIS = { Read: N_('okudu'), Edit: N_('düzenledi'), MultiEdit: N_('düzenledi'), Write: N_('yazdı'),
   NotebookEdit: N_('düzenledi'), Bash: N_('çalıştırdı'), Grep: N_('aradı'), Glob: N_('aradı'),
   SendMessage: N_('mesaj gönderdi'), Agent: N_('yardımcı çalıştırdı'), Task: N_('yardımcı çalıştırdı'),
-  Skill: N_('beceri kullandı'), WebFetch: N_('web sayfası okudu'), WebSearch: N_("web'de aradı") };
+  Skill: N_('beceri kullandı'), WebFetch: N_('web sayfası okudu'), WebSearch: N_("web'de aradı"),
+  ToolSearch: N_('araç aradı'), TodoWrite: N_('yapılacakları güncelledi') };
 const SIMDI = { Read: N_('okuyor'), Edit: N_('düzenliyor'), MultiEdit: N_('düzenliyor'), Write: N_('yazıyor'),
   NotebookEdit: N_('düzenliyor'), Bash: N_('komut çalıştırıyor'), Grep: N_('arıyor'), Glob: N_('arıyor'),
   SendMessage: N_('mesaj gönderiyor'), Agent: N_('yardımcı çalıştırıyor'), Task: N_('yardımcı çalıştırıyor'),
-  Skill: N_('beceri kullanıyor'), WebFetch: N_('web sayfası okuyor'), WebSearch: N_("web'de arıyor") };
+  Skill: N_('beceri kullanıyor'), WebFetch: N_('web sayfası okuyor'), WebSearch: N_("web'de arıyor"),
+  ToolSearch: N_('araç arıyor'), TodoWrite: N_('yapılacakları güncelliyor') };
+const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : '');
 const cevir = (s) => (s ? T(s) : s);
 const kisalt = (s, n) => {
   const t = String(s || '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -145,7 +150,7 @@ const kisalt = (s, n) => {
 export function adimMetni(a) {
   if (!a || typeof a !== 'object') return '';
   const arac = kisalt(a.arac, 40);
-  const verb = kisalt(a.ozet, 40) || cevir(GECMIS[arac]) || (arac ? T('{arac} kullandı', { arac }) : T('bir adım attı'));
+  const verb = cevir(own(GECMIS, arac)) || (arac ? T('{arac} kullandı', { arac }) : kisalt(a.ozet, 40) || T('bir adım attı'));
   const hedef = kisalt(a.hedef, 48);
   return hedef ? `${verb}: ${hedef}` : verb;
 }
@@ -153,13 +158,12 @@ export function adimMetni(a) {
 // What the CEO does now, from arac_simdi or the state's current_tool ({name, target}): "komut çalıştırıyor: ofis.py".
 export function simdiMetni(aracSimdi, currentTool) {
   if (aracSimdi && aracSimdi.arac) {
-    const verb = kisalt(aracSimdi.ozet, 40) || cevir(SIMDI[aracSimdi.arac])
-      || T('{arac} kullanıyor', { arac: kisalt(aracSimdi.arac, 40) });
+    const verb = cevir(own(SIMDI, aracSimdi.arac)) || T('{arac} kullanıyor', { arac: kisalt(aracSimdi.arac, 40) });
     const hedef = kisalt(aracSimdi.hedef, 48);
     return hedef ? `${verb}: ${hedef}` : verb;
   }
   if (currentTool && currentTool.name) {
-    const verb = cevir(SIMDI[currentTool.name]) || T('{arac} kullanıyor', { arac: kisalt(currentTool.name, 40) });
+    const verb = cevir(own(SIMDI, currentTool.name)) || T('{arac} kullanıyor', { arac: kisalt(currentTool.name, 40) });
     const hedef = kisalt(currentTool.target, 48);
     return hedef ? `${verb}: ${hedef}` : verb;
   }
@@ -209,7 +213,8 @@ export function turAltMetni(tur) {
   const para = harcamaText(usd, tur.token);
   const paraSon = para && para !== '—' ? [para] : [];
   const isler = (Array.isArray(tur.isler) ? tur.isler : []).filter((j) => j && j.note).map((j) => {
-    const kim = kisalt(j.unvan || j.katman || '', 30);
+    // the rank (bin/adimlar.py: Stajyer, Uzman, Kıdemli, Genel Müdür) or the tier code, in the page's language
+    const kim = kisalt(j.unvan ? T(j.unvan) : katmanAdi(j.katman || ''), 30);
     const akis = j.akis ? ` · ${Number(j.adim_sayisi) > 0 ? T('akış, {n} adım', { n: Number(j.adim_sayisi) }) : T('akış')}` : '';
     const baslik = T('İş açıldı: {baslik}', { baslik: kisalt(j.baslik || kok(j.note), 80) });
     return { note: String(j.note), metin: `${baslik}${kim ? ` → ${kim}` : ''}${akis}` };

@@ -23,7 +23,7 @@ The office normally starts jobs with `bin/office.py add` (a `queued` job note in
   as the contract says) (each in every spelling bin/names.py knows — the old Turkish ekle, baslat, cevapla, … too — and
   under both command files, office.py and ofis.py: DENIED_COMMANDS), and the EnterWorktree tool (the
   contract forbids creating a worktree), and the macOS `security` command (KEYCHAIN_DENY: the API credit's key is in
-  the Keychain; a text rule, see docs/gelistirici/guvenlik.md for what it does not cover).
+  the Keychain; a text rule, see docs/developer/security.md for what it does not cover).
   session_flags() builds these options once; the post office passes the same ones (resume_flags) on every resume,
   with the job's model, effort and permission mode, and — only for arm B of a running advisor pilot, a tier with a
   mapped advisor, or a hard job under `hard_job_advisor` (bin/danisman.py advisor_for, from the server record and the
@@ -67,6 +67,7 @@ import subprocess
 import sys
 from datetime import datetime
 
+import dil
 import duyuru
 from claude_cli import parse_launch
 import sorumlu
@@ -169,6 +170,33 @@ KOD_CONTRACT = f"""
   toward this job's budget."""
 
 
+# The English office (office.json language: en): the same contract with its Turkish words in English. Built by
+# replacement so the two never drift apart; each piece must be found (a changed Turkish text fails at import).
+_EN_PIECES = (
+    ('followed by "Soru: ..." (which question) and "Cevap: ..."\n  (the owner\'s answer)',
+     'followed by a question line ("Soru: ..." or "Question: ...") and an\n  answer line ("Cevap: ..." or '
+     '"Answer: ...", the owner\'s answer)'),
+    ('Older messages may also carry the owner\'s name in place of "Sahibin" ("[Ofis · <name>\'in cevabı]",\n'
+     '  "[Ofis · <name>\'in duyurusu]"): they mean exactly the same as the two heads above.',
+     'Older messages may also carry the old Turkish heads with the owner\'s name ("[Ofis · <name>\'in cevabı]",\n'
+     '  "[Ofis · <name>\'in duyurusu]"): they mean exactly the same as the two heads above.'),
+    ("the office itself runs the job's Kontrol command", "the office itself runs the job's Check command"),
+    ("- Write reports in Turkish.", "- Write reports in English."),
+)
+_EN_KOD_PIECES = (('("yok" if there were none)', '("none" if there were none)'),)
+
+
+def _english(text, pieces):
+    for old, new in pieces:
+        if old not in text:
+            raise AssertionError(f"launch: the English contract lost its anchor {old[:40]!r}")
+        text = text.replace(old, new)
+    return text
+
+
+CONTRACT_EN = _english(CONTRACT, _EN_PIECES)
+KOD_CONTRACT_EN = _english(KOD_CONTRACT, _EN_KOD_PIECES)
+
 # Added (start and every resume) when the job's brief lists the files it is expected to touch (`dosyalar`; the owner,
 # 2026-11-27): another file is not forbidden and raises no warning — the session only explains it in its report.
 DOSYA_CONTRACT = f"""
@@ -208,18 +236,17 @@ def load(path=None):
     except FileNotFoundError:
         # first start: no auto-copy — vault_ofis names a folder of this computer and must never be guessed
         example, target = os.path.basename(EXAMPLE_CONFIG), os.path.basename(path)
-        raise Refused(f"ayar dosyası bulunamadı: {path}. {example} dosyasını "
-                      f"{target} olarak kopyalayın (cp {example} {target}), {names.CONFIG.VAULT_FOLDER} ve "
-                      f"{names.CONFIG.PROJECTS} bölümlerini kendi bilgisayarınıza göre düzenleyin, sonra yeniden "
-                      "başlatın.") from None
+        raise Refused(f"settings file not found: {path}. Run `bash install.sh`, or copy {example} to {target} "
+                      f"(cp {example} {target}) and set {names.CONFIG.VAULT_FOLDER} and {names.CONFIG.PROJECTS} "
+                      "for this computer, then start again.") from None
     except json.JSONDecodeError as exc:  # a hand edit gone wrong: a plain line, never a traceback in server.main
-        raise Refused(f"{os.path.basename(path)} okunamadı: geçerli JSON değil (satır {exc.lineno}, sütun "
-                      f"{exc.colno}: {exc.msg}). Dosyayı düzeltip yeniden başlatın.") from None
+        raise Refused(f"{os.path.basename(path)} cannot be read: not valid JSON (line {exc.lineno}, column "
+                      f"{exc.colno}: {exc.msg}). Fix the file and start again.") from None
     except UnicodeDecodeError:
-        raise Refused(f"{os.path.basename(path)} okunamadı: UTF-8 metin değil. Dosyayı UTF-8 olarak kaydedip "
-                      "yeniden başlatın.") from None
+        raise Refused(f"{os.path.basename(path)} cannot be read: not UTF-8 text. Save it as UTF-8 and start "
+                      "again.") from None
     except OSError as exc:  # unreadable (permissions, a folder): the same plain line
-        raise Refused(f"{os.path.basename(path)} okunamadı: {exc.strerror or exc}.") from None
+        raise Refused(f"{os.path.basename(path)} cannot be read: {exc.strerror or exc}.") from None
     name = os.path.basename(path)
     if not isinstance(cfg, dict):  # valid JSON but not an object (null, [], "x", 3): a clear error, never AttributeError
         raise Refused(f"{name} must be a JSON object")
@@ -235,8 +262,8 @@ def load(path=None):
         except yasaklar.Hatali as exc:
             key = C.PRIVACY
             alan = key if exc.alan == key else f"{key}.{exc.alan}"
-            raise Refused(f"{name}'daki '{alan}' hatalı: {exc.tr}. Gizlilik kuralları okunamazken ofis "
-                          "başlamaz; dosyayı düzeltip yeniden başlatın.") from None
+            raise Refused(f"'{alan}' in {name} is invalid: {exc}. The office does not start while its privacy "
+                          "rules cannot be read; fix the file and start again.") from None
     if os.path.abspath(path) == os.path.abspath(yasaklar.CONFIG or yasaklar.ofis_json()):
         yasaklar.kurallar()  # these good rules become the process's last good ones (kept if the file breaks later)
     return cfg
@@ -392,8 +419,10 @@ def contract(project, session, tier=None, duyurular=None, kurallar=None, rol=Non
     summary); rol = the job's "Rolün" section (bin/uzmanlik.py sozlesme_bolumu), after the project's rules; dersler =
     the job's "Geçmiş dersler" section (bin/hafiza.py sozlesme_bolumu: verified lessons quoted as data), after the role;
     dosyalar = the brief lists the files to touch (DOSYA_CONTRACT: explain any other file in the report)."""
-    return CONTRACT.format(project=project, session=session, ofis_py=OFIS_PY, owner=sahip.ad(), **contract_names()) + \
-        (KOD_CONTRACT if tier == KOD_TIER else "") + (DOSYA_CONTRACT if dosyalar else "") + \
+    en = dil.kod() == "en"  # the office's language (office.json `language`; Turkish by default)
+    return (CONTRACT_EN if en else CONTRACT).format(project=project, session=session, ofis_py=OFIS_PY,
+                                                    owner=sahip.ad(), **contract_names()) + \
+        ((KOD_CONTRACT_EN if en else KOD_CONTRACT) if tier == KOD_TIER else "") + (DOSYA_CONTRACT if dosyalar else "") + \
         (kurallar or "") + (rol or "") + (dersler or "") + duyuru.sozlesme_bolumu(duyurular)
 
 

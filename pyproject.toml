@@ -8,3 +8,7 @@ readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/denizaydogdu/office"
+Repository = "https://github.com/denizaydogdu/office"

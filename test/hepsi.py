@@ -1,7 +1,8 @@
 """Runs the whole test suite in parallel (stdlib only).
 
     python3 test/hepsi.py                 # everything (the default full run includes the slow tests)
-    python3 test/hepsi.py --hizli         # skips the tests marked @yavas (test/yavas.py); OFIS_YAVAS=1 keeps them
+    python3 test/hepsi.py --fast          # skips the tests marked @yavas (test/yavas.py); OFIS_YAVAS=1 keeps them
+                                          # (--hizli, the old name, still works)
     python3 test/hepsi.py test_npc web    # only the files whose name contains one of these words
     python3 test/hepsi.py -j 2 --sure 900 # 2 workers, a 900 s limit per job
 
@@ -76,13 +77,19 @@ def calistir(is_, env, sure):
     return ad, durum, sn, (son[-1] if son else ""), cikti
 
 
-def main():
+def parser():
     ap = argparse.ArgumentParser(description="Runs every test file in parallel.")
     ap.add_argument("secim", nargs="*", help="only files whose name contains one of these words")
-    ap.add_argument("--hizli", action="store_true", help="skip the tests marked @yavas (OFIS_YAVAS=1 keeps them)")
+    ap.add_argument("--fast", dest="hizli", action="store_true",
+                    help="skip the tests marked @yavas (OFIS_YAVAS=1 keeps them)")
+    ap.add_argument("--hizli", dest="hizli", action="store_true", help=argparse.SUPPRESS)  # the old name
     ap.add_argument("-j", type=int, default=min(4, max(1, (os.cpu_count() or 2) // 2)), help="workers (default min(4, cpu/2))")
     ap.add_argument("--sure", type=float, default=900, help="seconds per job before it is killed (default 900)")
-    a = ap.parse_args()
+    return ap
+
+
+def main():
+    a = parser().parse_args()
     env = dict(os.environ)
     if a.hizli:
         env["OFIS_HIZLI"] = "1"
@@ -93,7 +100,7 @@ def main():
     t0 = time.monotonic()
     liste = isler(a.secim)
     liste.sort(key=lambda x: -eski.get(x[0], 30 if x[2] else 5))  # the longest first
-    print(f"{len(liste)} jobs, {a.j} workers{' (hızlı)' if a.hizli else ''}", flush=True)
+    print(f"{len(liste)} jobs, {a.j} workers{' (fast)' if a.hizli else ''}", flush=True)
     sonuc = []
     with ThreadPoolExecutor(a.j) as ex:
         futs = [ex.submit(calistir, x, env, a.sure) for x in liste]

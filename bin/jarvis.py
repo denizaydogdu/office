@@ -17,7 +17,7 @@ its answer comes back, except input-required.
 The skill is chosen by `metadata.skill` (of the message or of params), a data part's `skill` field, or a text part
 that is exactly a skill id. Free text is never interpreted (no chat): it is rejected.
 
-Security (docs/gelistirici/guvenlik.md "The Jarvis gate"): ofis.json `jarvis: {acik, kapsam, dakika_sinir,
+Security (docs/developer/security.md "The Jarvis gate"): ofis.json `jarvis: {acik, kapsam, dakika_sinir,
 is_saatlik_sinir}` (off or an unknown kapsam = every Jarvis path is 404); loopback peers and the server's own Host only; no Origin header (a browser
 never reaches it); the key in `durum/jarvis_anahtari` (0600, created atomically, never logged, never in /api/state),
 compared in constant time; at most `dakika_sinir` requests a minute; the page token is not accepted here and the

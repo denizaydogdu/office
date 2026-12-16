@@ -2,6 +2,8 @@
 
 [English](README.md) · **Türkçe**
 
+*Proje Türkçe doğdu; adı "Ofis", İngilizcede "office". Sayfası ve CEO'su İngilizce ya da Türkçe konuşur.*
+
 Ofis, kendi Mac'inde çalışan bir yapay zekâ ofisi. Bir web sayfasında tek bir "CEO" ile konuşursun; CEO bir Claude
 Code oturumudur. İsteklerini işlere çevirir, her iş için doğru proje klasöründe bir Claude Code arka plan oturumu
 başlatır, onların sorularını ve sonuçlarını sana getirir. Sunucu, bir işi "bitti" saymadan önce kendi çalıştırdığı bir
@@ -10,10 +12,14 @@ kasandaki notlara yazar.
 
 Teknik olarak: yerel bir Python sunucusu (yalnız standart kütüphane) ve ofisi 3B olarak gösteren tek bir web sayfası.
 
-> **Dil:** komutlar, ayar anahtarları, kasadaki klasörler ve iş durumları İngilizce. Sayfa, kasadaki notlar ve CEO'nun
-> cevapları varsayılan olarak **Türkçe**; `language: en` (Ayarlar › Genel › Dil / Language) sayfanın ana görünümlerini,
-> CEO'ya giden bildirimleri ve CEO'nun cevaplarını İngilizceye çevirir, kasadaki notlar şimdilik Türkçe kalır. Koddaki
-> adların çoğu hâlâ Türkçe; kod yorumları ve geliştirici belgeleri İngilizce.
+> **Dil:** komutlar, ayar anahtarları, kasadaki klasörler ve iş durumları İngilizce. Ofisin dili `office.json`'daki
+> `language`: `tr` ya da `en` (kurulumun varsayılanı; Ayarlar › Genel › Dil). `tr` ile her şey Türkçedir. `en` ile
+> **sayfa**, **CEO'nun cevapları**, CEO'ya giden **iş bildirimleri** (bitti, takıldı, durduruldu, yükseltildi, sorular,
+> akışlar, müdürler), **proje oturumlarına ve denetçilere giden talimatlar** ve CEO'nun kuralları İngilizce olur.
+> **Şimdilik Türkçe kalanlar:** sunucunun kasaya yazdığı notlar ve raporlar, bazı bildirimler (sabah özeti, gün sonu
+> değerlendirmesi, zamanlanmış işler, Video Stüdyosu), [`roles/`](roles) altındaki rol talimatları, ve demo ofisinin
+> verileri. Koddaki adların çoğu hâlâ Türkçe; kod yorumları ve geliştirici
+> belgeleri İngilizce.
 
 ## İçindekiler
 
@@ -33,9 +39,9 @@ Teknik olarak: yerel bir Python sunucusu (yalnız standart kütüphane) ve ofisi
 
 ## Ekran görüntüleri
 
-![Demo ofisi: 3B ofis, komuta masası, iş panosu ve kalite görünümü](docs/screenshots/ofis-demo.gif)
+![Demo ofisi: 3B ofis, komuta masası, iş panosu ve kalite görünümü](docs/screenshots/office-demo.gif)
 
-Demo ofisinde 70 saniyelik bir tur (İngilizce arayüz): [ofis-demo.mp4](docs/screenshots/ofis-demo.mp4).
+Demo ofisinde 70 saniyelik bir tur (İngilizce arayüz): [office-demo.mp4](docs/screenshots/office-demo.mp4).
 
 Üçü de demo ofisini gösteriyor (`?demo=1`: sahte veriler, sunucuya çağrı yok), Türkçe ve İngilizce (`?dil=en`).
 
@@ -124,7 +130,8 @@ Her işin bir katmanı (`tier`) vardır. Katman; modeli, effort'u, varsayılan k
 | `general` | okuma, özetleme, araştırma (varsayılan) | sonnet | medium | 40 | $1.50 |
 | `easy` | mekanik, salt okuma: verilen komutu çalıştırıp raporlamak | haiku | low | 15 | $0.30 |
 
-Sayfada modeller ofis unvanlarıyla görünür: Stajyer (Haiku), Uzman (Sonnet), Kıdemli (Opus), Genel Müdür (Fable). Her
+Sayfada modeller ofis unvanlarıyla görünür: Stajyer (Haiku), Uzman (Sonnet), Kıdemli (Opus), Genel Müdür (Fable);
+İngilizce sayfada Intern, Specialist, Senior ve General Manager. Her
 iş ayrıca bir uzmanlık alır (`backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`, `docs`,
 `security`, `general`); bu, brief'ten sabit kurallarla seçilir ve rol talimatları [`roles/`](roles) klasöründedir. Sunucu her uzmanlık için doğrulanmış dersleri
 saklar ve yeni işlere verir.
@@ -198,9 +205,9 @@ Hazır gelen `arge` projesi salt okuyan bir araştırma masasıdır.
 
 ### Video Stüdyosu
 
-Herhangi bir proje için video yapan oda. Dış bir motor kullanır
-([videoGenerator](https://github.com/denizaydogdu/videoGenerator): OpenAI ile senaryo ve görsel, ElevenLabs ile ses ve
-müzik, ffmpeg). **Varsayılan olarak kapalıdır** (`office.json` `studio.enabled`).
+Herhangi bir proje için video yapan oda. Dış bir motor kullanır (OpenAI ile senaryo ve görsel, ElevenLabs ile ses ve
+müzik, ffmpeg). **Varsayılan olarak kapalıdır** (`office.json` `studio.enabled`). Motor henüz açık değil; bu yüzden
+stüdyo şimdilik yazarın makinesi dışında kullanılamaz.
 
 - Video isteyebilecek her projenin Ayarlar sekmesinde bir **stüdyo profili** olur: YouTube kanalı, içerik türleri (ad,
   açıklama, Shorts 9:16 ya da uzun 16:9), üslup, ses ve dil. İstek bu türlerden birini seçer.
@@ -232,7 +239,8 @@ masada çalışan bir robottur. Çevresinde:
 
 - **macOS.** Oturum açılışında başlatma launchd ile yapılır, sunucunun bazı bölümleri macOS komutlarını kullanır. Başka
   sistemler desteklenmiyor.
-- **Python 3.9 ya da üstü**, yalnız standart kütüphane. `pip install` gerekmez.
+- **Python 3.9 ya da üstü**, yalnız standart kütüphane: ofisin kendisi `pip`'ten bir şey istemez. Tek istisna isteğe
+  bağlı API kredisi (aşağıda); o, işleri ayrı bir sanal ortamdaki Claude Agent SDK ile çalıştırır.
 - **Claude Code komut satırı aracı**, oturum açılmış, bir Claude aboneliği ya da API erişimiyle. `claude` komutu
   `PATH`'te olmalı.
 - **Bir Obsidian kasası.** Ofis onun bir klasörüne (`Office/`) yazar. Notları orada okumak istersen Obsidian kurulu
@@ -253,8 +261,8 @@ oturumunla başlatır; Claude girişini ya da oturum anahtarlarını hiç okumaz
   özet.
 - **Kullanım.** Ofis aynı anda birden çok oturum çalıştırır (CEO, en çok üç iş, denetçiler, günlük Ar-Ge). Anthropic,
   Pro ve Max sınırlarının sıradan, bireysel kullanımı varsaydığını söyler; yoğun bir ofis aboneliğin sınırına çabuk
-  ulaşır. Gerçekçi alt sınır Max aboneliğidir; yoğun kullanımda işleri kendi API anahtarınla çalıştır (`office.json`
-  `api_credit`, varsayılan kapalı), ücretini Anthropic sana keser.
+  ulaşır. Gerçekçi alt sınır Max aboneliğidir. Yoğun kullanımda işleri kendi API anahtarınla da çalıştırabilirsin
+  ([API kredisi](#api-kredisi-isteğe-bağlı), varsayılan kapalı); ücretini Anthropic sana keser.
 - **Claude Code sürümleri.** Ofis, Claude Code'un arka plan oturumlarını (`claude --bg`, `claude agents`,
   `claude stop`) kullanır. Bir Claude Code güncellemesi bunları değiştirip Ofis'i uyarlanana kadar bozabilir.
 
@@ -263,12 +271,15 @@ issue'lara geç cevap verilebilir ya da hiç verilmeyebilir, senin makinende ça
 
 ## Kurulum ve ilk çalıştırma
 
-Tek komut aşağıdaki adımları yapar (yolları ve iki adı sorar, klasörleri oluşturur ve sunucuyu başlatmayı önerir;
-var olan `office.json` kişiseldir, üzerine yazılmaz):
+Tek komut aşağıdaki adımları yapar. Önce dili sorar (varsayılan İngilizce; Türkçe için `tr`), sonra yolları ve iki
+adı (Türkçede varsayılanlar `Sahip` ve `Ofis`, İngilizcede `Owner` ve `Office`), klasörleri oluşturur ve sunucuyu
+başlatmayı önerir; var olan `office.json` kişiseldir, üzerine yazılmaz:
 
 ```sh
-bash kurulum.sh
+bash install.sh
 ```
+
+(`kurulum.sh`, eski adı, aynı betiği çalıştırır.)
 
 Ya da elle:
 
@@ -284,11 +295,14 @@ Ya da elle:
 
 2. `office.json`'u düzenle:
 
-   - `vault_folder` — Obsidian kasandaki `Office` klasörü, ör. `~/Documents/Obsidian Vault/Office`;
-   - `owner_name` — ofisin sana hitap edeceği ad (1–40 karakter; varsayılan `Sahip`);
-   - `office_name` — sayfada görünen ofis adı (varsayılan `Ofis`).
+   - `vault_folder` — Obsidian kasanın **içinde**, ofise ayrılmış bir klasör, ör. `~/Documents/Obsidian Vault/Office`.
+     Bir üstündeki klasör kasa sayılır ve kasanın içindeki proje klasörleri reddedilir; bu yüzden `vault_folder`'ı
+     kasanın kendisine, ev klasörüne ya da `~/Documents`'a verme;
+   - `owner_name` — ofisin sana hitap edeceği ad (1–40 karakter; örnekte `Owner`, Türkçe kurulumda `Sahip`);
+   - `office_name` — sayfada görünen ofis adı (örnekte `Office`, Türkçe kurulumda `Ofis`);
+   - `language` — Türkçe için `tr`, İngilizce için `en` (örnekte `en`).
 
-   İki adı da sonradan Ayarlar sekmesinden değiştirebilirsin.
+   Adları ve dili sonradan Ayarlar sekmesinden değiştirebilirsin.
 
 3. Örnek dosyanın gösterdiği klasörleri oluştur — kasadaki `Office` klasörü ve Ar-Ge çalışma klasörü
    (`projects.arge.path`, örnekte `~/ofis-arge`):
@@ -316,7 +330,7 @@ Ya da elle:
    python3 bin/server.py
    ```
 
-   Ekrana `Ofis: http://127.0.0.1:8800` yazar (doluysa 8819'a kadar sıradaki boş port). Aynı anda tek sunucu çalışır.
+   Ekrana `Office: http://127.0.0.1:8800` yazar (doluysa 8819'a kadar sıradaki boş port). Aynı anda tek sunucu çalışır.
 
    İstersen macOS her oturum açılışında başlatsın ve çökerse yeniden başlatsın:
 
@@ -331,6 +345,38 @@ Ya da elle:
 
 6. `http://127.0.0.1:8800` adresini aç, **Ayarlar** sekmesinden bir proje ekle ve sohbette CEO'ya merhaba de. İlk mesaj
    CEO oturumunu başlatır.
+
+### API kredisi (isteğe bağlı)
+
+Varsayılan olarak her Claude oturumu Claude aboneliğinle çalışır. `api_credit` ile ofis işleri (varsayılan olarak
+seçersen CEO'yu, müdürleri ve denetçilerin Claude çağrılarını da) önceden ödenmiş Anthropic API kredisiyle
+çalıştırabilir — bu gerçek paradır ve abonelik kullanımından ayrı gösterilir. Deponun senin yerine kuramayacağı üç şey
+gerekir:
+
+1. Claude Agent SDK'lı bir Python sanal ortamı (SDK, ofisten daha yeni bir Python ister; kendi belgelerine bak):
+
+   ```sh
+   python3 -m venv ~/.venvs/claude-sdk
+   ~/.venvs/claude-sdk/bin/pip install claude-agent-sdk
+   ```
+
+2. API anahtarın macOS Anahtar Zinciri'nde, çalıştırıcının okuduğu kayıtta (`-w` en sonda olunca `security` anahtarı
+   sorar; anahtar kabuk geçmişine girmez):
+
+   ```sh
+   security add-generic-password -a anthropic -s anthropic-api-key -w
+   ```
+
+   Anahtar hiçbir ortam değişkenine, dosyaya ya da günlüğe yazılmaz; neyin koruduğu ve neyin korumadığı
+   [`docs/developer/security.md`](docs/developer/security.md) dosyasında. En güvenlisi, aylık harcama sınırı düşük,
+   ayrı bir Console çalışma alanının anahtarıdır.
+
+3. `office.json`'daki `api_credit` bölümü: `enabled: true`, `python` = sanal ortamın python'u
+   (`~/.venvs/claude-sdk/bin/python`), `total_usd` = aldığın kredi ve isteğe bağlı `expires` — kalan kredi hiçbir
+   API'den okunamadığı için sayfa bir **tahmin** gösterir. `default` (`subscription` ya da `api`) yeni işlerin
+   kullanacağıdır; sıradaki bir iş sayfadan değiştirilebilir. Kredisi yetmeyen bir iş abonelikle başlar.
+
+Bu yol abonelik yolundan daha yeni ve daha az denenmiş; küçük bir krediyle başla.
 
 ## Proje eklemek (Ayarlar sekmesi)
 
@@ -374,7 +420,7 @@ Her proje kartı, Claude Code'un o klasöre güvenip güvenmediğini ve güvenmi
 
 ## Günlük kullanım
 
-**CEO ile sohbet.** Ne istediğini sade Türkçeyle yaz. CEO işleri ekler, işi kimin aldığını söyler ve iş bitince sonucu
+**CEO ile sohbet.** Ne istediğini ofisin dilinde, sade sözlerle yaz. CEO işleri ekler, işi kimin aldığını söyler ve iş bitince sonucu
 iletir. Yeni bir özellik için önce üç kısa soru sorar (kimin işine yarayacak, işe yaradığını nasıl anlayacağız, kapsam
 dışı ne).
 
@@ -398,9 +444,10 @@ işler kanıtları ve kullanımlarıyla, bekleyen kararlar, takılan işler, bug
 **Harcama değil, kullanım.** Her tutar **önce token, sonra API karşılığı dolar** olarak gösterilir, ör.
 `182 bin token · API karşılığı ~$0.41`. Claude aboneliğinde iş başına bir şey ödemezsin; dolarlar API liste fiyatıyla
 bir tahmindir ve sınırlar kullanım sınırıdır. İstersen üst çubuk, planının 5 saatlik ve haftalık kullanım sınırlarını da
-gösterebilir: `plan_limits.enabled`'ı aç ve kendi Claude Code durum satırı betiğine `~/.claude/ofis/limitler.json`
-dosyasını yazdır (`{"five_hour": {"used_percentage", "resets_at"}, "seven_day": {…}, "saved_at"}`); ofis bu dosyayı
-yalnız okur.
+gösterebilir ve %80 ile %95'te CEO'yu uyarabilir (`plan_limits`, örnekte açık; eşikler `warn`). Kendi Claude Code
+durum satırı betiğin `~/.claude/ofis/limitler.json` dosyasını (`{"five_hour": {"used_percentage", "resets_at"},
+"seven_day": {…}, "saved_at"}`) yazana kadar hiçbir şey görünmez (`plan_limits.file` yolu değiştirir); ofis bu dosyayı
+yalnız okur, dosya yoksa ayarın bir etkisi olmaz.
 
 **Obsidian.** İş notları, kararlar (`Office/Decisions/`), raporlar ve karne `[[wikilink]]`'li düz Markdown dosyalarıdır;
 sayfadaki bağlantılar onları Obsidian'da açar. Sunucunun yazdığı notlar okumak içindir — durumu yalnız sayfadan ya da
@@ -450,7 +497,7 @@ engellenmedikçe, ne kanca ne de engelleme kuralları denetler. Tüm oturumlar a
 gerçekten deneyen bir proje oturumu CEO gibi davranabilir. Bu yüzden bir oturumun metni her zaman veri sayılır ve sunucu
 yalnız kendi kayıtlarına göre hareket eder. `private_folders` boşsa kasanın özel not taşıdığını gösteren hiçbir şey
 yoktur. Bu korumaları bir kum havuzu değil, korkuluk olarak düşün. Ayrıntılar:
-[`docs/gelistirici/guvenlik.md`](docs/gelistirici/guvenlik.md).
+[`docs/developer/security.md`](docs/developer/security.md).
 
 **Ağ.** Sunucu yalnız `127.0.0.1`'e bağlanır, `Host` ve `Origin` başlıklarını denetler ve her POST, sayfaya gömülen
 bir anahtar ister. Claude ve Codex dışında dış servislere yalnız ücretsiz denetçiler (değişiklik), Ar-Ge araştırması
@@ -465,15 +512,16 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 |---|---|
 | `office_name` | sayfadaki ofis adı |
 | `owner_name` | ofisin yazdığı her metinde senin adın |
-| `language` | sayfanın ve CEO'nun dili: `tr` (varsayılan) ya da `en` — İngilizcede sayfanın ana görünümleri, gösterdiği sunucu metinleri, iş bildirimleri (bitti / takıldı / durduruldu / yükseltildi, akışlar, müdürler) ve CEO'nun cevapları (Ayarlar › Genel › Dil / Language) |
+| `language` | ofisin dili: `tr` (anahtar yoksa da) ya da `en` (örnekte ve kurulumun varsayılanı); neyi kapsadığı en üstteki notta (Ayarlar › Genel › Dil) |
 | `ceo_session` | CEO oturumunun adı (`office-ceo`) |
 | `ceo_rotation` | yeni bir CEO oturumu ne zaman açılır: bağlam büyüklüğü, soğuk önbellek, yeni gün |
-| `vault_folder` | Obsidian kasandaki `Office` klasörü |
+| `vault_folder` | Obsidian kasanın içinde ofise ayrılmış klasör (bir üstü kasa sayılır) |
 | `projects` | proje kaydı: `path`, `description`, `notes` (+ isteğe bağlı `sensitive_paths`, `lead`, `server_room`); Ayarlar sekmesinden düzenlenir |
 | `tiers` | her katman için `model`, `effort`, varsayılan kullanım sınırı `budget_usd` |
 | `default_tier` | katman verilmediğinde kullanılan katman (`general`) |
 | `default_budget_usd` | `budget_usd`'si olmayan bir katmanın sınırı |
 | `default_max_calls` | katman başına model çağrısı sınırı |
+| `limit_warning_ratio` | bir işin kullanım ya da çağrı sınırının hangi oranında oturuma bir kez "şimdi raporla" denir (0.7; 0 = kapalı) |
 | `max_running`, `max_running_per_project`, `max_queued_per_project` | dağıtıcı sınırları |
 | `ladder`, `max_escalations` | iki başarısız Kontrol'den sonraki üst katman sırası ve en çok kaç kez |
 | `quota_fallback` | bir model kotaya takılınca kullanılacak yedek model |
@@ -488,28 +536,31 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 | `end_of_day` | gün sonu değerlendirmesi: açık/kapalı, akşam aralığı, sınır |
 | `memory_health` | kasa notlarının günlük, salt okuyan sağlık kontrolü |
 | `model_proposal` | karnenin model önerileri ve denemeleri için eşikler |
-| `office_scene` | sahnedeki öğle arası ve ofisin saat dilimi (`time_zone`, varsayılan: sistemin) |
+| `office_scene` | sahnedeki öğle arası, mesai saatleri ve ofisin saat dilimi (`time_zone`, varsayılan: sistemin) |
 | `advisor_pilot`, `hard_job_advisor` | kod işleri için danışman model: A/B denemesi (kapalı) ve zor işler için |
 | `capture` | Yakala kutusu: açık/kapalı, öğe başına sınır, saatlik sınır, dosya boyutu |
 | `studio` | Video Stüdyosu (elle düzenlenir): açık/kapalı, gerçek para sınırları `video_usd` (2) ve `monthly_usd` (20), motor klasörü, zaman aşımı, `fake` deneme kipi |
 | `studio_profiles` | projelerin stüdyo profilleri (Ayarlar sekmesinden düzenlenir) |
 | `npc_chat` | NPC sohbeti: bir çalışanın kartından ona kısa bir soru sor (varsayılan kapalı; açık/kapalı ve saatlik sınır Ayarlar sekmesinde) |
 | `prompt_audit` | bir katmanın modeli değişince çalışan talimat denetimi |
-| `plan_limits` | plan kullanım göstergesi ve uyarı eşikleri |
+| `plan_limits` | plan kullanım göstergesi: `enabled`, uyarı eşikleri `warn` (80, 95), isteğe bağlı `file` |
 | `privacy` | gizlilik kuralların (yukarıda) |
+| `api_credit` | oturumları abonelik yerine önceden ödenmiş API kredisiyle çalıştırma (kapalı; bkz. [API kredisi](#api-kredisi-isteğe-bağlı)): `enabled`, `default`, `total_usd`, `expires`, `per_job_cap_usd`, `per_ceo_message_cap_usd`, `python`, `billing_url` |
 
 Örnekte olmayan isteğe bağlı anahtarlar: `check_timeout_s` (900), `morning_summary` (`"08:30"`), `max_pending_approvals` (2),
 `workflow_probation_runs` (3), `codex_timeout_s` (900), `codex_bin` / `opencode_bin` / `agy_bin` (yoksa `PATH`'te aranır),
-`orphan_session_hours` (3). Tüm ayrıntılar [`docs/GELISTIRICI.md`](docs/GELISTIRICI.md#files) dosyasında.
+`orphan_session_hours` (3). Tüm ayrıntılar [`docs/DEVELOPER.md`](docs/DEVELOPER.md#officejson-keys) dosyasında.
 
 ## Testler
 
 ```sh
-python3 test/hepsi.py            # hepsi, paralel (commit'ten önce bunu çalıştır)
-python3 test/hepsi.py --hizli    # yavaş testleri atla
-python3 test/hepsi.py web npc    # yalnız adında bu kelimeler geçen test dosyaları
-python3 -I test/test_ofis.py     # tek dosya
+nice -n 10 python3 -I test/test_ofis.py   # tek dosya: çalışırken değiştirdiğin şeyin test dosyalarını çalıştır
+python3 test/hepsi.py                     # hepsi, paralel: pull request açmadan önce çalıştır
+python3 test/hepsi.py --fast              # yavaş testleri atla
+python3 test/hepsi.py web npc             # yalnız adında bu kelimeler geçen test dosyaları
 ```
+
+Tam takım en çok 4 işçi kullanır ve her dosyayı `nice -n 10` ile çalıştırır.
 
 `python3 -m unittest` kullanma: `test` klasörü Python'un kendi `test` paketiyle çakışır. Sayfanın testleri
 JavaScript'i `node` ile çalıştırır; node yoksa atlanır. Tarayıcı gerekmez.
@@ -519,7 +570,8 @@ JavaScript'i `node` ile çalıştırır; node yoksa atlanır. Tarayıcı gerekme
 **Bir iş sırada kalıyor: "Claude bu projenin klasörüne henüz güvenmiyor".** Claude Code klasöre henüz güvenmiyor. Bir kez
 `cd <klasör> && claude` çalıştırıp soruyu onayla (Ayarlar sekmesi komutu gösterir). İş sonra kendiliğinden başlar.
 
-**"ofis: HATA Obsidian … notlarına erişilemiyor".** Sunucu kasa klasörünü okuyamıyor. Önce `vault_folder` klasörünün var
+**"office: ERROR Obsidian notes cannot be read (…)".** Sunucu kasa klasörünü okuyamıyor; açık kalır ama işler,
+kararlar ve notlar okunamaz. Önce `vault_folder` klasörünün var
 olduğuna bak. Varsa ve sunucu launchd ile başladıysa macOS gizliliği engelliyordur: Sistem Ayarları → Gizlilik ve
 Güvenlik → Tam Disk Erişimi'ni aç, mesajın adını verdiği python dosyasını ekle (gerçek yolu; yazmak için ⌘⇧G), sonra
 `python3 bin/autostart.py install` komutunu yeniden çalıştır. `python3 bin/autostart.py status` son başlangıçtaki hatayı
@@ -527,11 +579,13 @@ gösterir.
 
 **Sunucu başlamıyor.**
 
-- `ayar dosyası bulunamadı` — henüz `office.json` yok: `cp office.example.json office.json` yapıp düzenle.
-- `office.json needs 'ceo_session', 'vault_folder' and 'projects'` — bu anahtarlardan biri eksik.
-- `office.json'daki 'privacy.…' hatalı` — gizlilik kurallarının biçimi yanlış; adı verilen alanı düzelt.
-- Bir JSON ayrıştırma hatası — dosya geçerli JSON değil (eksik ya da fazla virgül gibi).
-- `Ofis server already running` — başka bir sunucu çalışıyor (belki otomatik başlayan); bu süreç kapanır.
+- `office: settings file not found: …` — henüz `office.json` yok: `bash install.sh` çalıştır ya da
+  `cp office.example.json office.json` yapıp düzenle.
+- `office: office.json needs 'ceo_session', 'vault_folder' and 'projects'` — bu anahtarlardan biri eksik.
+- `office: 'privacy.…' in office.json is invalid: …` — gizlilik kurallarının biçimi yanlış; adı verilen alanı düzelt.
+- `office: office.json cannot be read: not valid JSON (line …, column …)` — çoğunlukla eksik ya da fazla bir virgül.
+- `office: Ofis server already running (… is held); this process exits` — başka bir sunucu çalışıyor (belki otomatik
+  başlayan); bu süreç kapanır.
 
 `office.json` bozukken koruma kancası bu klasördeki Claude Code oturumlarının araç çağrılarını da engeller.
 
@@ -550,7 +604,7 @@ CEO'ya giden bir sonraki mesaj, devir notuyla yeni bir oturum başlatır.
 ## Katkı
 
 [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına bak (İngilizce). Geliştirici başvurusu:
-[`docs/GELISTIRICI.md`](docs/GELISTIRICI.md).
+[`docs/DEVELOPER.md`](docs/DEVELOPER.md).
 
 ## Lisans
 

@@ -231,7 +231,7 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(job.meta["status"], "stuck")
         [(notice, key)] = self.ceo.items
         self.assertTrue(notice.startswith(names.PREFIXES.SYSTEM + "blog job stuck: Giriş hatası"), notice)
-        self.assertIn("The Kontrol did not pass on attempt 2 either", notice)
+        self.assertIn("The Check did not pass on attempt 2 either", notice)
         self.assertIn("Ask Selin", notice)
 
     def test_a_pass_is_kept_as_trusted_evidence(self):

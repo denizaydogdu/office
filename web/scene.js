@@ -789,7 +789,7 @@ export class Office {
     this.seeded = false;
     this.selected = null;
     this.disposables = [];
-    this.ofisAdi = 'Ofis'; // the name on the lobby sign and the hall's idle screen (setOfisAdi)
+    this.ofisAdi = T('Ofis'); // the name on the lobby sign and the hall's idle screen (setOfisAdi)
     this.clock = new THREE.Clock();
     this.focusAnim = null;
     this.wk = { x: 0, z: 0, aci: 0, bitti: false, sonraki: null };
@@ -2047,7 +2047,7 @@ export class Office {
   }
 
   setOfisAdi(ad) {
-    const t = typeof ad === 'string' && ad.trim() ? ad.trim() : 'Ofis';
+    const t = typeof ad === 'string' && ad.trim() ? ad.trim() : T('Ofis');
     if (this.ofisAdi === t) return;
     this.ofisAdi = t;
     if (this.levha) { levhaCiz(this.levha.c, t); this.levha.tex.needsUpdate = true; }

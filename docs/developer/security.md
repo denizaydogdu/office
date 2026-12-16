@@ -2,7 +2,7 @@
 
 > Moved verbatim from the CEO's `CLAUDE.md` on 2026-11-13 (split approved by the owner). In this text "you" is the
 > CEO session. A section named in quotes ("see …") may live in another file: the index in
-> [`../GELISTIRICI.md`](../GELISTIRICI.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
+> [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 >
 > Note (2026-11-13): besides the hook, the deny rules in the tracked `.claude/settings.json` deny some MCP tools
@@ -41,8 +41,8 @@
   defaults; a missing `privacy` key also means the defaults. A **broken** file (not valid JSON, not an object,
   unreadable, a `privacy` of the wrong shape: a typo such as `forbiden_paths`, a string or `null` instead of a list, an
   unknown field) never silently becomes the defaults:
-  - `launch.load` refuses it (`Refused`, a Turkish message naming the bad field, e.g. `office.json'daki
-    'privacy.forbidden_paths' hatalı: …`), so `bin/office.py` and the server do not start;
+  - `launch.load` refuses it (`Refused`, a message naming the bad field, e.g. `'privacy.forbidden_paths' in
+    office.json is invalid: …`), so `bin/office.py` and the server do not start;
   - the guard hook (a new process on every call, with no last good value) blocks every guarded call with exit 2
     ("guard: office.json privacy is malformed: …; blocking to be safe."). It also exits 2 when `bin/yasaklar.py`
     itself cannot be loaded (missing, renamed, a syntax error): "guard: cannot load bin/yasaklar.py; blocking to be
@@ -54,7 +54,7 @@
   `bin/ayarlar.py yaz` replaces office.json atomically, so its own writes never leave a half-written file; a hand edit
   can, and the guard then blocks until it is fixed. `OFIS_EK_YASAKLAR` (a JSON object with the same fields)
   only adds rules. A malformed office.json (not valid JSON, not UTF-8, unreadable) makes `launch.load` raise `Refused`
-  with a plain Turkish line ("office.json okunamadı: geçerli JSON değil (satır N, sütun M: …)"), never a traceback.
+  with a plain line ("office.json cannot be read: not valid JSON (line N, column M: …)"), never a traceback.
 - **The test-only config override** (`OFIS_TEST` + `OFIS_CONFIG`, `bin/yasaklar.py ofis_json`). With `OFIS_TEST=1`
   and `OFIS_CONFIG` naming a file whose real path (links resolved) lies inside the system temp directory
   (`tempfile.gettempdir()` or `/tmp`), every reader of the office's configuration uses that file instead of this
@@ -195,7 +195,7 @@ What stops a session from reading it:
   developer sessions in this folder) refuses a Bash command that runs `security dump-keychain`, or
   `find-generic-password` / `find-internet-password` naming no literal service (`-s <name>`) or touching the
   Anthropic item (also inside `$(…)`, `sh -c '…'`, after `sudo` / `env`). It is narrow on purpose: developer
-  sessions here read other items by name (the Cloudflare and Dokploy tokens of the owner's global rules).
+  sessions here may read other items by name (tokens their own rules name).
 - **The runner refuses a redirecting folder**: when the job's (or a one-shot call's) folder has a
   `.claude/settings.json` or `.claude/settings.local.json` that sets `env` `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`
   or `ANTHROPIC_AUTH_TOKEN`, or `apiKeyHelper`, or that cannot be read, it does not start (`sdk_kosucu.ayar_tuzagi`):
@@ -223,7 +223,7 @@ rotated when a leak is suspected (`billing_url`, the Console's API keys page).
 
 ## The owner's name and the neutral message protocol (plan "2. Aşama", "Sahip adı" / "Protokol öneki")
 - **The name**: office.json `owner_name` (the Ayarlar tab's "Senin adın", `POST /api/ayarlar {islem: "genel", ofis_adi,
-  sahip_adi}`; default "Sahip" in `office.example.json`; validated by `bin/sahip.py dogrula`: 1–40 characters, starts
+  sahip_adi}`; default "Owner" in English (`office.example.json`), "Sahip" in Turkish; validated by `bin/sahip.py dogrula`: 1–40 characters, starts
   with a letter, only letters, digits, space, `.`, `'`, `-` — no brackets, `·`, newline or control characters, and not
   "Ofis" / "CEO", so it can never form a speaker prefix). `/api/state.sahip = {adi, e, in, den, i, de}`.
   `bin/sahip.py` (`ad`, `ek`, `e()` / `in_()` / `den()` / `i()` / `de()`) and `web/ofis-davranis.js` (`sahipEk`,

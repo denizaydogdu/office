@@ -38,6 +38,7 @@ import yasaklar  # (standard library only; the one place that knows which ofis.j
 CONFIG = None  # a test may point this module at a file of its own; None = yasaklar.ofis_json()
 KEY = names.CONFIG.OWNER_NAME  # read in every spelling (_deger)
 VARSAYILAN = "Sahip"
+VARSAYILAN_EN = "Owner"  # the default when the config's language is English (bin/dil.py kod)
 ENV = "OFIS_SAHIP_ADI"
 SINIR = 40
 
@@ -107,13 +108,13 @@ _onbellek = {}  # config path -> (identity, name or None)
 
 
 def _dosyadan():
-    """The valid sahip_adi of the ofis.json in force (CONFIG, else yasaklar.ofis_json()), or None (no file, unreadable,
-    no or an invalid key)."""
+    """(name, language) of the ofis.json in force (CONFIG, else yasaklar.ofis_json()): its valid sahip_adi or None (no
+    file, unreadable, no or an invalid key) and its language code (bin/dil.py kod; "tr" without a file)."""
     path = CONFIG or yasaklar.ofis_json()
     try:
         st = os.stat(path)
     except OSError:
-        return None
+        return None, dil.VARSAYILAN
     kimlik = (st.st_ino, st.st_size, st.st_mtime_ns)
     with _kilit:
         hit = _onbellek.get(path)
@@ -126,24 +127,27 @@ def _dosyadan():
         data = None
     value = _deger(data) if isinstance(data, dict) else None
     name = value.strip() if isinstance(value, str) and not dogrula(value) else None
+    found = (name, dil.kod(data if isinstance(data, dict) else {}))
     with _kilit:
-        _onbellek[path] = (kimlik, name)
-    return name
+        _onbellek[path] = (kimlik, found)
+    return found
 
 
 def ad(cfg=None):
-    """The owner's display name: cfg's (or, without cfg, ofis.json's) valid `sahip_adi`, else ENV, else VARSAYILAN."""
+    """The owner's display name: cfg's (or, without cfg, ofis.json's) valid `sahip_adi`, else ENV, else the default of
+    that config's language (VARSAYILAN; VARSAYILAN_EN in English)."""
     if isinstance(cfg, dict):
         value = _deger(cfg)
         name = value.strip() if isinstance(value, str) and not dogrula(value) else None
+        lang = dil.kod(cfg)
     else:
-        name = _dosyadan()
+        name, lang = _dosyadan()
     if name:
         return name
     env = os.environ.get(ENV)
     if isinstance(env, str) and not dogrula(env):
         return env.strip()
-    return VARSAYILAN
+    return VARSAYILAN_EN if lang == "en" else VARSAYILAN
 
 
 # --- Turkish case suffixes ---

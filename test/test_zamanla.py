@@ -689,6 +689,9 @@ class PageStateTest(Base):
         self.assertTrue(rows[0]["duraklatildi"])
         self.assertEqual(rows[0]["sonraki"], "")
         self.assertEqual(gunluk["kosular"], [])
+        # the days and the time as data, so the page writes "her gün 09:00" in its own language
+        self.assertEqual((gunluk["gunler"], gunluk["saat"]), ([0, 1, 2, 3, 4, 5, 6], "09:00"))
+        self.assertEqual(rows[0]["saat"], "18:30")
 
     def test_summaries_carry_the_newest_runs_first_for_the_page(self):
         self.schedule("gunluk")

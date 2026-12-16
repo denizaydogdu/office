@@ -204,7 +204,7 @@ class NewRolesRoutingTest(unittest.TestCase):
                 self.assertTrue(s["neden"].endswith(f"→ {SP.DOCS}"), s["neden"])
 
     def test_a_doc_file_next_to_code_files_is_the_codes(self):
-        s = sec("Uç", "bin/server.py ve docs/GELISTIRICI.md güncellensin", katman="kod")
+        s = sec("Uç", "bin/server.py ve docs/DEVELOPER.md güncellensin", katman="kod")
         self.assertEqual(s["uzmanlik"], "backend")
         self.assertLessEqual(s["puanlar"].get(SP.DOCS, 0), uzmanlik.PUAN_KELIME)  # the «docs» word, no path
         s = uzmanlik.sec("Giriş", {"hedef": "Giriş hatasını düzelt.", "dosyalar": ["lib/login.dart", "README.md"]},

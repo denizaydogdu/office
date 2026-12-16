@@ -102,7 +102,7 @@ class AutostartTest(unittest.TestCase):
         self.assertEqual(len(path), len(set(path)))
         self.assertEqual(env["HOME"], os.path.expanduser("~"))
         self.assertEqual(self.calls()[-1], ["bootstrap", "gui/501", self.plist])
-        self.assertIn("kuruldu", out)
+        self.assertIn("Autostart installed", out)
 
     def test_dry_run_writes_and_runs_nothing(self):
         code, out, err = self.run_main("install", "--dry-run")
@@ -116,7 +116,7 @@ class AutostartTest(unittest.TestCase):
         del self.tools["claude"]
         code, out, err = self.run_main("install")
         self.assertEqual(code, 1)
-        self.assertIn("claude bulunamadı", err)
+        self.assertIn("claude was not found", err)
         self.assertFalse(os.path.exists(self.plist))
         self.assertEqual(self.calls(), [])
 
@@ -142,7 +142,7 @@ class AutostartTest(unittest.TestCase):
             plistlib.dump({"Label": autostart.LABEL, "ProgramArguments": ["/bin/true"]}, f)
         code, out, err = self.run_main("install")
         self.assertEqual(code, 1)
-        self.assertIn("başka", err)
+        self.assertIn("another program", err)
         self.assertEqual(self.read_plist()["ProgramArguments"], ["/bin/true"])
         self.assertEqual(self.run_main("uninstall")[0], 1)
         self.assertTrue(os.path.exists(self.plist))
@@ -166,12 +166,12 @@ class AutostartTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(self.logs))  # the log stays
         code, out, err = self.run_main("uninstall")
         self.assertEqual(code, 0, err)
-        self.assertIn("kurulu değil", out)
+        self.assertIn("not installed", out)
 
     def test_status(self):
         code, out, _ = self.run_main("status")
         self.assertEqual(code, 0)
-        self.assertIn("kurulu değil", out)
+        self.assertIn("not installed", out)
         self.run_main("install")
         with open(os.path.join(self.fake_dir, "print.txt"), "w") as f:
             f.write(f"gui/501/{autostart.LABEL} = {{\n\tstate = running\n\tpid = 4242\n\tlast exit code = 0\n}}\n")
@@ -186,10 +186,26 @@ class AutostartTest(unittest.TestCase):
         self.assertNotIn("Operation not permitted", out)  # an older start's error
         with open(os.path.join(self.logs, "server.log"), "a", encoding="utf-8") as f:
             f.write("ofis: başlatılıyor (pid 5000)\n"
-                    f"{autostart.VAULT_ERROR} (/vault): Operation not permitted. Tam Disk Erişimi …\n")
+                    "ofis: HATA Obsidian (/vault): Operation not permitted. Tam Disk Erişimi …\n")
         code, out, _ = self.run_main("status")
-        self.assertIn("Operation not permitted", out)
+        self.assertIn("Operation not permitted", out)  # an older server's lines are still read
         self.assertIn("Tam Disk Erişimi", out)
+        self.assertTrue(all(line.isascii() or "Tam Disk" in line for line in out.splitlines()), out)
+        with open(os.path.join(self.logs, "server.log"), "a", encoding="utf-8") as f:
+            f.write("office: starting (pid 6000)\nOffice: http://127.0.0.1:8802\n")
+        code, out, _ = self.run_main("status")
+        self.assertIn("8802", out)
+        self.assertNotIn("Operation not permitted", out)  # the new marker starts a new start
+        self.assertIn("Obsidian access: no problem", out)
+        with open(os.path.join(self.logs, "server.log"), "a", encoding="utf-8") as f:
+            f.write(f"{autostart.VAULT_ERROR} (/vault): Operation not permitted. Full Disk Access …\n")
+        code, out, _ = self.run_main("status")
+        self.assertIn("Full Disk Access", out)
+
+    def test_the_markers(self):
+        self.assertEqual((autostart.START_MARKER, autostart.VAULT_ERROR), ("office: starting", "office: ERROR Obsidian"))
+        self.assertIn("ofis: başlatılıyor", autostart.START_MARKERS)
+        self.assertIn("ofis: HATA Obsidian", autostart.VAULT_ERRORS)
 
 
 class EnglishNamesTest(unittest.TestCase):
@@ -270,8 +286,8 @@ class EnglishNamesTest(unittest.TestCase):
         self.write(self.other_plist, self.other_label, self.other_marker)
         code, out, _ = self.run_main("status")
         self.assertEqual(code, 0)
-        self.assertIn("Otomatik başlatma: kurulu değil.", out)  # the write form's label
-        self.assertIn(f"Eski ad ({self.other_label}): Otomatik başlatma: kurulu ({self.other_plist})", out)
+        self.assertIn("Autostart: not installed.", out)  # the write form's label
+        self.assertIn(f"Old name ({self.other_label}): Autostart: installed ({self.other_plist})", out)
 
 
 if __name__ == "__main__":

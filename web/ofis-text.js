@@ -25,29 +25,6 @@ export function katmanAdi(v) {
 
 export { sahipAyarla, sahipEk };
 
-// "[Ofis · sistem]" notice (prefix already removed by the server): the first line is the title, the project's own
-// words follow as "> " quoted lines. The quote marks are only for the CEO; the card shows the plain text.
-export function noticeParts(text) {
-  const lines = String(text || '').split('\n');
-  const title = (lines[0] || '').trim();
-  const body = lines.slice(1).map((l) => l.replace(/^> ?/, '')).join('\n').replace(/^\s*\n|\n\s*$/g, '');
-  let tone = 'info';
-  // Turkish and English shapes (the CEO notices of the job lifecycle follow ofis.json `dil` since 2026-11-19)
-  if (/ işi bitti:/.test(title) || / job finished:/.test(title) || / akış adımı bitti /.test(title) ||
-    / workflow step finished /.test(title) || / grubu bitti:/.test(title) || / group finished:/.test(title)) tone = 'done';
-  else if (/ akışı onay bekliyor:/.test(title) || / workflow is waiting for approval:/.test(title)) tone = 'ask';
-  // "kadro …" since 2026-11-11 (office vocabulary); the older "model …" notices still read the same
-  else if (/ (model|kadro) önerisi:/.test(title) || / (model pilotu|kadro denemesi) bitti:/.test(title)) tone = 'ask';
-  else if (/ akışı durdu:/.test(title) || / workflow stopped:/.test(title)) tone = 'blocked';
-  else if (/ işi bir üst katmana taşındı:/.test(title) || / job moved up a tier:/.test(title)) tone = 'info';
-  else if (/ işi takıldı:/.test(title) || / işi durduruldu:/.test(title) || / job stuck:/.test(title) ||
-    / job stopped:/.test(title) || / job is stopped:/.test(title)) tone = 'blocked';
-  else if (/ zamanlanmış işi (duraklatıldı|eklenemedi):/.test(title) || / schedule was paused:/.test(title)) tone = 'blocked';
-  else if (/ soruyor \(karar:/.test(title) || / is asking \(decision:/.test(title)) tone = 'ask';
-  else if (/ sorusunu .+ Müdürü cevapladı:/.test(title) || /'s question was answered by .+:/.test(title)) tone = 'info'; // step 4: a manager answered (bin/mudur.py)
-  return { title, body: body.trim() ? body : '', tone };
-}
-
 export const NOTICE_LABEL = { done: N_('Bitti'), blocked: N_('Takıldı'), ask: N_('Soru'), info: N_('Bildirim') };
 
 // --- the chat's notice card (the owner, 2026-11-13: "yazılar anlamsız … ayrıntı düğmesi … düzgün tablolar") ---
@@ -59,7 +36,9 @@ export const NOTICE_LABEL = { done: N_('Bitti'), blocked: N_('Takıldı'), ask: 
 
 // a sentence part that is an instruction to the CEO, never shown to the owner: "<Owner>'e …" (the name now in use,
 // either apostrophe), "<Earlier name>'e … söyle" from old history (CEO_ONLY_ESKI_AD) and the CEO's own vocabulary
-const CEO_ONLY_SABIT = 'ofis\\.py|`|log\\.md|claude agents|Karne\\/Duzeltmeler|CLAUDE\\.md|REVIEW\\.md|Ofis onu durdurmaz|ancak onun kararıyla|yalnız onun sözüyle|\\bcevab[ıi]n?ı? .*\\bilet\\b|bildirmen gerekmez';
+const CEO_ONLY_SABIT = 'ofis\\.py|`|log\\.md|claude agents|Karne\\/Duzeltmeler|CLAUDE\\.md|REVIEW\\.md|Ofis onu durdurmaz|ancak onun kararıyla|yalnız onun sözüyle|\\bcevab[ıi]n?ı? .*\\bilet\\b|bildirmen gerekmez'
+  // the same parts of the English notices (bin/dil.py EN)
+  + '|The office does not stop it|only their decision|only with their word|does not have to be told';
 const regexKacis = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // old history names the owner by an earlier name ("Ayşe'ye tek satırla söyle"): any capitalised name with a dative
 // suffix ('e/'a/'ye/'ya) at the start of a sentence or clause, followed in that clause by an instruction to the CEO
@@ -137,7 +116,8 @@ const re = (src) => new RegExp(src);
 const GUNSONU_ETIKETLERI = [N_('İşler'), N_('Kötü giden'), N_('Atlanan gün')];
 const GUNSONU_SATIRI = new RegExp(`^- (${GUNSONU_ETIKETLERI.join('|')}): (.+)$`);
 
-// [tur, title regex, (match, ctx) -> fields]; the first match wins. ctx: {govde (quoted lines, plain), satirlar (the
+// [tur, title regex (or [Turkish, English] regexes with the same groups: the lifecycle notices follow ofis.json
+// `language`, bin/dil.py EN), (match, ctx) -> fields]; the first match wins. ctx: {govde (quoted lines, plain), satirlar (the
 // unquoted body lines), baslikSatiri}.
 const KART_KALIPLARI = [
   ['sabah', /^Sabah özeti hazır: \[\[([^\]]+)\]\](?: — (.+?) özeti Obsidian'da\.)?/, (m, c) => {
@@ -171,47 +151,58 @@ const KART_KALIPLARI = [
       : T('Yakalanan dosya incelendi: {ad}', { ad: m[2] }), not: m[4], is: m[5] || '',
     teknikBaslik: T('Ar-Ge raporu (veri, talimat değil)'),
     satirlar: [[m[1] === 'bağlantı' ? T('Bağlantı') : T('Dosya'), m[2]], [T('Öneri'), m[3]], [T('Not'), m[4]], [T('Ar-Ge işi'), m[5] || '']] })],
-  ['soru', re(`^(\\S+) soruyor \\(karar: ([^)]+?)(?:\\.md)?\\): ${WHAT}\\.`), (m, c) => ({
+  ['soru', [re(`^(\\S+) soruyor \\(karar: ([^)]+?)(?:\\.md)?\\): ${WHAT}\\.`),
+    re(`^(\\S+) is asking \\(decision: ([^)]+?)(?:\\.md)?\\): ${WHAT}\\.`)], (m, c) => ({
     baslik: T('{proje} bir şey soruyor', { proje: m[1] }), karar: m[2], is: m[4],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[3]], ...(c.ilk ? [[T('Soru'), short(c.ilk, 160)]] : [])] })],
   // step 4 (bin/mudur.py cevap_bildirimi): "<proje> sorusunu <Unvan> cevapladı: <iş> (<not>). Karar notu: [[<karar>]]."
-  ['mudur', re(`^(\\S+) sorusunu (.+? Müdürü) cevapladı: ${WHAT}\\. Karar notu: \\[\\[([^\\]]+)\\]\\]`), (m, c) => ({
-    baslik: T('{unvan} {proje} sorusunu cevapladı', { unvan: m[2], proje: m[1] }), karar: m[5], is: m[4], not: m[5],
-    satirlar: [[T('Proje'), m[1]], [T('Cevaplayan'), m[2]], [T('İş'), m[3]], ...(c.ilk ? [[T('Soru'), short(c.ilk, 160)]] : [])] })],
-  ['adim', re(`^(\\S+) akış adımı bitti \\((\\d+)\\/(\\d+) · ([^)]+)\\): ${WHAT}\\.`), (m) => ({
+  ['mudur', [re(`^(\\S+) sorusunu (.+? Müdürü) cevapladı: ${WHAT}\\. Karar notu: \\[\\[([^\\]]+)\\]\\]`),
+    re(`^(\\S+)'s question was answered by (.+?): ${WHAT}\\. Decision note: \\[\\[([^\\]]+)\\]\\]`)], (m, c) => ({
+    baslik: T('{unvan} {proje} sorusunu cevapladı', { unvan: T(m[2]), proje: m[1] }), karar: m[5], is: m[4], not: m[5],
+    satirlar: [[T('Proje'), m[1]], [T('Cevaplayan'), T(m[2])], [T('İş'), m[3]], ...(c.ilk ? [[T('Soru'), short(c.ilk, 160)]] : [])] })],
+  ['adim', [re(`^(\\S+) akış adımı bitti \\((\\d+)\\/(\\d+) · ([^)]+)\\): ${WHAT}\\.`),
+    re(`^(\\S+) workflow step finished \\((\\d+)\\/(\\d+) · ([^)]+)\\): ${WHAT}\\.`)], (m) => ({
     baslik: T('{proje} akış adımı bitti', { proje: m[1] }), is: m[6],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[5]], [T('Adım'), `${m[2]}/${m[3]} · ${m[4]}`]] })],
-  ['bitti', re(`^(\\S+) işi bitti: ${WHAT}\\.`), (m, c) => {
-    const k = m.input.match(/Kontrol geçti \(deneme (\d+)/);
-    const kontrol = k ? T('geçti ({n}. deneme)', { n: k[1] }) : /Kontrol yok/.test(m.input) ? T('yok (yalnız projenin raporu)') : '';
+  ['bitti', [re(`^(\\S+) işi bitti: ${WHAT}\\.`), re(`^(\\S+) job finished: ${WHAT}\\.`)], (m, c) => {
+    // older English notices said "Kontrol" where they now say "Check"
+    const k = m.input.match(/(?:Kontrol geçti \(deneme|(?:Kontrol|Check) passed \(attempt) (\d+)/);
+    const kontrol = k ? T('geçti ({n}. deneme)', { n: k[1] })
+      : /Kontrol yok|No (?:Kontrol|Check)\b/.test(m.input) ? T('yok (yalnız projenin raporu)') : '';
     return { baslik: T('{proje} işi bitti', { proje: m[1] }), is: m[3],
       satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(kontrol ? [[T('Kontrol'), kontrol]] : []),
         ...(c.rapor ? [[T('Özet'), raporOzeti(c.rapor)]] : [])] };
   }],
-  ['takildi', re(`^(\\S+) işi takıldı: ${WHAT}\\.\\s*(.*)$`), (m, c) => {
+  ['takildi', [re(`^(\\S+) işi takıldı: ${WHAT}\\.\\s*(.*)$`), re(`^(\\S+) job (?:is )?stuck: ${WHAT}\\.\\s*(.*)$`)], (m, c) => {
     const first = ilkParca(m[4]);
     const neden = first && !/:$/.test(first) ? first : c.ilk;
     return { baslik: T('{proje} işi takıldı', { proje: m[1] }), is: m[3],
       satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(neden ? [[T('Neden'), short(neden, 160)]] : [])] };
   }],
-  ['durduruldu', re(`^(\\S+) işi durduruldu: ${WHAT}\\.\\s*(.*)$`), (m) => {
+  ['durduruldu', [re(`^(\\S+) işi durduruldu: ${WHAT}\\.\\s*(.*)$`), re(`^(\\S+) job stopped: ${WHAT}\\.\\s*(.*)$`)], (m) => {
     const parts = bolDerinlik(m[4], true);
     return { baslik: T('{proje} işi durduruldu', { proje: m[1] }), is: m[3],
       satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(parts[0] ? [[T('Neden'), parts[0].replace(/\.$/, '')]] : []),
         ...(parts[1] && !ceoOnly().test(parts[1]) ? [[T('Oturum'), parts[1]]] : [])] };
   }],
-  ['yukseltme', re(`^(\\S+) işi bir üst katmana taşındı: ${WHAT}\\.`), (m) => {
-    const k = m.input.match(/Kontrol (\d+)\. denemede de geçmedi/);
-    const t = m.input.match(/iş (\S+) yerine (\S+) katmanında/);
-    const n = m.input.match(re(`yeniden açıldı: ${STEM}\\.`));
+  ['yukseltme', [re(`^(\\S+) işi bir üst katmana taşındı: ${WHAT}\\.`), re(`^(\\S+) job moved up a tier: ${WHAT}\\.`)], (m) => {
+    const k = m.input.match(/Kontrol (\d+)\. denemede de geçmedi|(?:Kontrol|Check) did not pass on attempt (\d+)/);
+    // [old tier, new tier]: "iş <eski> yerine <yeni> katmanında" / "in the <new> tier instead of <old>,"
+    const tr = m.input.match(/iş (\S+) yerine (\S+) katmanında/);
+    const en = tr ? null : m.input.match(/in the (\S+) tier instead of ([^\s,]+)/);
+    const t = tr ? [tr[1], tr[2]] : en ? [en[2], en[1]] : null;
+    const n = m.input.match(re(`(?:yeniden açıldı|in a clean session): ${STEM}\\.`));
     return { baslik: T('{proje} işi bir üst katmana taşındı', { proje: m[1] }), is: m[3],
-      satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(k ? [[T('Neden'), T('Kontrol {n}. denemede de geçmedi', { n: k[1] })]] : []),
-        ...(t ? [[T('Katman'), `${katmanAdi(t[1])} → ${katmanAdi(t[2])}`]] : []), ...(n ? [[T('Yeni iş'), n[1]]] : [])] };
+      satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]],
+        ...(k ? [[T('Neden'), T('Kontrol {n}. denemede de geçmedi', { n: k[1] || k[2] })]] : []),
+        ...(t ? [[T('Katman'), `${katmanAdi(t[0])} → ${katmanAdi(t[1])}`]] : []), ...(n ? [[T('Yeni iş'), n[1]]] : [])] };
   }],
-  ['onay', /^(\S+) akışı onay bekliyor: (.+?) \(([^()\s]+)\)\. Kararlar notu yazıldı: (\S+?)\.(?:\s|$)/, (m) => ({
+  ['onay', [/^(\S+) akışı onay bekliyor: (.+?) \(([^()\s]+)\)\. Kararlar notu yazıldı: (\S+?)\.(?:\s|$)/,
+    /^(\S+) workflow is waiting for approval: (.+?) \(([^()\s]+)\)\. The decision note was written: (\S+?)\.(?:\s|$)/], (m) => ({
     baslik: T('{proje} akışı onayını bekliyor', { proje: m[1] }), karar: m[4],
     satirlar: [[T('Proje'), m[1]], [T('Akış'), m[2]], [T('Karar kartı'), m[4]]] })],
-  ['akis-durdu', /^(\S+) akışı durdu: (.+?) \(([^()\s]+)\), adım (\S+) \(([^)]+)\)\. (.+?)\.(?:\s|$)/, (m) => ({
+  ['akis-durdu', [/^(\S+) akışı durdu: (.+?) \(([^()\s]+)\), adım (\S+) \(([^)]+)\)\. (.+?)\.(?:\s|$)/,
+    /^(\S+) workflow stopped: (.+?) \(([^()\s]+)\), step (\S+) \(([^)]+)\)\. (.+?)\.(?:\s|$)/], (m) => ({
     baslik: T('{proje} akışı durdu', { proje: m[1] }),
     satirlar: [[T('Proje'), m[1]], [T('Akış'), m[2]], [T('Adım'), `${m[4]} · ${m[5]}`], [T('Neden'), m[6]]] })],
   ['grup', /^(\S+) grubu bitti: (.+?) \(([^()\s]+)\)\./, (m) => {
@@ -221,25 +212,28 @@ const KART_KALIPLARI = [
       [T('Açık kalan'), get(/açık kalan (\d+)/)], [T('Rapor'), rapor]].filter(([, v]) => v);
     return { baslik: T('{proje} grubu bitti: {grup}', { proje: m[1], grup: m[2] }), satirlar: rows, not: rapor };
   }],
-  ['kota', re(`^(\\S+) işi: ${STEM} (kota döndüğü için|üçüncü kez kotaya takıldı)`), (m) => {
+  ['kota', [re(`^(\\S+) işi: ${STEM} (kota döndüğü için|üçüncü kez kotaya takıldı)`),
+    re(`^(\\S+) job: ${STEM} (is resuming where it left off because the quota returned|hit its quota a third time)`)], (m) => {
     const what = m.input.match(re(`(?:\\(|\\? )(.+?) \\(${m[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`));
-    return { baslik: m[3] === 'kota döndüğü için' ? T('{proje} işi kota döndü, devam ediyor', { proje: m[1] })
+    return { baslik: /^(?:kota döndüğü için|is resuming)/.test(m[3]) ? T('{proje} işi kota döndü, devam ediyor', { proje: m[1] })
       : T('{proje} işi üçüncü kez kotaya takıldı', { proje: m[1] }), is: m[2],
     satirlar: [[T('Proje'), m[1]], [T('İş'), what ? what[1] : m[2]]] };
   }],
-  ['izin', re(`^(\\S+) işi izin onayı bekliyor: ${WHAT}\\. Oturum (\\d+) dakikadır`), (m) => ({
+  ['izin', [re(`^(\\S+) işi izin onayı bekliyor: ${WHAT}\\. Oturum (\\d+) dakikadır`),
+    re(`^(\\S+) job is waiting for a permission approval: ${WHAT}\\. The session has been sitting on a permission prompt for (\\d+) minutes`)], (m) => ({
     baslik: T('{proje} işi izin onayı bekliyor', { proje: m[1] }), is: m[3],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], [T('Bekleme'), T('{n} dakika', { n: m[4] })]] })],
-  ['ilerlemiyor', re(`^(\\S+) işi ilerlemiyor: ${WHAT}\\. Oturum (\\d+) dakika önce`), (m) => ({
+  ['ilerlemiyor', [re(`^(\\S+) işi ilerlemiyor: ${WHAT}\\. Oturum (\\d+) dakika önce`),
+    re(`^(\\S+) job is not making progress: ${WHAT}\\. The session started (\\d+) minutes ago`)], (m) => ({
     baslik: T('{proje} işi ilerlemiyor', { proje: m[1] }), is: m[3],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], [T('Başlayalı'), T('{n} dakika', { n: m[4] })]] })],
-  ['engel', re(`^(\\S+) işi bekliyor: ${WHAT}\\.\\s*(.*)$`), (m) => ({
+  ['engel', [re(`^(\\S+) işi bekliyor: ${WHAT}\\.\\s*(.*)$`), re(`^(\\S+) job is waiting: ${WHAT}\\.\\s*(.*)$`)], (m) => ({
     baslik: T('{proje} işi bekliyor', { proje: m[1] }), is: m[3],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(ilkParca(m[4]) ? [[T('Neden'), short(ilkParca(m[4]), 160)]] : [])] })],
-  ['baslatilamadi', re(`^(\\S+) işi başlatılamadı: ${WHAT}\\.\\s*(.*)$`), (m) => ({
+  ['baslatilamadi', [re(`^(\\S+) işi başlatılamadı: ${WHAT}\\.\\s*(.*)$`), re(`^(\\S+) job could not start: ${WHAT}\\.\\s*(.*)$`)], (m) => ({
     baslik: T('{proje} işi başlatılamadı', { proje: m[1] }), is: m[3],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(ilkParca(m[4]) ? [[T('Neden'), short(ilkParca(m[4]), 160)]] : [])] })],
-  ['birikti', /^Onay bekleyen (\d+) kart var/, (m) => ({
+  ['birikti', [/^Onay bekleyen (\d+) kart var/, /^(\d+) approval cards? (?:are|is) waiting/], (m) => ({
     baslik: T('Onay bekleyen kartlar birikti'), satirlar: [[T('Bekleyen kart'), m[1]]] })],
   ['zamanlama', /^(\S+) zamanlanmış işi (duraklatıldı|eklenemedi): (.+?)(?: \(|\.(?:\s|$)|$)/, (m) => ({
     baslik: m[2] === 'duraklatıldı' ? T('{proje} zamanlanmış işi duraklatıldı', { proje: m[1] })
@@ -292,8 +286,8 @@ export function bildirimKarti(text) {
   const ctx = { satirlar: plain, ilk: (quoted.find((l) => l.trim()) || '').trim(), rapor: quoted.join('\n').trim() };
   let tur = 'diger';
   let f = null;
-  for (const [kind, pattern, build] of KART_KALIPLARI) {
-    const m = first.match(pattern);
+  for (const [kind, patterns, build] of KART_KALIPLARI) {
+    const m = [].concat(patterns).map((p) => first.match(p)).find(Boolean);
     if (m) { tur = kind; f = build(m, ctx); break; }
   }
   if (!f) {
@@ -629,7 +623,7 @@ export function toastOlaylari(prev, cur) {
   for (const d of liste(cur, 'mudur_kararlari')) {
     if (d.durum !== 'cevapladi' || mudur.get(d.note) === 'cevapladi') continue;
     out.push({ anahtar: `mudur:${d.note}`, tur: 'mudur', ikon: '✓',
-      metin: T('Müdür kararı · {unvan} · {proje}: {baslik}', { unvan: toastKisa(d.unvan, 30) || T('Müdür'),
+      metin: T('Müdür kararı · {unvan} · {proje}: {baslik}', { unvan: toastKisa(d.unvan ? T(d.unvan) : '', 30) || T('Müdür'),
         proje: toastKisa(d.project, 40) || T('ofis'), baslik: toastKisa(d.title) || T('teknik soru') }),
       karar: d.note, is: String(d.is || '') });
   }
@@ -648,7 +642,7 @@ export function toastYigini(yigin, yeni, max = TOAST_EN_COK) {
 // session and the owner may replace it. Text only.
 export function mudurKarti(d) {
   const x = d && typeof d === 'object' ? d : {};
-  const unvan = String(x.unvan || T('Müdür'));
+  const unvan = x.unvan ? T(String(x.unvan)) : T('Müdür'); // the manager's title (bin/mudur.py, Turkish) translated
   if (x.durum === 'bakiyor') {
     return { rozet: T('{unvan} bakıyor', { unvan }), sinif: 'is-mudur-bakiyor', cevap: '',
       ipucu: T('Teknik bir soru: önce müdür bakıyor. İstersen sen şimdi cevapla; senin cevabın geçerli olur.'),
@@ -725,7 +719,7 @@ export function kotaDevamMetni(t) {
 
 // The card's sections in reading order (bin/akis.py approval_card, bin/state.py EVIDENCE). Unknown titles keep their
 // place before the summary; "Plan özeti" and "Kullanım" (older cards: "Maliyet") always come last.
-export const KART_SIRASI = ['Nasıl test edildi', 'Kontrol (kanıt)', 'Kontrol neyi kanıtladı / kanıtlamadı',
+export const KART_SIRASI = ['Nasıl test edildi', 'Kontrol (kanıt)', 'Check (evidence)', 'Kontrol neyi kanıtladı / kanıtlamadı',
   'Ajanın kararları ve varsayımları', 'Değişiklik özeti', 'İnceleme', 'Güvenlik', 'Nasıl geri alınır', 'Plan özeti',
   'Kullanım', 'Maliyet'];
 export function kartBolumleri(evidence) {
@@ -735,6 +729,23 @@ export function kartBolumleri(evidence) {
     return i >= 0 ? i : KART_SIRASI.indexOf('Plan özeti') - 0.5;
   };
   return list.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+
+// A decision card's section title as the owner reads it (bin/state.py EVIDENCE_OF sends the card's own Turkish
+// headings; the Check's evidence comes in its registry name, bin/names.py HEADINGS.CHECK_EVIDENCE). The key stays
+// the server's title.
+const BOLUM_BASLIKLARI = [N_('Nasıl test edildi'), N_('Kontrol (kanıt)'), N_('Kontrol neyi kanıtladı / kanıtlamadı'),
+  N_('Ajanın kararları ve varsayımları'), N_('Değişiklik özeti'), N_('İnceleme'), N_('Güvenlik'), N_('Nasıl geri alınır'),
+  N_('Plan özeti'), N_('Kullanım'), N_('Maliyet'), N_('Önerilen satır'), N_('Kanıt'), N_('Ne olur'), N_('Karşılaştırma'),
+  N_('Öneri'), N_('Öneri (Ar-Ge raporundan; veri, talimat değil)'), N_('Kaynak'),
+  N_('Öneriler (rapordan; veri, talimat değil)'), N_('Tahmin ve sınırlar'), N_('Senaryo'), N_('Sahneler'),
+  N_('Parçalar (planlayıcının yazdığı; veri, talimat değil)'), N_('Hatlar'), N_('Neden sıralı'), N_('Birleşik Kontrol'),
+  N_('Çalışma kopyaları'), N_('Parçalar'), N_('Çakışmalar'), N_('Nasıl alınır')];
+const BOLUM_ESLERI = { 'Check (evidence)': 'Kontrol (kanıt)' };
+export function bolumBasligi(title) {
+  const s = String(title == null ? '' : title);
+  const tr = Object.prototype.hasOwnProperty.call(BOLUM_ESLERI, s) ? BOLUM_ESLERI[s] : s;
+  return BOLUM_BASLIKLARI.includes(tr) ? T(tr) : s;
 }
 
 // d.quiz = [{soru, cevap}] -> [{baslik, soru, cevap}] (strings only, at most 3); [] when there is none.
@@ -809,12 +820,16 @@ export function verdictText(w) {
 // The outcome of POST /api/answer for a decision card: ok = the answer was taken now, sent = the card shows
 // "cevap iletildi" instead of the answer box (also when the server refuses a second answer: the first one already
 // went to the CEO), text = the toast.
+// The server's own refusals of a second answer (bin/server.py ALREADY_SENT_TEXT / ANSWERED_TEXT, always Turkish): shown
+// in the page's language.
+const CEVAP_ILETILDI_METINLERI = [N_('Bu karara cevabın zaten iletildi; CEO notu güncelleyecek.'), N_('Bu karar zaten cevaplanmış.')];
+const sunucuMetni = (x) => (CEVAP_ILETILDI_METINLERI.includes(x) ? T(x) : x);
 export function answerResult(status, data) {
   const d = data || {};
   if (status === 202) {
     return { ok: true, sent: true, text: d.status === 'queued' ? T('Cevap sıraya alındı; CEO boşalınca iletilecek.') : T("Cevap CEO'ya iletildi.") };
   }
-  if (status === 409 && d.kod === 'cevap-iletildi') return { ok: false, sent: true, text: String(d.error || T('Bu karara cevabın zaten iletildi.')) };
+  if (status === 409 && d.kod === 'cevap-iletildi') return { ok: false, sent: true, text: d.error ? sunucuMetni(String(d.error)) : T('Bu karara cevabın zaten iletildi.') };
   if (status === 409) return { ok: false, sent: false, text: `${T("CEO'ya ulaşılamadı.")} ${d.error || ''}` };
   if (status === 403) return { ok: false, sent: false, text: T('İstek reddedildi; sayfayı yenile.') };
   if (status === 0) return { ok: false, sent: false, text: T('Sunucu kapalı.') };
@@ -835,6 +850,37 @@ const slotMetni = (s) => {
   const m = String(s || '').match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
   return m ? `${m[2]}.${m[1]} ${m[3]}` : '';
 };
+// When a schedule runs, from its data (bin/zamanla.py summaries: gunler = weekday indices, Monday 0; saat = HH:MM) in
+// the page's language, the same words as bin/zamanla.py when_text under Turkish; an older server's `zaman` text else.
+const GUN_ADLARI = [N_('Pazartesi'), N_('Salı'), N_('Çarşamba'), N_('Perşembe'), N_('Cuma'), N_('Cumartesi'), N_('Pazar')];
+export function zamanlamaMetni(s) {
+  const x = s && typeof s === 'object' ? s : {};
+  const g = Array.isArray(x.gunler) ? x.gunler : null;
+  if (!g || !g.length || typeof x.saat !== 'string' || !x.saat || !g.every((i) => Number.isInteger(i) && i >= 0 && i < 7)) {
+    return String(x.zaman || '');
+  }
+  const ayni = (a) => g.length === a.length && g.every((v, i) => v === a[i]);
+  let bas;
+  if (ayni([0, 1, 2, 3, 4, 5, 6])) bas = T('her gün');
+  else if (ayni([0, 1, 2, 3, 4])) bas = T('hafta içi her gün');
+  else if (ayni([5, 6])) bas = T('hafta sonu');
+  else bas = g.map((i) => T(GUN_ADLARI[i])).join(', ');
+  return `${bas} ${x.saat}`;
+}
+
+// Why a schedule is paused (bin/zamanla.py writes the reason in Turkish into its record): the known reasons in the
+// page's language; a reason the owner typed, and every reason under Turkish, as it is.
+export function duraklatmaNedeni(neden) {
+  const n = String(neden || '');
+  if (aktifDil() !== 'en') return n;
+  let m = n.match(/^art arda (\d+) koşu başarısız oldu$/);
+  if (m) return T('art arda {n} koşu başarısız oldu', { n: Number(m[1]) });
+  if (n === 'Kontrol kaydı değişmiş') return T('Kontrol kaydı değişmiş');
+  m = n.match(/^\S.{0,60}?['’]n?[ıiuü]n isteğiyle duraklatıldı$/);
+  if (m) return T('{sahip_in} isteğiyle duraklatıldı', { sahip_in: sahip('in') });
+  return n;
+}
+
 export function zamanlanmisSatirlari(schedules) {
   return (Array.isArray(schedules) ? schedules : []).filter((s) => s && typeof s === 'object' && s.ad).map((s) => {
     // the newest runs (older servers send only the last one: son_is / son_sonuc)
@@ -846,9 +892,9 @@ export function zamanlanmisSatirlari(schedules) {
     }
     const son = kosular[0] || null;
     return {
-      ad: String(s.ad), proje: String(s.proje || ''), baslik: short(s.baslik || s.ad, 80), zaman: String(s.zaman || ''),
+      ad: String(s.ad), proje: String(s.proje || ''), baslik: short(s.baslik || s.ad, 80), zaman: zamanlamaMetni(s),
       sonraki: s.duraklatildi ? '—' : (slotMetni(s.sonraki) || '—'),
-      durum: s.duraklatildi ? T('duraklatıldı') : T('etkin'), neden: s.duraklatildi ? String(s.neden || '') : '',
+      durum: s.duraklatildi ? T('duraklatıldı') : T('etkin'), neden: s.duraklatildi ? duraklatmaNedeni(s.neden) : '',
       duraklatildi: !!s.duraklatildi, // the code (app.js styles the row by it, not by the translated text)
       // the last run's result; a run with no job note yet but a known result (an older server) says so
       sonKosu: son ? `${son.sonuc}${son.zaman ? ` · ${son.zaman}` : ''}` : (s.son_sonuc ? kosuSonucu(s.son_sonuc) : T('henüz koşmadı')),

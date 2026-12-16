@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""One-time migration of a live office to the English names (phase 1 of the English infrastructure, section C of
-~/.claude/plans/ofis-ingilizce-altyapi-asama-1.md and the "Migration additions" of its `office` addendum).
+"""One-time migration of a live office to the English names (phase 1 of the English infrastructure: the migration
+section of its plan and the "Migration additions" of the plan's `office` addendum).
 
     python3 bin/migrate_en.py --dry-run                     # print the full plan, change nothing
     python3 bin/migrate_en.py [--vault <office folder>] [--repo <repo>] [--config <ofis.json>] [--backup-dir D]

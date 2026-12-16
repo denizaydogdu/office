@@ -14,6 +14,7 @@ The display name is also set as SAHIP_ENV (bin/sahip.py ENV): it fills in the na
 its own duration.
 
 The values (neutral, never a real person's):
+- language "tr" and office name "Ofis" (the template ships English defaults; the tests' office stays Turkish);
 - SAHIP_ADI "Selin" takes the same Turkish endings as the earlier owner name (Selin'e, Selin'in, Selin'den);
 - yasak_yollar: one lowercase three-letter word with an i (its upper case "ZİM" checks the dotted-İ folding);
 - ozel_klasorler: three folders written as a real owner might (mixed case, upper case, upper case with a dotted İ);
@@ -52,6 +53,12 @@ def _yaz():
     for old, new in (("sahip_adi", "owner_name"), ("guvenlik", "privacy")):
         cfg.pop(old, None)
         cfg.pop(new, None)
+    # the tests' office stays Turkish whatever the template ships (it is English since the public release): the
+    # language and the office name the tests expect, under the spelling the template uses
+    for old, new, value in (("dil", "language", "tr"), ("ofis_adi", "office_name", "Ofis")):
+        cfg.pop(old, None)
+        cfg.pop(new, None)
+        cfg[new if english else old] = value
     if english:
         cfg["owner_name"] = SAHIP_ADI
         cfg["privacy"] = {"forbidden_paths": SAHIP["yasak_yollar"], "private_folders": SAHIP["ozel_klasorler"],

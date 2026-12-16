@@ -5,14 +5,14 @@ ways, so please read the developer reference before you change code.
 
 ## Read first
 
-- [`docs/GELISTIRICI.md`](docs/GELISTIRICI.md) — the developer reference: an index of the detailed documents in
-  [`docs/gelistirici/`](docs/gelistirici) (jobs, the post office and dispatcher, workflows and the review panel, the
+- [`docs/DEVELOPER.md`](docs/DEVELOPER.md) — the developer reference: an index of the detailed documents in
+  [`docs/developer/`](docs/developer) (jobs, the post office and dispatcher, workflows and the review panel, the
   page, the 3D scene, server internals, security) and a table of what every file is for.
 - [`CLAUDE.md`](CLAUDE.md) — the CEO session's rule set. It is loaded on every CEO turn, so it stays short; the full
   behaviour lives in `docs/`.
 
 **Keep the two in step.** A change that alters what the CEO must do (a new notice, a new command, a new rule) updates
-`CLAUDE.md` with the short rule **and** the matching section in `docs/gelistirici/` with the full behaviour. A change
+`CLAUDE.md` with the short rule **and** the matching section in `docs/developer/` with the full behaviour. A change
 that only alters internals updates the reference only. After a `CLAUDE.md` change, a running office picks it up with
 `python3 bin/office.py ceo-renew`.
 
@@ -24,13 +24,16 @@ that only alters internals updates the reference only. After a `CLAUDE.md` chang
 
 ### Running the tests
 
+While you work, run the test files of what you changed, one at a time. Before you open a pull request, run the full
+suite once.
+
 ```sh
-python3 test/hepsi.py                 # the full suite, in parallel; run it before every commit
-python3 test/hepsi.py --hizli         # skips the tests marked @yavas (test/yavas.py)
-python3 test/hepsi.py npc web         # only files whose name contains one of these words
-python3 test/hepsi.py -j 2            # fewer workers
-python3 -I test/test_ofis.py          # one file
+nice -n 10 python3 -I test/test_ofis.py   # one file
 python3 -I test/test_npc.py DayWalkTest.test_four_busy_projects   # one class or test
+python3 test/hepsi.py                     # the full suite, in parallel: before you open a pull request
+python3 test/hepsi.py --fast              # skips the tests marked @yavas (test/yavas.py)
+python3 test/hepsi.py npc web             # only files whose name contains one of these words
+python3 test/hepsi.py -j 2                # fewer workers
 ```
 
 - **Never use `python3 -m unittest`**: the `test` folder collides with the standard library's `test` package.
@@ -76,7 +79,7 @@ Describe in the pull request what the change allows or refuses that it did not b
 ## Pull requests
 
 - One logical change per pull request, with a short English description of what changed and why.
-- Say which tests you ran (`python3 test/hepsi.py`, or which subset) and their result.
+- Say which tests you ran (the full suite `python3 test/hepsi.py` is expected) and their result.
 - Update `CLAUDE.md` and `docs/` as described above when behaviour changes.
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

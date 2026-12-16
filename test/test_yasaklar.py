@@ -279,7 +279,7 @@ class LaunchLoadTest(_Config):
                 with self.assertRaises(launch.Refused) as ctx:
                     launch.load(self.path)
                 self.assertIn(field, str(ctx.exception))
-                self.assertIn("hatalı", str(ctx.exception))
+                self.assertIn("is invalid", str(ctx.exception))
 
     def test_a_good_or_missing_guvenlik_loads(self):
         self.write({"yasak_yollar": ["a"]})
@@ -421,18 +421,31 @@ class TestOverrideTest(unittest.TestCase):
                 self.use(self.path, test=value)
                 self.assertEqual(yasaklar.ofis_json(), yasaklar.REPO_CONFIG)
 
+    def outside_file(self):
+        """A real file that lies outside every temp root the override accepts. The repository's example config is the
+        natural choice, but a clone under the temp directory (e.g. /private/tmp) has it inside: then a system file is
+        used, and the test is skipped when none is outside either."""
+        roots = yasaklar._temp_kokleri()
+        for candidate in (os.path.join(HERE, "..", names.EXAMPLE_FILE), "/etc/hosts", sys.executable, os.__file__):
+            real = os.path.realpath(candidate)
+            if os.path.isfile(real) and not any(real.startswith(root + os.sep) for root in roots):
+                return os.path.abspath(candidate)
+        self.skipTest("no readable file lies outside the temp directory (the repository is inside it)")
+
     def test_a_file_outside_the_temp_directory_is_ignored(self):
-        outside = os.path.join(HERE, "..", names.EXAMPLE_FILE)
-        self.assertTrue(os.path.isfile(outside))
+        outside = self.outside_file()
+        roots = yasaklar._temp_kokleri()
         for path in (outside, os.path.join(self.tmp, "..", "..", "..", "..", "..", "..", "etc", "hosts"),
                      "relative.json"):
+            if any(os.path.realpath(path).startswith(root + os.sep) for root in roots):
+                continue  # the working folder is inside the temp directory (a clone under /tmp): not "outside"
             with self.subTest(path=path):
                 self.use(path)
                 self.assertEqual(yasaklar.ofis_json(), yasaklar.REPO_CONFIG)
 
     def test_a_link_in_the_temp_directory_to_a_file_outside_is_ignored(self):
         link = os.path.join(self.tmp, "link.json")
-        os.symlink(os.path.abspath(os.path.join(HERE, "..", names.EXAMPLE_FILE)), link)
+        os.symlink(self.outside_file(), link)
         self.use(link)
         self.assertEqual(yasaklar.ofis_json(), yasaklar.REPO_CONFIG)
 

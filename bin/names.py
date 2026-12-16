@@ -1,6 +1,6 @@
 """The office's names: one table for every name a user or a session sees or types, and the readers that accept every
-spelling of it (phase 1 of the English infrastructure: ~/.claude/plans/ofis-ingilizce-altyapi-asama-1.md section A and
-its `office` addendum).
+spelling of it (phase 1 of the English infrastructure: the names table of its plan and the plan's `office`
+addendum).
 
 Standard library only and no office module: bin/guard.py (a fresh process per tool call) imports it too, so importing
 it costs a few hundred small objects and nothing else.
@@ -69,6 +69,7 @@ Exported areas (attribute = write form; `for v in AREA` = its write forms; AREA.
   PREFIXES          message heads and prefixes of every generation ("[Sahip · ofis sayfası]\\n", "[Ofis · sistem]\\n",
                     "[Ofis · devir notu · {id}]\\n", …; OWNER / OFFICE = the bare roots; WARNING = "UYARI:")
   VERDICTS          review / manager verdict head and words (KARAR, ONAY, DÜZELT, CEVAP, SAHIBE_SOR)
+  REVIEW_WORDS      the review referee's reply words (BULGU, GEÇERLİ, AYNI, ÖNCEKİ, KANITLADI, SORU / CEVAP, …)
   HEADINGS          headings the code parses (Görev, Hedef, …, Sonuç, Cevap, Kontrol (kanıt), …)
   PLACEHOLDERS      brief placeholders ({{son_rapor}}, "{{projeler:")
   STATE_DIRS        folders and files under the repo's durum/ (durum itself = ROOT)
@@ -1154,6 +1155,28 @@ _area("VERDICTS", "verdicts", _flat(
     ("ANSWER", "ANSWER", "CEVAP"),
     ("ASK_OWNER", "ASK_OWNER", ("SAHIBE_SOR", "DENIZE_SOR")),
     ("REPORT_HEAD", "REPORT", "RAPOR"),  # the external coder's report line "RAPOR: bitti" (bin/dis_kodlayici.py)
+))
+
+# The reply words of the review panel's referee (hakem), its proof pass and its quiz (bin/denetci.py): the Turkish
+# prompt asks for the old forms, the English prompt for the new ones, and the parsers read every spelling (folded:
+# case, Turkish letters, "_" as a space), so a reply in the other language never breaks a review.
+_area("REVIEW_WORDS", "review_words", _flat(
+    ("FINDING", "FINDING", "BULGU"),
+    ("VALID", "VALID", "GEÇERLİ"),
+    ("INVALID", "INVALID", "GEÇERSİZ"),
+    ("NEW", "NEW", "YENİ"),
+    ("PRE_EXISTING", "PRE-EXISTING", "ÖNCEDEN"),
+    ("CLASS", "CLASS", "SINIF"),
+    ("SAME", "SAME", "AYNI"),
+    ("PREVIOUS", "PREVIOUS", "ÖNCEKİ"),
+    ("FIXED", "FIXED", "DÜZELDİ"),
+    ("NOT_FIXED", "NOT FIXED", "DÜZELMEDİ"),
+    ("REFEREE_DONE", "REFEREE: DONE", "HAKEM: TAMAM"),
+    ("PROVED", "PROVED", "KANITLADI"),
+    ("NOT_PROVED", "NOT PROVED", "KANITLAMADI"),
+    ("QUIZ_QUESTION", "QUESTION", "SORU"),
+    ("QUIZ_ANSWER", "ANSWER", "CEVAP"),
+    ("PROOF_DONE", "PROOF: DONE", "KANIT: TAMAM"),
 ))
 
 _area("HEADINGS", "headings", _flat(

@@ -29,7 +29,7 @@ Test-only override: with OFIS_TEST=1 and OFIS_CONFIG naming a file inside the sy
 that file instead of this repository's ofis.json, for every reader of the configuration (these rules, bin/sahip.py's
 name, bin/guard.py's vault roots, launch.load's default) and every child process (they inherit the environment). The
 tests point it at a file with neutral values (test/sahip_yasaklari.py), so they never depend on the owner's own file.
-Why it cannot weaken the live office: docs/gelistirici/guvenlik.md "The test-only config override".
+Why it cannot weaken the live office: docs/developer/security.md "The test-only config override".
 
 EK_ENV (`OFIS_EK_YASAKLAR`, a JSON object with the same fields) only ADDS rules, never removes one, as bin/guard.py's
 OFIS_GUARD_EK_KASA adds vault roots.

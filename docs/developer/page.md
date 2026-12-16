@@ -2,13 +2,13 @@
 
 > Moved verbatim from the CEO's `CLAUDE.md` on 2026-11-13 (split approved by the owner). In this text "you" is the
 > CEO session. A section named in quotes ("see …") may live in another file: the index in
-> [`../GELISTIRICI.md`](../GELISTIRICI.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
+> [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
 ## The office page (for the owner)
-- Run: `python3 bin/server.py` → prints `Ofis: http://127.0.0.1:8800` (or the next free port up to 8819).
+- Run: `python3 bin/server.py` → prints `Office: http://127.0.0.1:8800` (or the next free port up to 8819).
   Python standard library only; binds 127.0.0.1; `Ctrl+C` stops it.
-- **The office's name** (plan "Ayarlar sayfası" 1.6): office.json `office_name` (default "Ofis"; `/api/state.ofis.adi`),
+- **The office's name** (plan "Ayarlar sayfası" 1.6): office.json `office_name` (default "Office" in English, "Ofis" in Turkish; `/api/state.ofis.adi`),
   set on the Ayarlar tab. The page's `<title>` is "Ofis" until the first state; `renderOfisAdi` (app.js, from
   `renderAll`, only when the name changes) then sets the tab title's base (`baseTitle`, the bell's "(N) " prefix goes
   in front of it), the top bar's text `#brand-ad` (textContent; no logo image) and the scene's lobby sign and the
@@ -28,11 +28,12 @@
   usage popup (bin/kullanim.py), the limit pill (bin/limitler.py `sayfa`), the Sunucu odası, the Ayarlar errors
   (bin/dil.py `Metin`: the Turkish text with its template and form field — the answer carries `alanlar`, one field per
   error, so web/ayarlar.js `sunucuHatalari` no longer matches the text) and the NPC chat's answers. Codes, protocol
-  prefixes, notice titles the page matches, vault notes and `office.py` output stay Turkish — the CEO notices of the
+  prefixes, notice titles the page matches, vault notes and most `office.py` output stay Turkish (its `--help` is English and `status` prints its head in the office language; bin/ofis.py) — the CEO notices of the
   job lifecycle (a job finished / stuck / stopped / escalated, a workflow stopped / waiting for approval, a manager
   answered, the dispatcher holding work back; bin/postoffice, kontrol, akis, mudur, dispatcher; the owner,
-  2026-11-19) follow `language`, each at the place it is enqueued, and web/ofis-text.js `noticeParts` knows their
-  English shapes for the cards' tones; the other CEO notices (morning summary, end-of-day, model cards, Ar-Ge,
+  2026-11-19) follow `language`, each at the place it is enqueued, and web/ofis-text.js `bildirimKarti` reads both
+  shapes (`KART_KALIPLARI`: per notice kind a Turkish and an English title pattern with the same groups) for the
+  cards' titles, tables and tones; the other CEO notices (morning summary, end-of-day, model cards, Ar-Ge,
   Yakala, domains, memory health, schedules, announcements) stay Turkish for now. A language
   change asks for a fresh CEO session (the `office.py ceo-renew` flag; bin/ceo.py `yenile_iste`): its system text
   (`ceo_system_prompt(name, dil)`) and the reminder line (`(Reply to <Name> in plain English.)`, bin/sahip.py
@@ -68,7 +69,7 @@
   chat the CEO line of that turn gets an amber "cevap bekliyor" badge (`cevapBekleyenRozetleri`: a line that names the
   note wins, else the CEO line closest to `asked` within −5/+15 min); a click opens the card like the bell; the badge
   goes once the card is answered.
-- **Scene HUD corners** (owner decision 2026-11-13; details in [`sahne.md`](sahne.md)): the view controls "+ − ↺ ↻ ⟲"
+- **Scene HUD corners** (owner decision 2026-11-13; details in [`scene.md`](scene.md)): the view controls "+ − ↺ ↻ ⟲"
   (`#zoom-kontrol`, `--z-hud`) sit at the scene's bottom-left with a 16px gutter (on a phone too, above the sheet); the
   demo caption and the one-time hint ("… Sağ tık ya da ↺ ↻: döndür") right of them, the hint above the caption while one
   shows; the "Mesai dışı" line at the scene's bottom-right, left of the side panel. Keys: + / − / 0 zoom, Q / E turn
@@ -150,7 +151,7 @@
   işler sorumlusu, "Ofis hizmetleri" (Çaycı, Yemekhane sorumlusu, Ofis doktoru, Ofis psikoloğu, Masajcı) and "Sosyal
   medya ve tasarım" (`SOSYAL_EKIBI`)). A shift team (IT, Sekreter, guard) lists its three people, the group line names
   the one on shift ("nöbette: 2. sekreter"), and each member its shift ("gündüz vardiyası · 08:00–16:00", "sıradaki
-  vardiya 16:00", "nöbet dışı"). The decorative people of the scene (see "Decorative people" in `sahne.md`) appear only
+  vardiya 16:00", "nöbet dışı"). The decorative people of the scene (see "Decorative people" in `scene.md`) appear only
   as one group line on an existing box (node field `ekip`, shown as `.sema-ekip`: "QA ekibi: 3 kişi · görünüm amaçlı",
   "Analist ekibi: 3 kişi · …", "<proje> ekibi: 2 kişi · …" on each sorumlu), never as boxes. Under the Analist Müdürü, beside the
   Analist odası, the **Değerlendirme ekibi** (end-of-day review, `bin/gunsonu.py`): "gün sonu · 20:00–24:00", state
@@ -197,20 +198,20 @@
   **"Cevap verdi · tur kapanıyor"**: while the CEO's reply is written, no tool call pends and the turn-end record
   (`turn_duration`; not `stop_hook_summary`, after which a blocking Stop hook may continue the turn) is not there yet, `state.ceo.tur_kapaniyor` is true and the CEO header, the
   drawer line, the "Şu an iş başında" row and the CEO's label and card say so instead of "çalışıyor".
-  **Across a CEO session rotation** (`gelistirici/sunucu.md`): the chat, the steps and the turns also read the last
+  **Across a CEO session rotation** (`developer/server.md`): the chat, the steps and the turns also read the last
   three sessions the CEO was rotated away from (oldest first); the new session's first prompt shows as one system line
   "CEO yeni oturumla devam ediyor · devir notu verildi". `state.ceo.baglam_token` = the context size of the CEO's newest
   model call (None when unknown); `usage_today` / `cost_today` count today's earlier CEO sessions too.
 - **The right panel** (owner decision 2026-11-13) keeps only **"CEO soruyor"**: the pending decision cards and (step 4) the
   manager cards of `mudur_kararlari` ("<Unvan> bakıyor" / "Müdür kararı · <Unvan>" badge via `mudurKarti`, the
   manager's answer, only "Cevapla": the owner's answer replaces the manager's; see "Managers answer technical questions" in
-  `isler.md`). The approval-backlog and "İletişim uyarısı" warnings are **two chips in the top bar** (`#onay-birikti`,
+  `jobs.md`). The approval-backlog and "İletişim uyarısı" warnings are **two chips in the top bar** (`#onay-birikti`,
   `#po-warn`, next to the decision bell): hidden while there is nothing to say; a click opens the same detail text
   under the chip (`#…-detay`; Esc or a click outside closes it). With no question it collapses: `yanPanel` in `web/app.js` sets `html.yan-bos` (`--side-w: 0px`, the panel hidden) and calls
   `office.resize()`; `rightInset` in `web/scene.js` then leaves no room for it and the camera fit uses the full width
   (unless the viewer moved the camera). The first question brings it back. "Çalışanlar" (the live pill's popover),
   "Zamanlanmış işler" and "Son olanlar" (two tabs, below) are no longer in it.
-- **NPC chat** (owner decision 2026-11-18, "gerçekten akıllı NPC'ler"; bin/npc_sohbet.py, `gelistirici/sunucu.md`): the
+- **NPC chat** (owner decision 2026-11-18, "gerçekten akıllı NPC'ler"; bin/npc_sohbet.py, `developer/server.md`): the
   cards of the Sekreter, the four managers, Muhasebeci, İdari işler, İK, doctor, psychologist, IT sorumlusu, Ar-Ge
   uzmanı, guard and each project sorumlusu (`npcSohbetRolu` in web/ofis-sahne.js; the rest stay plain) end with a
   "Soru sor" section: an input (≤ 500) and "Sor" → `POST /api/npc-sohbet {npc, soru}`; "Düşünüyor…" while it waits,

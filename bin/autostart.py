@@ -20,8 +20,11 @@ local.office.server, OFFICE_AUTOSTART, ~/Library/Logs/office; before it local.of
 ~/Library/Logs/ofis). Our plist is recognised by EITHER marker under either label; `install` first boots out and removes our plist
 of another label (never a foreign file), `uninstall` removes ours of every label, `status` reports both labels.
 macOS privacy (TCC) may refuse ~/Documents (the Obsidian vault) to a launchd-started python: the server then logs one
-Turkish error line starting with VAULT_ERROR, which `status` shows; the fix is to grant that python binary Full Disk
+error line starting with VAULT_ERROR, which `status` shows; the fix is to grant that python binary Full Disk
 Access (System Settings > Privacy & Security), see CLAUDE.md.
+Every message is English (a developer-facing terminal tool, whatever the office language). The server's start and
+vault error lines became English too (`office: starting`, `office: ERROR Obsidian`); a log written by an older server
+still reads (START_MARKERS, VAULT_ERRORS, PORT_LINE).
 Standard library only (plistlib); every path and the launchctl binary can be overridden for tests.
 """
 import argparse
@@ -48,15 +51,17 @@ LOG_DIR = os.path.expanduser(names.AUTOSTART_LOG_DIR)
 LOG_DIRS = tuple(os.path.expanduser(d) for d in names.spellings(names.AUTOSTART, names.AUTOSTART_LOG_DIR))
 LOG_NAME = "server.log"
 SYSTEM_PATH = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin")
-START_MARKER = "ofis: başlatılıyor"  # server.main prints it first: the log lines after the last one are the latest start
-VAULT_ERROR = "ofis: HATA Obsidian"  # server.vault_problem's line starts with it
-PORT_LINE = re.compile(r"Ofis: http://127\.0\.0\.1:(\d+)")
+START_MARKER = "office: starting"  # server.main prints it first: the log lines after the last one are the latest start
+VAULT_ERROR = "office: ERROR Obsidian"  # server.vault_problem's line starts with it
+START_MARKERS = (START_MARKER, "ofis: başlatılıyor")  # the older server's marker still counts in an existing log
+VAULT_ERRORS = (VAULT_ERROR, "ofis: HATA Obsidian")
+PORT_LINE = re.compile(r"(?:Office|Ofis): http://127\.0\.0\.1:(\d+)")
 LOG_TAIL = 256 * 1024
 TIMEOUT = 30
 
 
 class Refused(Exception):
-    """Shown to the user (Turkish)."""
+    """Shown to the user."""
 
 
 def build_path(which=shutil.which, python=sys.executable, current_path=None):
@@ -64,8 +69,8 @@ def build_path(which=shutil.which, python=sys.executable, current_path=None):
     the system folders, each once. Raises Refused when claude is not found."""
     claude = which("claude")
     if not claude:
-        raise Refused("claude bulunamadı (PATH'te yok). Otomatik başlatma kurulmadı: sunucu claude olmadan iş "
-                      "başlatamaz. claude'un çalıştığı bir terminalden yeniden deneyin.")
+        raise Refused("claude was not found (not on PATH). Autostart was not installed: the server cannot start jobs "
+                      "without claude. Try again from a terminal where claude works.")
     codex = which("codex")
     folders = [os.path.dirname(claude)]
     if codex:
@@ -168,27 +173,28 @@ def _old_labels(paths):
 def install(paths, ctl, which, python, current_path, dry_run, out, sleep=time.sleep):
     target = plist_path(paths["agents"])
     if os.path.lexists(target) and not is_ours(target):
-        raise Refused(f"{target} başka bir program tarafından yazılmış; üzerine yazılmadı. Bakıp kendiniz kaldırın.")
+        raise Refused(f"{target} was written by another program; it was not overwritten. Check it and remove it "
+                      "yourself.")
     path_env, claude, codex = build_path(which, python, current_path)
     log_file = os.path.join(paths["logs"], LOG_NAME)
     data = build_plist(python, ROOT, log_file, path_env, os.path.expanduser("~"),
                        os.environ.get("LANG") or "en_US.UTF-8")
     if not codex:
-        out.write("Uyarı: codex bulunamadı; kod incelemeleri Claude ile yapılır.\n")
+        out.write("Warning: codex was not found; code reviews are done with Claude.\n")
     old = _old_labels(paths)
     if dry_run:
         out.write(plistlib.dumps(data).decode())
         for label, path in old:
-            out.write(f"\n(deneme) eski adlı kayıt kaldırılacak: launchctl bootout {ctl.service_of(label)} "
-                      f"(yüklüyse); silinecek: {path}")
-        out.write(f"\n(deneme) yazılacak: {target}\n(deneme) çalışacak: launchctl bootout {ctl.service} (yüklüyse); "
+            out.write(f"\n(dry run) the old-name entry would be removed: launchctl bootout {ctl.service_of(label)} "
+                      f"(if loaded); would delete: {path}")
+        out.write(f"\n(dry run) would write: {target}\n(dry run) would run: launchctl bootout {ctl.service} (if loaded); "
                   f"launchctl bootstrap {ctl.domain} {target}\n")
         return 0
     for label, path in old:  # our plist of another label first: never two of ours at login
         if ctl.loaded(label) is not None:
             ctl.run("bootout", ctl.service_of(label))
         os.unlink(path)
-        out.write(f"Eski adlı otomatik başlatma kaldırıldı: {path}\n")
+        out.write(f"Removed the autostart under the old name: {path}\n")
     os.makedirs(paths["logs"], exist_ok=True)
     was_loaded = ctl.loaded() is not None
     _write_plist(target, data)
@@ -201,10 +207,10 @@ def install(paths, ctl, which, python, current_path, dry_run, out, sleep=time.sl
             break
         sleep(1 + attempt)
     if code != 0:
-        raise Refused(f"plist yazıldı ({target}) ama launchctl yükleyemedi: {text}")
-    out.write(f"Otomatik başlatma kuruldu: {target}\nclaude: {claude}\ncodex: {codex or 'yok'}\n"
-              f"Günlük: {log_file}\nOturum açılışında sunucu kendiliğinden başlar. Elle açılmış bir sunucu "
-              "çalışıyorsa yenisi kapanır (çakışma olmaz); durum için: python3 bin/autostart.py status\n")
+        raise Refused(f"the plist was written ({target}) but launchctl could not load it: {text}")
+    out.write(f"Autostart installed: {target}\nclaude: {claude}\ncodex: {codex or 'none'}\n"
+              f"Log: {log_file}\nThe server starts by itself at login. If a server you started by hand is running, "
+              "the new one exits (no conflict); to check: python3 bin/autostart.py status\n")
     return 0
 
 
@@ -213,26 +219,26 @@ def uninstall(paths, ctl, dry_run, out):
     form's label is refused (as before), one under an older label is left alone."""
     target = plist_path(paths["agents"])
     if os.path.lexists(target) and not is_ours(target):
-        raise Refused(f"{target} başka bir program tarafından yazılmış; kaldırılmadı.")
+        raise Refused(f"{target} was written by another program; it was not removed.")
     ours = ([(LABEL, target)] if os.path.lexists(target) else []) + _old_labels(paths)
     if not ours:
-        out.write("Otomatik başlatma kurulu değil.\n")
+        out.write("Autostart is not installed.\n")
         return 0
     if dry_run:
         for label, path in ours:
-            out.write(f"(deneme) çalışacak: launchctl bootout {ctl.service_of(label)}; silinecek: {path}\n")
+            out.write(f"(dry run) would run: launchctl bootout {ctl.service_of(label)}; would delete: {path}\n")
         return 0
     for label, path in ours:
         code, text = ctl.run("bootout", ctl.service_of(label))
         os.unlink(path)
         note = "" if code == 0 else f" (launchctl: {text})"
-        out.write(f"Otomatik başlatma kaldırıldı: {path}{note}\n")
-    out.write(f"Çalışan sunucu durduruldu; günlük duruyor: {os.path.join(paths['logs'], LOG_NAME)}\n")
+        out.write(f"Autostart removed: {path}{note}\n")
+    out.write(f"The running server was stopped; the log stays: {os.path.join(paths['logs'], LOG_NAME)}\n")
     return 0
 
 
 def latest_start(log_file):
-    """The log lines of the latest server start (after the last START_MARKER)."""
+    """The log lines of the latest server start (after the last start marker of either generation)."""
     try:
         with open(log_file, "rb") as f:
             f.seek(0, os.SEEK_END)
@@ -242,7 +248,7 @@ def latest_start(log_file):
     except OSError:
         return None
     lines = text.splitlines()
-    starts = [i for i, line in enumerate(lines) if line.startswith(START_MARKER)]
+    starts = [i for i, line in enumerate(lines) if line.startswith(START_MARKERS)]
     return lines[starts[-1]:] if starts else lines
 
 
@@ -254,25 +260,26 @@ def status(paths, ctl, out):
         if not primary and not os.path.lexists(target):
             continue  # no plist under an older label: not worth a line
         info = ctl.loaded(label)
-        prefix = "" if primary else f"Eski ad ({label}): "
+        prefix = "" if primary else f"Old name ({label}): "
         if not os.path.lexists(target):
-            out.write(f"{prefix}Otomatik başlatma: kurulu değil.\n")
+            out.write(f"{prefix}Autostart: not installed.\n")
         elif is_ours(target, label):
-            out.write(f"{prefix}Otomatik başlatma: kurulu ({target}).\n")
+            out.write(f"{prefix}Autostart: installed ({target}).\n")
         else:
-            out.write(f"{prefix}Otomatik başlatma: {target} başka bir programa ait.\n")
+            out.write(f"{prefix}Autostart: {target} belongs to another program.\n")
         _launchd_line(info, prefix, out)
     log_file = _log_file(paths)
     lines = latest_start(log_file)
     if lines is None:
-        out.write(f"Günlük yok: {log_file}\n")
+        out.write(f"No log: {log_file}\n")
         return 0
     ports = [m.group(1) for m in (PORT_LINE.search(line) for line in lines) if m]
-    out.write(f"Sayfa: http://127.0.0.1:{ports[-1]}\n" if ports else "Sayfa: son açılışta port yazılmamış.\n")
+    out.write(f"Page: http://127.0.0.1:{ports[-1]}\n" if ports else "Page: no port was written at the last start.\n")
     if any("already running" in line for line in lines):
-        out.write("Not: son açılışta başka bir Ofis sunucusu zaten çalışıyordu; bu yüzden yenisi kapandı.\n")
-    errors = [line for line in lines if line.startswith(VAULT_ERROR)]
-    out.write(f"Obsidian erişimi: {errors[-1]}\n" if errors else "Obsidian erişimi: son açılışta sorun yazılmamış.\n")
+        out.write("Note: at the last start another office server was already running, so the new one exited.\n")
+    errors = [line for line in lines if line.startswith(VAULT_ERRORS)]
+    out.write(f"Obsidian access: {errors[-1]}\n" if errors else
+              "Obsidian access: no problem was written at the last start.\n")
     return 0
 
 
@@ -288,17 +295,17 @@ def _log_file(paths):
 
 def _launchd_line(info, prefix, out):
     if info is None:
-        out.write(f"{prefix}launchd: yüklü değil.\n")
+        out.write(f"{prefix}launchd: not loaded.\n")
     else:
         state = re.search(r"^\s*state = (\S+)", info, re.M)
         pid = re.search(r"^\s*pid = (\d+)", info, re.M)
         last = re.search(r"^\s*last exit code = (.+)$", info, re.M)
-        parts = [f"durum {state.group(1)}" if state else "durum bilinmiyor"]
+        parts = [f"state {state.group(1)}" if state else "state unknown"]
         if pid:
             parts.append(f"pid {pid.group(1)}")
         if last:
-            parts.append(f"son çıkış kodu {last.group(1).strip()}")
-        out.write(f"{prefix}launchd: yüklü, " + ", ".join(parts) + ".\n")
+            parts.append(f"last exit code {last.group(1).strip()}")
+        out.write(f"{prefix}launchd: loaded, " + ", ".join(parts) + ".\n")
 
 
 def main(argv, agents_dir=None, log_dir=None, launchctl="/bin/launchctl", uid=None, which=shutil.which,

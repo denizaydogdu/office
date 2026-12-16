@@ -2,7 +2,7 @@
 
 > Moved verbatim from the CEO's `CLAUDE.md` on 2026-11-13 (split approved by the owner). In this text "you" is the
 > CEO session. A section named in quotes ("see …") may live in another file: the index in
-> [`../GELISTIRICI.md`](../GELISTIRICI.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
+> [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
 ## The living office scene (part of "The office page")
@@ -58,7 +58,7 @@
   auditor's room, then the Hakem (Sonnet) weighing their findings at an Uzmanlar odası desk, an escalation (the Stajyer carries the file to the
   Kıdemli's desk, then leaves), lunch (idle ones in the canteen), Sonnet's quota (its idle agent goes home, the
   Çalışanlar list says "kota doldu · HH:MM'de döner"; DeepSeek's "Evde" sign too) and its return. A small caption under the scene names the current scene in
-  plain words of the page's language ("Demo · Yeni iş geliyor …"; English: see sayfa.md "Language"). `?demo_t=<s>` starts the loop at second s (screenshots). Lunch is
+  plain words of the page's language ("Demo · Yeni iş geliyor …"; English: see page.md "Language"). `?demo_t=<s>` starts the loop at second s (screenshots). Lunch is
   shown by moving the demo's own `sahne.ogle` window onto the current time with `sahne.ogle_hepsi` (everyone idle eats at
   once in that scene; the server never sends it); the real lunch rule is unchanged.
   `?demo=1&hafif=1` works (no tea server, simpler walk). Its four projects fill the free cells of the compact
@@ -332,7 +332,7 @@
   remembered). Clicking **any** character (also decoration and "+N") opens its **info card** near the click
   (`karakterKarti(actor, state, now, {aktorler})` in `web/ofis-sahne.js`, laid out by `kartDuzeni` and drawn by the one
   card component `kartIcerigi` in `web/app.js` with textContent — titled sections, tables, status bars, see "Character
-  cards — one component" in [`sayfa.md`](sayfa.md) —, popover
+  cards — one component" in [`page.md`](page.md) —, popover
   layer `--z-overlay`, closed by Esc / a click outside / a tab panel): role, model, project and state; a job — title,
   step, time, spending · tokens / budget, "Kontrol: sunucu şu an çalıştırıyor" only while `checking` (nothing is claimed for a running job), helpers, "İşi aç"; an idle kadro — what the role does, its
   last finished job ("İşi aç"), today's jobs and spending, "Model durumu" (the model's row, not its own state); a helper — its task and "Ana işi aç"; auditors /
@@ -633,7 +633,7 @@
     Tester", `testerUnvani`: Stajyer / Uzman / Kıdemli Tester by model); the code step at the team bay as before (by
     seniority); the panel stays in the auditors' room and the hakem in the Uzmanlar odası; full rooms → "+N"
     (`ozet:qa`, `ozet:analist`).
-  - **Specialisation on the labels** (step 2, see "Specialisation" in `isler.md`): a job's actor carries `rol_metni`
+  - **Specialisation on the labels** (step 2, see "Specialisation" in `jobs.md`): a job's actor carries `rol_metni`
     ("Kıdemli Backend", `rolMetni(model, uzmanlik)`) and `uzmanlik`; its floor label is "<proje> · <kıdem> <uzmanlık>
     (<Model>)", the card's title `rol_metni`; `unvan` stays the seniority (the robot's accessories). The QA odası's title
     comes from the test profile (`testerUnvani` = `rolMetni(fam, 'test')`); a review with its own specialisation shows

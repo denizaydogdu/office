@@ -121,6 +121,24 @@ class ParseTest(unittest.TestCase):
                                 3: {"onceden": False, "sinif": ""}})
         self.assertEqual(fixes, {1: False, 2: True})
 
+    def test_a_reason_that_starts_like_a_tag_is_not_a_tag(self):
+        # Review 2026-12-16: a reason segment starting with "Pre-existing" / "Önceden" or "class X" was taken as a tag,
+        # so a NEW finding could be filed as pre-existing (never sent back to the session). Only the exact tag word
+        # (or `SINIF:` / `CLASS:` with a colon) is a tag.
+        text = ("FINDING 1: VALID | Pre-existing guard now reachable from user input | NEW\n"
+                "FINDING 2: VALID | class X lacks a check | y\n"
+                "BULGU 3: GEÇERLİ | Önceden kapalı bir yol artık açık | z\n"
+                "FINDING 4: VALID | PRE-EXISTING | CLASS: bounds | old line\n"
+                "BULGU 5: GEÇERLİ | ÖNCEDEN | sınıf: sınır | eski")
+        judged, same, tags, fixes = denetci.parse_hakem_full(text, 5)
+        self.assertEqual(tags[1], {"onceden": False, "sinif": ""})
+        self.assertEqual(judged[1], (True, "Pre-existing guard now reachable from user input | NEW"))
+        self.assertEqual(tags[2], {"onceden": False, "sinif": ""})
+        self.assertEqual(judged[2], (True, "class X lacks a check | y"))
+        self.assertEqual(tags[3], {"onceden": False, "sinif": ""})
+        self.assertEqual(tags[4], {"onceden": True, "sinif": "bounds"})
+        self.assertEqual(tags[5], {"onceden": True, "sinif": "sınır"})
+
     def test_outcomes_of_the_previous_round(self):
         previous = [{"satir": "MAJOR: a.py:2 x", "denetciler": ["glm"], "durum": "bekliyor"},
                     {"satir": "MAJOR: b.py:9 y", "denetciler": ["codex"], "durum": "bekliyor"},
@@ -1158,7 +1176,7 @@ class CardSectionsTest(PanelBase):
         self.assertEqual(records.load(self.durum, self.latest(self.grup, "kod"))[K.BASE_DIRTY], [])
         self.assertIn("commit yok", undo)
         self.assertNotIn("git revert", undo)
-        order = [h for h in ("Soru", "Nasıl test edildi", "Kontrol neyi kanıtladı / kanıtlamadı",
+        order = [h for h in (names.HEADINGS.QUESTION, "Nasıl test edildi", "Kontrol neyi kanıtladı / kanıtlamadı",
                              "Ajanın kararları ve varsayımları", "Değişiklik özeti", "İnceleme", "Güvenlik",
                              "Nasıl geri alınır", "Plan özeti", "Kullanım", "Kendini yokla (isteğe bağlı)")
                  if f"## {h}\n" in body]
