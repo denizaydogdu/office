@@ -1,0 +1,15 @@
+# Server state (jobs, queues, trusted records, logs): local runtime data, never versioned
+/durum/
+/state/
+# The office's own settings (projects, vault path): personal; office.example.json is the versioned template
+# (ofis.json is the same file before the English names)
+/ofis.json
+/office.json
+# Claude Code local caches and personal settings
+/.claude/tsc-cache/
+/.claude/settings.local.json
+# Python
+__pycache__/
+*.pyc
+# macOS
+.DS_Store

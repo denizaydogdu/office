@@ -1,0 +1,71 @@
+{
+ "name": "database",
+ "title": "Veritabanı",
+ "skills": [
+  "Veritabanı: şema tasarımı, göçler (Liquibase, Flyway, Alembic), indeksler, yavaş sorgular, veri doldurma.",
+  "Sorgu planını (EXPLAIN) okuma, kilit riskini değerlendirme; göç ve sorgu testleri yazma."
+ ],
+ "knowledge": [
+  "Önce projenin CLAUDE.md ve README dosyalarını okur.",
+  "Sonra mevcut göçleri, şemayı ve işin tablolarını kullanan sorgu kodunu okur."
+ ],
+ "delivery": [
+  "Göçün ne yaptığını, geriye uyumunu, nasıl geri alındığını ve kilit riskini yazar.",
+  "Yeni indeksin hangi sorguya hizmet ettiğini ve test sonucunu yazar."
+ ],
+ "stop_and_ask": [
+  "Geri alınamayan bir göçte (kolon ya da tablo silme, veri dönüştürme) durur ve sorar.",
+  "Veri silen, toplu güncelleyen ya da canlı veritabanına dokunan bir adımda durur ve sorar."
+ ],
+ "never": [
+  "Birleşmiş bir göç dosyasını değiştirmez; düzeltmeyi yeni bir göçle yapar.",
+  "Her changeset'e bir rollback yazar; göçü çalışan kodla geriye uyumlu yapar: boş olabilir kolon ekle, doldur, sonra sıkılaştır."
+ ],
+ "file_patterns": [
+  "*.sql",
+  "**/migrations/**",
+  "**/migration/**",
+  "**/db/migrate/**",
+  "**/db/changelog/**",
+  "**/liquibase/**",
+  "**/flyway/**",
+  "**/alembic/**",
+  "alembic.ini",
+  "schema.prisma",
+  "**/prisma/**"
+ ],
+ "keywords": [
+  "veritaban*",
+  "database*",
+  "migration*",
+  "göç*",
+  "liquibase",
+  "flyway",
+  "alembic",
+  "changeset*",
+  "changelog xml",
+  "şema",
+  "şemayı",
+  "indeks*",
+  "sql",
+  "query*",
+  "backfill*",
+  "postgres*",
+  "postgresql",
+  "mysql",
+  "sqlite",
+  "mongodb",
+  "sorgu",
+  "sorgusu",
+  "sorguyu",
+  "sorgular*",
+  "yavaş sorgu*"
+ ],
+ "weak_keywords": [
+  "tablo*",
+  "table*",
+  "kolon*",
+  "column*",
+  "schema*"
+ ]
+}

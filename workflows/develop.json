@@ -1,0 +1,11 @@
+{
+ "name": "develop",
+ "description": "Yeni özellik ya da birden fazla dosyaya dokunan değişiklik: önce plan, planı ikinci bir oturum inceler, sonra kod, kodu Codex inceler, en son ofisin sahibi onaylar.",
+ "steps": [
+  {"kind": "plan"},
+  {"kind": "plan-review"},
+  {"kind": "code"},
+  {"kind": "code-review", "runner": "codex"},
+  {"kind": "approval"}
+ ]
+}

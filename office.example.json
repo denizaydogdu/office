@@ -1,0 +1,219 @@
+{
+  "office_name": "Ofis",
+  "owner_name": "Sahip",
+  "language": "tr",
+  "ceo_session": "office-ceo",
+  "ceo_rotation": {
+    "enabled": true,
+    "context_threshold": 150000,
+    "cold_threshold": 60000,
+    "cold_minutes": 55,
+    "daily": true
+  },
+  "vault_folder": "~/Documents/Obsidian Vault/Office",
+  "projects": {
+    "arge": {
+      "path": "~/ofis-arge",
+      "description": "Ar-Ge — ofisin araştırma masası: yeni modeller ve ücretsiz katmanlar, Claude Code / Codex / OpenCode yenilikleri, ofis projeleri için öneriler. Yalnız okuyan araştırma; ürün kodu yok.",
+      "notes": "Read-only research: never change, build or run anything in another project and never write outside this folder. Only the office projects' names and descriptions may leave this machine (web searches, outside services) — never code, file contents, paths or secrets. Every claim carries its source link; inventing facts, versions, prices or terms is forbidden — write 'bilinmiyor' instead. Every model suggestion states its license (commercial use) and its data terms."
+    }
+  },
+  "tiers": {
+    "planning": {
+      "model": "fable",
+      "effort": "high",
+      "budget_usd": 3
+    },
+    "code": {
+      "model": "opus",
+      "effort": "high",
+      "budget_usd": 6
+    },
+    "review": {
+      "model": "opus",
+      "effort": "high",
+      "budget_usd": 1
+    },
+    "general": {
+      "model": "sonnet",
+      "effort": "medium",
+      "budget_usd": 1.5
+    },
+    "easy": {
+      "model": "haiku",
+      "effort": "low",
+      "budget_usd": 0.3
+    }
+  },
+  "default_tier": "general",
+  "default_budget_usd": 3,
+  "default_max_calls": {
+    "easy": 15,
+    "general": 40,
+    "code": 120,
+    "review": 60,
+    "planning": 60
+  },
+  "limit_warning_ratio": 0.7,
+  "max_running": 3,
+  "max_running_per_project": 1,
+  "max_queued_per_project": 5,
+  "ladder": [
+    "easy",
+    "general",
+    "code",
+    "planning"
+  ],
+  "max_escalations": 2,
+  "quota_fallback": {
+    "haiku": "sonnet",
+    "sonnet": "opus",
+    "opus": "sonnet",
+    "fable": "opus"
+  },
+  "reviewers": [
+    {
+      "name": "codex",
+      "kind": "codex"
+    },
+    {
+      "name": "deepseek",
+      "kind": "opencode",
+      "model": "opencode/deepseek-v4.1-flash-free"
+    },
+    {
+      "name": "glm",
+      "kind": "opencode",
+      "model": "opencode/glm-5.3-flash-free"
+    },
+    {
+      "name": "antigravity",
+      "kind": "agy",
+      "model": "gemini-3.8-flash-high"
+    }
+  ],
+  "free_reviewer_projects": [],
+  "parallel": {
+    "enabled": false,
+    "projects": [],
+    "max_parts": 2
+  },
+  "external_coder": {
+    "enabled": false,
+    "projects": [],
+    "model": "opencode-go/kimi-k3",
+    "tiers": [
+      "easy",
+      "general",
+      "code"
+    ],
+    "timeout_s": 1800,
+    "protected_paths": {}
+  },
+  "reviewer_quorum": {
+    "low": 1,
+    "normal": 2,
+    "high": 3
+  },
+  "referee": {
+    "model": "sonnet",
+    "budget_usd": 0.15
+  },
+  "security_reviewer": {
+    "model": "sonnet",
+    "budget_usd": 0.2,
+    "always": false
+  },
+  "manager_answers": {
+    "enabled": true,
+    "model": "sonnet",
+    "budget_usd": 0.15,
+    "timeout_s": 180
+  },
+  "end_of_day": {
+    "enabled": true,
+    "start": "20:00",
+    "end": "24:00",
+    "budget_usd": 0.5
+  },
+  "memory_health": {
+    "enabled": true,
+    "time": "07:30",
+    "stale_days": 30
+  },
+  "model_proposal": {
+    "min_jobs": 5,
+    "down_first_pass": 0.9,
+    "down_rework_jobs": 0.1,
+    "up_first_pass": 0.6,
+    "up_escalations": 0.3,
+    "pilot_jobs": 3,
+    "repropose_jobs": 10
+  },
+  "office_scene": {
+    "lunch": "12:00-13:00"
+  },
+  "advisor_pilot": {
+    "enabled": false,
+    "model": "fable",
+    "job_count": 10,
+    "tier": "code"
+  },
+  "hard_job_advisor": {
+    "enabled": true,
+    "model": "fable",
+    "tier": "code"
+  },
+  "studio": {
+    "enabled": false,
+    "video_usd": 2,
+    "monthly_usd": 20,
+    "engine_folder": "~/Dev/videoGenerator",
+    "timeout_s": 1800,
+    "fake": true
+  },
+  "capture": {
+    "enabled": true,
+    "budget_usd": 0.5,
+    "hourly_limit": 10,
+    "file_mb": 2
+  },
+  "npc_chat": {
+    "enabled": false,
+    "hourly_limit": 20
+  },
+  "prompt_audit": {
+    "enabled": true,
+    "tier": "general",
+    "budget_usd": 1.5
+  },
+  "plan_limits": {
+    "enabled": true,
+    "warn": [
+      80,
+      95
+    ]
+  },
+  "privacy": {
+    "forbidden_paths": [],
+    "private_folders": [],
+    "forbidden_words": [
+      "sifre",
+      "şifre",
+      "parola",
+      "password",
+      "passwd",
+      "keychain"
+    ]
+  },
+  "api_credit": {
+    "enabled": false,
+    "default": "subscription",
+    "total_usd": 0,
+    "expires": null,
+    "per_job_cap_usd": null,
+    "per_ceo_message_cap_usd": 2,
+    "python": "~/.venvs/claude-sdk/bin/python",
+    "billing_url": "https://platform.claude.com/settings/billing"
+  }
+}

@@ -1,0 +1,56 @@
+{
+ "name": "backend",
+ "title": "Backend",
+ "skills": [
+  "Sunucu tarafı kod: API uçları, servisler, iş kuralları ve veri erişimi (repository, ORM eşlemeleri).",
+  "Java/Kotlin (Spring), Python, Go gibi sunucu dillerinde hata ayıklama ve test yazma."
+ ],
+ "knowledge": [
+  "Önce projenin CLAUDE.md ve README dosyalarını okur.",
+  "Sonra işin dokunduğu servis, controller, repository ve göç dosyalarını; varsa API sözleşmesini okur."
+ ],
+ "delivery": [
+  "Değişen uçları ve davranışı tek paragrafta yazar; API sözleşmesi değiştiyse açıkça söyler.",
+  "Her davranış değişikliği için en az bir test ekler ve test sonucunu rapora yazar."
+ ],
+ "stop_and_ask": [
+  "Mevcut bir API sözleşmesini ya da hata biçimini kıracak bir değişiklikte durur ve sorar.",
+  "Geri alınamayan bir veritabanı göçünde, veri silmede ya da dış servis bağlamada durur ve sorar."
+ ],
+ "never": [
+  "Gizli anahtarları, bağlantı bilgilerini ya da token'ları koda, rapora ya da loglara yazmaz.",
+  "Birleşmiş bir göç dosyasını değiştirmez; testleri geçsin diye zayıflatmaz."
+ ],
+ "file_patterns": [
+  "*.java",
+  "*.kt",
+  "*.py",
+  "*.go",
+  "*.rb",
+  "*.php",
+  "**/api/**",
+  "**/server/**",
+  "**/backend/**",
+  "pom.xml",
+  "build.gradle*"
+ ],
+ "keywords": [
+  "backend*",
+  "arka uç*",
+  "api",
+  "endpoint*",
+  "rest",
+  "controller*",
+  "spring",
+  "repository*",
+  "fastapi",
+  "django",
+  "flask"
+ ],
+ "weak_keywords": [
+  "sunucu*",
+  "server*",
+  "servis*",
+  "service*"
+ ]
+}
