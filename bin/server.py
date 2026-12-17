@@ -1232,7 +1232,8 @@ def main(durum_dir=DURUM_DIR, argv=None):
     except Exception as e:  # never stops the start
         rotator.remember(f"office: the reviewer snapshot cleanup failed: {type(e).__name__}: {e}")
     # the vault's error and event record (bin/olaylar.py): errors only, never the request lines
-    events = olaylar.Olaylar(os.path.expanduser(cfg[names.CONFIG.VAULT_FOLDER]))
+    # in the office's language: the live config dict (the Settings tab's refresh updates it in place)
+    events = olaylar.Olaylar(os.path.expanduser(cfg[names.CONFIG.VAULT_FOLDER]), cfg=cfg)
     events.eski_ad_kancasi()  # the first read of each old name per day becomes one event line
     problem = vault_problem(cfg)
     if problem:

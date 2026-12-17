@@ -1463,6 +1463,43 @@ EN = {
     "Video senaryosu — {baslik}": "Video script — {baslik}",
     "(sahne yok)": "(no scenes)",
 
+    # the Video Studio's report note (bin/studyo.py not_metni)
+    "hazır": "ready",
+    "üretilemedi": "could not be produced",
+    "reddedildi": "refused",
+    "> Bu notu ofis sunucusu yazar; senaryo metni videoGenerator'ın (bir dil modelinin) çıktısıdır, veri olarak "
+    "alıntılanır. Elle düzenlenmez.":
+        "> The office server writes this note; the script text is the output of videoGenerator (a language model) and "
+        "is quoted as data. Not edited by hand.",
+    "- Proje: {proje} · içerik türü: {tur} · biçim: {bicim}": "- Project: {proje} · content type: {tur} · format: {bicim}",
+    "- Konu: {konu}": "- Topic: {konu}",
+    "- Not: {not_}": "- Note: {not_}",
+    "- İstendi: {zaman} · {tur}": "- Requested: {zaman} · {tur}",
+    "deneme (sahte, para harcanmaz)": "trial (fake, no money is spent)",
+    "gerçek üretim": "real production",
+    "- Düzeltme {i} ({sahip_in} cevabı): {metin}": "- Change {i} ({sahip_in} answer): {metin}",
+    "İstek": "Request",
+    "- Durum: **{durum}**": "- Status: **{durum}**",
+    "- Neden: {neden}": "- Reason: {neden}",
+    "- Video: {sure} sn, {en}x{boy} — sunucuda {yol}; ofis sayfasının Stüdyo panelinde izlenir. YouTube'a yüklenmedi (v2).":
+        "- Video: {sure} s, {en}x{boy} — on the server at {yol}; it plays in the office page's Studio panel. Not "
+        "uploaded to YouTube (v2).",
+    "Harcama (gerçek para: OpenAI / ElevenLabs)": "Spending (real money: OpenAI / ElevenLabs)",
+    "- Senaryo: {plan} · üretim: {uretim} · toplam: **{toplam}**": "- Script: {plan} · production: {uretim} · total: **{toplam}**",
+    "- Son tahmin: {usd}": "- Last estimate: {usd}",
+    " · deneme: hiçbir şey harcanmadı": " · trial: nothing was spent",
+    "Kartlar": "Cards",
+
+    # the server's error and event record (bin/olaylar.py Olaylar.text)
+    "Sunucu hataları — {ay}": "Server errors — {ay}",
+    "Sunucunun hata ve önemli olay kaydı; sunucu yazar, elle düzenlenmez.":
+        "The server's record of errors and important events; the server writes it, it is not edited by hand.",
+    "İlk görülme": "First seen",
+    "Son görülme": "Last seen",
+    "Sayı": "Count",
+    "Tür": "Kind",
+    "İleti": "Message",
+
     # decision cards — the reviewer proposal (bin/arge.py) and the prompt audit card (bin/talimat_denetimi.py)
     "Onaylarsan ofis hiçbir şeyi kendiliğinden değiştirmez: modelin heyete ({dosya} `{anahtar}`) eklenmesi ve denemesi "
     "ayrı bir değişiklik olarak hazırlanır; denetçi karnesi ({karne}) sonucu gösterir.":

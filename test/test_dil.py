@@ -58,7 +58,7 @@ HTML = "index.html"
 # 2026-11-19, and every other CEO notice since 2026-12-17, so they are checked here as well.
 PY_DOSYALARI = ("dil.py", "ayarlar.py", "sahip.py", "npc_sohbet.py", "server.py", "state.py", "kullanim.py", "danisman.py",
                 "limitler.py", "sistem.py", "postoffice.py", "kontrol.py", "akis.py", "mudur.py", "dispatcher.py",
-                "studyo.py", "paralel.py",
+                "studyo.py", "paralel.py", "olaylar.py",
                 # the rest of the CEO notices (since 2026-12-17): summaries, cards, reminders, Ar-Ge, Yakala, ...
                 "ozet.py", "gunsonu.py", "model_secimi.py", "arge.py", "yakala.py", "hafiza_saglik.py", "zamanla.py",
                 "duyuru.py", "rapor.py", "sahipsiz.py", "talimat_denetimi.py", "model_durum.py", "dis_kodlayici.py",

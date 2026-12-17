@@ -16,6 +16,9 @@ Writes are atomic (jobs._write_atomic), only a plain file under OFIS/Sunucu/ (a 
 at most every FLUSH_SECONDS, or at once for a new row. An existing month file is read back at start, so counts go on
 across restarts. When the vault cannot be written the server goes on; the reason is printed to the local log once.
 Server-generated: the CEO reads it, nobody edits it.
+The note's title, intro and column headings follow the office's display language (ofis.json `dil`, bin/dil.py kod;
+a Turkish note is unchanged); the rows are read back by their shape only (ROW), so a month file written in either
+language — or switched in the middle of a month — goes on counting. Tür stays a code (hata, teslim, …).
 """
 import os
 import re
@@ -24,6 +27,7 @@ import threading
 import time
 from datetime import datetime
 
+import dil
 import jobs
 import names
 
@@ -35,8 +39,8 @@ KIND_LIMITS = {"teslim": 520}
 MAX_ROWS = 500  # new kinds beyond this in one month are not added (the counts of existing rows still go on)
 FLUSH_SECONDS = 30.0
 POLL_SECONDS = 5.0
-COLUMNS = ("İlk görülme", "Son görülme", "Sayı", "Tür", "İleti")
-INTRO = "Sunucunun hata ve önemli olay kaydı; sunucu yazar, elle düzenlenmez."
+COLUMNS = (dil.N_("İlk görülme"), dil.N_("Son görülme"), dil.N_("Sayı"), dil.N_("Tür"), dil.N_("İleti"))
+INTRO = dil.N_("Sunucunun hata ve önemli olay kaydı; sunucu yazar, elle düzenlenmez.")
 ROW = re.compile(r"^\| (\d{4}-\d\d-\d\d \d\d:\d\d) \| (\d{4}-\d\d-\d\d \d\d:\d\d) \| (\d+) \| ([^|]*?) \| ([^|]*?) \|$")
 
 # a value after one of these words is replaced by *** (an error text must never carry a credential)
@@ -162,8 +166,10 @@ class _Tee:
 
 
 class Olaylar:
-    def __init__(self, vault, now=datetime.now, clock=time.monotonic, local=None, flush_seconds=FLUSH_SECONDS):
+    def __init__(self, vault, now=datetime.now, clock=time.monotonic, local=None, flush_seconds=FLUSH_SECONDS,
+                 cfg="tr"):
         self.vault = vault
+        self.cfg = cfg  # the note's display language (bin/dil.py kod): the server's live config dict, "tr" by default
         self.now = now
         self.clock = clock
         self.local = local  # the local log (stderr when None)
@@ -299,9 +305,11 @@ class Olaylar:
 
     def text(self):
         rows = sorted(self.rows.values(), key=lambda r: r[1], reverse=True)
+        cfg = self.cfg
         lines = ["---", f"{names.FM_KEYS.TAGS}: [{names.TAGS.OFFICE}, {names.TAGS.SERVER}]",
-                 f"{names.FM_KEYS.MONTH}: {self.month}", "---", "", f"# Sunucu hataları — {self.month}",
-                 "", INTRO, "", "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
+                 f"{names.FM_KEYS.MONTH}: {self.month}", "---", "",
+                 "# " + dil.t("Sunucu hataları — {ay}", cfg, ay=self.month), "", dil.t(INTRO, cfg), "",
+                 "| " + " | ".join(dil.t(c, cfg) for c in COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
         lines += [f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {r[4]} |" for r in rows]
         return "\n".join(lines) + "\n"
 

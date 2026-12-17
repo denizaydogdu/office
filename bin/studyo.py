@@ -722,7 +722,7 @@ def not_adi(item, gun):
     return f"{NOT_ONEK}{gun}-{item['proje']}-{_kisa(item)}"
 
 
-DURUM_METNI = {S.READY: "hazır", S.FAILED: "üretilemedi", S.REFUSED: "reddedildi"}
+DURUM_METNI = {S.READY: dil.N_("hazır"), S.FAILED: dil.N_("üretilemedi"), S.REFUSED: dil.N_("reddedildi")}
 
 
 def durum_adi(durum):
@@ -730,43 +730,53 @@ def durum_adi(durum):
     return names.canon(names.STUDIO_STATUS, durum)
 
 
-def not_metni(item, plan_usd, uretim_usd):
+def not_metni(item, plan_usd, uretim_usd, cfg="tr"):
+    """The request's report note (OFIS/Studyo/Studyo-…), in cfg's display language (bin/dil.py kod; a Turkish note is
+    unchanged). Nothing reads its body back: the request's own record is the server's state."""
     p = item.get("plan") or {}
     s = item.get("sonuc") or {}
-    durum = DURUM_METNI.get(item.get("durum"), item.get("durum") or "")
+    lang = dil.kod(cfg)
+    durum = DURUM_METNI.get(item.get("durum"))
+    durum = dil.t(durum, cfg) if durum else item.get("durum") or ""
     out = [f"---\n{K.TAGS}: [{names.TAGS.OFFICE}, {names.TAGS.STUDIO}]\n{K.KIND}: {names.KIND.STUDIO}\n"
            f"{K.PROJECT}: {item['proje']}\n{K.STATUS}: {durum_adi(item.get('durum'))}\n"
            f"{K.DATE}: {item['gun']}\n{K.SPEND_USD}: {plan_usd + uretim_usd:.4f}\n{K.FAKE}: "
            f"{names.YESNO.YES if item.get('sahte') else names.YESNO.NO}\n---\n",
            f"# Video — {ozet._veri(p.get('baslik') or item.get('konu'), 120)}\n",
-           "> Bu notu ofis sunucusu yazar; senaryo metni videoGenerator'ın (bir dil modelinin) çıktısıdır, veri olarak "
-           "alıntılanır. Elle düzenlenmez.\n"]
-    istek = [f"- Proje: {item['proje']} · içerik türü: {ozet._veri(item.get('tur'), 40)} · biçim: {item.get('bicim')}",
-             f"- Konu: {ozet._veri(item.get('konu'), MAX_KONU + 20)}",
-             f"- Not: {ozet._veri(item.get('not'), MAX_NOT + 20) if item.get('not') else 'yok'}",
-             f"- İstendi: {item.get('zaman', '').replace('T', ' ')} · "
-             f"{'deneme (sahte, para harcanmaz)' if item.get('sahte') else 'gerçek üretim'}"]
+           dil.t("> Bu notu ofis sunucusu yazar; senaryo metni videoGenerator'ın (bir dil modelinin) çıktısıdır, veri "
+                 "olarak alıntılanır. Elle düzenlenmez.", cfg) + "\n"]
+    istek = [dil.t("- Proje: {proje} · içerik türü: {tur} · biçim: {bicim}", cfg, proje=item["proje"],
+                   tur=ozet._veri(item.get("tur"), 40), bicim=item.get("bicim")),
+             dil.t("- Konu: {konu}", cfg, konu=ozet._veri(item.get("konu"), MAX_KONU + 20)),
+             dil.t("- Not: {not_}", cfg, not_=ozet._veri(item.get("not"), MAX_NOT + 20) if item.get("not")
+                   else dil.t("yok", cfg)),
+             dil.t("- İstendi: {zaman} · {tur}", cfg, zaman=item.get("zaman", "").replace("T", " "),
+                   tur=dil.t("deneme (sahte, para harcanmaz)", cfg) if item.get("sahte")
+                   else dil.t("gerçek üretim", cfg))]
     for i, n in enumerate(item.get("notlar") or [], 1):
-        istek.append(f"- Düzeltme {i} ({sahip.in_()} cevabı): {ozet._veri(n, MAX_NOT + 20)}")
-    out.append("## İstek\n\n" + "\n".join(istek) + "\n")
-    sonuc = [f"- Durum: **{durum}**"]
+        istek.append(dil.t("- Düzeltme {i} ({sahip_in} cevabı): {metin}", cfg, i=i, sahip_in=sahip.dilde("in", cfg),
+                           metin=ozet._veri(n, MAX_NOT + 20)))
+    out.append(f"## {dil.t('İstek', cfg)}\n\n" + "\n".join(istek) + "\n")
+    sonuc = [dil.t("- Durum: **{durum}**", cfg, durum=durum)]
     if item.get("neden"):
-        sonuc.append(f"- Neden: {ozet._veri(item['neden'], 400)}")
+        sonuc.append(dil.t("- Neden: {neden}", cfg, neden=ozet._veri(item["neden"], 400)))
     if item.get("durum") == S.READY:
-        sonuc.append(f"- Video: {s.get('sure_s') or '—'} sn, {s.get('genislik')}x{s.get('yukseklik')} — sunucuda "
-                     f"{names.STATE_DIRS.ROOT}/{STATE_DIR}/{item['id']}/{VIDEO}; ofis sayfasının Stüdyo panelinde izlenir. YouTube'a "
-                     "yüklenmedi (v2).")
+        sonuc.append(dil.t("- Video: {sure} sn, {en}x{boy} — sunucuda {yol}; ofis sayfasının Stüdyo panelinde izlenir. "
+                           "YouTube'a yüklenmedi (v2).", cfg, sure=s.get("sure_s") or "—", en=s.get("genislik"),
+                           boy=s.get("yukseklik"), yol=f"{names.STATE_DIRS.ROOT}/{STATE_DIR}/{item['id']}/{VIDEO}"))
     out.append(f"## {names.HEADINGS.RESULT}\n\n" + "\n".join(sonuc) + "\n")
-    out.append("## Harcama (gerçek para: OpenAI / ElevenLabs)\n\n"
-               f"- Senaryo: {_usd(plan_usd)} · üretim: {_usd(uretim_usd)} · toplam: **{_usd(plan_usd + uretim_usd)}**\n"
-               f"- Son tahmin: {_usd(p.get('tahmin_usd'))}" + (" · deneme: hiçbir şey harcanmadı" if item.get("sahte")
-                                                            else "") + "\n")
+    out.append(f"## {dil.t('Harcama (gerçek para: OpenAI / ElevenLabs)', cfg)}\n\n"
+               + dil.t("- Senaryo: {plan} · üretim: {uretim} · toplam: **{toplam}**", cfg, plan=_usd(plan_usd),
+                       uretim=_usd(uretim_usd), toplam=_usd(plan_usd + uretim_usd)) + "\n"
+               + dil.t("- Son tahmin: {usd}", cfg, usd=_usd(p.get("tahmin_usd")))
+               + (dil.t(" · deneme: hiçbir şey harcanmadı", cfg) if item.get("sahte") else "") + "\n")
     if p:
         sahneler = "\n".join(f"{x['sira']}. {ozet._veri(x['metin'], 1500)}" for x in p.get("sahneler") or [])
-        out.append("## Senaryo\n\n" + _quote(p.get("senaryo"), 14000) + "\n\n" + (sahneler or "") + "\n")
+        out.append(f"## {names.label('SCRIPT', lang)}\n\n" + _quote(p.get("senaryo"), 14000, cfg) + "\n\n"
+                   + (sahneler or "") + "\n")
     kartlar = [k for k in item.get("kartlar") or [] if isinstance(k, str)]
     if kartlar:
-        out.append("## Kartlar\n\n" + "\n".join(f"- {ozet._link(k)}" for k in kartlar) + "\n")
+        out.append(f"## {dil.t('Kartlar', cfg)}\n\n" + "\n".join(f"- {ozet._link(k)}" for k in kartlar) + "\n")
     return "\n".join(out)
 
 
@@ -1258,7 +1268,7 @@ class StudyoIsci:
                     float(v) for v in (item.get("plan_llm") or {}).values() if isinstance(v, (int, float)))
                 uretim_usd = harcanan(self.durum_dir, item_id=item["id"]) - plan_usd
             try:
-                _not_yaz(vault, item, not_metni(item, round(plan_usd, 6), round(max(uretim_usd, 0.0), 6)))
+                _not_yaz(vault, item, not_metni(item, round(plan_usd, 6), round(max(uretim_usd, 0.0), 6), cfg))
             except OSError as e:
                 self._say(f"not-{item['id']}", f"ofis: stüdyo notu yazılamadı ({item['id']}): {type(e).__name__}")
                 return False
