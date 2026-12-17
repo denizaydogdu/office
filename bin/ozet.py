@@ -43,8 +43,8 @@ AYLAR = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağu
 AYLAR_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
             "November", "December")
 ACIK = (S.STARTING, S.RUNNING, S.CHECKING, S.AWAITING_DECISION, S.IN_REVIEW)
-KONTROL = {CR.PASSED: "Kontrol geçti", CR.FAILED: "Kontrol geçmedi", CR.NONE: "kontrol yok",
-           CR.NO_RECORD: "güvenilir kontrol kaydı yok", CR.NOT_RUN: "Kontrol çalıştırılmadı"}
+KONTROL = {CR.PASSED: dil.N_("Kontrol geçti"), CR.FAILED: dil.N_("Kontrol geçmedi"), CR.NONE: dil.N_("kontrol yok"),
+           CR.NO_RECORD: dil.N_("güvenilir kontrol kaydı yok"), CR.NOT_RUN: dil.N_("Kontrol çalıştırılmadı")}
 MAX_LIST = 25
 
 
@@ -53,14 +53,14 @@ def _cfg(cfg):
     return names.canon_config(cfg) if isinstance(cfg, dict) else {}
 
 
-def _kontrol_label(value):
-    """KONTROL's label of a kontrol_sonuc of any spelling."""
+def _kontrol_label(value, cfg="tr"):
+    """KONTROL's label of a kontrol_sonuc of any spelling, in cfg's display language."""
     entry = CR.entry(value) if isinstance(value, str) else None
     if entry is not None:
         for key, text in KONTROL.items():
             if CR.entry(key) is entry:
-                return text
-    return KONTROL.get(str(value or ""), "kontrol yok")
+                return dil.t(text, cfg)
+    return dil.t(KONTROL.get(str(value or ""), "kontrol yok"), cfg)
 
 
 def saat(cfg):
@@ -82,8 +82,8 @@ def _tz(cfg):
 
 
 def tarih_metni(gun, cfg="tr"):
-    """"17 Aralık 2026"; cfg in English (bin/dil.py kod, the CEO notices): "17 December 2026". The default stays
-    Turkish (the vault notes)."""
+    """"17 Aralık 2026"; cfg in English (bin/dil.py kod: the CEO notices, an English office's notes): "17 December
+    2026"."""
     d = datetime.strptime(gun, "%Y-%m-%d")
     return f"{d.day} {(AYLAR_EN if dil.kod(cfg) == 'en' else AYLAR)[d.month - 1]} {d.year}"
 
@@ -104,21 +104,21 @@ def _link(note):
     return f"[[{stem}]]" if ok else _veri(stem)
 
 
-def _spend(t):
+def _spend(t, cfg="tr"):
     try:
         usd = float(t.get("spent"))
     except (TypeError, ValueError):
         return ""
-    return budget.spend_text(usd, t.get("tokens"))
+    return budget.spend_text(usd, t.get("tokens"), dil.kod(cfg))
 
 
-def _kontrol(t):
+def _kontrol(t, cfg="tr"):
     if not t.get("_kayit"):  # no server record: the note alone is never proof
-        return "kontrol bilinmiyor"
-    text = _kontrol_label(t.get("kontrol_sonuc"))
+        return dil.t("kontrol bilinmiyor", cfg)
+    text = _kontrol_label(t.get("kontrol_sonuc"), cfg)
     n = t.get("kontrol_deneme")
     if names.canon(CR, t.get("kontrol_sonuc")) == CR.PASSED and isinstance(n, int) and n > 0:
-        text += f" ({n}. deneme)"
+        text += dil.t(" ({n}. deneme)", cfg, n=n)
     return text
 
 
@@ -128,24 +128,25 @@ def _is(t, *extra):
     return " · ".join(bits)
 
 
-def _liste(items, bos):
+def _liste(items, bos, cfg="tr"):
     if not items:
         return bos
     more = len(items) - MAX_LIST
-    return "\n".join(f"- {x}" for x in items[:MAX_LIST]) + (f"\n- … ve {more} tane daha" if more > 0 else "")
+    return "\n".join(f"- {x}" for x in items[:MAX_LIST]) + \
+        ("\n" + dil.t("- … ve {n} tane daha", cfg, n=more) if more > 0 else "")
 
 
-def _kisaca(v):
+def _kisaca(v, cfg="tr"):
     """The short summary table at the top of the note (the owner, 2026-11-13: the numbers first, then the sections)."""
     gecen = _gecen(v)
     h = v["harcama"]
-    rows = [("Dün biten", f"{len(v['biten'])} iş"), ("Kontrol geçen", str(gecen)),
-            ("Dünkü kullanım", f"{budget.spend_text(h.get('usd') or 0.0, h.get('token'))} · "
-                              f"{int(h.get('is_sayisi') or 0)} iş" if h else "kayıt yok"),
-            ("Bekleyen karar", str(len(v["kararlar"]))), ("Takılan", str(len(v["takilan"]))),
-            ("Bugün sırada", f"{len(v['sirada'])} iş, {len(v['zamanlanmis'])} zamanlanmış iş"),
-            ("Sunucu odası", f"{len(v['oneriler'])} öneri, {len(v['domain'])} domain sorunu")]
-    return "## Kısaca\n\n| Konu | Durum |\n|---|---|\n" + "\n".join(
+    rows = [(dil.t("Dün biten", cfg), dil.t("{n} iş", cfg, n=len(v["biten"]))), (dil.t("Kontrol geçen", cfg), str(gecen)),
+            (dil.t("Dünkü kullanım", cfg), (budget.spend_text(h.get("usd") or 0.0, h.get("token"), dil.kod(cfg)) + " · " +
+                                   dil.t("{n} iş", cfg, n=int(h.get("is_sayisi") or 0))) if h else dil.t("kayıt yok", cfg)),
+            (dil.t("Bekleyen karar", cfg), str(len(v["kararlar"]))), (dil.t("Takılan", cfg), str(len(v["takilan"]))),
+            (dil.t("Bugün sırada", cfg), dil.t("{n} iş, {z} zamanlanmış iş", cfg, n=len(v["sirada"]), z=len(v["zamanlanmis"]))),
+            (dil.t("Sunucu odası", cfg), dil.t("{n} öneri, {d} domain sorunu", cfg, n=len(v["oneriler"]), d=len(v["domain"])))]
+    return "## " + dil.t("Kısaca", cfg) + "\n\n" + dil.t("| Konu | Durum |", cfg) + "\n|---|---|\n" + "\n".join(
         f"| {k} | {val.replace('|', '/')} |" for k, val in rows) + "\n"
 
 
@@ -154,63 +155,72 @@ def _gecen(v):
     return sum(1 for t in v["biten"] if t.get("_kayit") and names.canon(CR, t.get("kontrol_sonuc")) == CR.PASSED)
 
 
-def metin(gun, v):
-    """The note's text for day `gun` from the gathered data `v` (SabahOzeti.veri)."""
+def metin(gun, v, cfg="tr"):
+    """The note's text for day `gun` from the gathered data `v` (SabahOzeti.veri), in cfg's display language (bin/dil.py
+    kod; a Turkish note is unchanged)."""
     k = names.FM_KEYS
+    en = dil.kod(cfg) == "en"
+
+    def section(title, items, empty):  # title and empty: already in the display language
+        return f"## {title}\n\n" + _liste(items, empty, cfg) + "\n"
     out = [f"---\n{k.KIND}: {names.KIND.MORNING_SUMMARY}\n{k.DATE}: {gun}\n{k.STATUS}: {names.NOTE_STATUS.WRITTEN}"
            "\n---\n",
-           f"# Sabah özeti — {tarih_metni(gun)}\n",
-           "> Bu notu ofis sunucusu yazar (model çağrısı yok); elle düzenlenmez.\n"]
-    out.append(_kisaca(v))
+           "# " + dil.t("Sabah özeti — {tarih}", cfg, tarih=tarih_metni(gun, cfg)) + "\n",
+           dil.t("> Bu notu ofis sunucusu yazar (model çağrısı yok); elle düzenlenmez.", cfg) + "\n"]
+    out.append(_kisaca(v, cfg))
     s = v.get("saglik")
     if isinstance(s, dict) and isinstance(s.get("sorun"), int) and s["sorun"] > 0:  # bin/hafiza_saglik.py
-        out.append(f"Hafıza sağlığı: {s['sorun']} sorun · {_link(s.get('not'))}\n")
-    if v.get("limitler"):  # bin/limitler.py satir: the owner's Claude plan usage limits
-        out.append(_veri(v["limitler"], 300) + "\n")
-    out.append("## Dün biten işler\n\n" + _liste(
-        [_is(t, t.get("status"), _kontrol(t), _spend(t)) for t in v["biten"]], "Dün biten iş yok.") + "\n")
-    out.append("## Dünkü gün sonu değerlendirmesi\n\n" + _gun_sonu_satiri(v.get("gun_sonu")) + "\n")
-    out.append("## Bekleyen kararlar\n\n" + _liste(
-        [f"{_link(d.get('note'))} — {_veri(d.get('title') or '', 100)}"
-         + (f" · {_veri(d.get('project'), 30)}" if d.get("project") else "") for d in v["kararlar"]],
-        "Bekleyen karar yok.") + "\n")
-    out.append("## Dün müdürlerin cevapladığı sorular\n\n" + _liste(
-        [f"{_link(m.get('note'))} — {_veri(m.get('unvan') or '', 40)}"
-         + (f" · {_veri(m.get('proje'), 30)}" if m.get("proje") else "")
-         + (f" · {sahip.ad()} kendi cevabıyla değiştirdi" if m.get("degisti") else "") for m in v.get("mudur") or []],
-        "Dün müdür kararı yok.") + "\n")
-    out.append(f"## Dün müdürlerin {sahip.e()} bıraktığı sorular\n\n" + _liste(
+        out.append(dil.t("Hafıza sağlığı: {n} sorun · {not_}", cfg, n=s["sorun"], not_=_link(s.get("not"))) + "\n")
+    limit = v.get("limitler_en") if en and v.get("limitler_en") else v.get("limitler")
+    if limit:  # bin/limitler.py satir: the owner's Claude plan usage limits
+        out.append(_veri(limit, 300) + "\n")
+    out.append(section(dil.t("Dün biten işler", cfg), [_is(t_, t_.get("status"), _kontrol(t_, cfg), _spend(t_, cfg))
+                                            for t_ in v["biten"]], dil.t("Dün biten iş yok.", cfg)))
+    out.append(f"## {dil.t('Dünkü gün sonu değerlendirmesi', cfg)}\n\n" + _gun_sonu_satiri(v.get("gun_sonu"), cfg) + "\n")
+    out.append(section(dil.t("Bekleyen kararlar", cfg), [
+        f"{_link(d.get('note'))} — {_veri(d.get('title') or '', 100)}"
+        + (f" · {_veri(d.get('project'), 30)}" if d.get("project") else "") for d in v["kararlar"]],
+        dil.t("Bekleyen karar yok.", cfg)))
+    out.append(section(dil.t("Dün müdürlerin cevapladığı sorular", cfg), [
+        f"{_link(m.get('note'))} — {_veri(m.get('unvan') or '', 40)}"
+        + (f" · {_veri(m.get('proje'), 30)}" if m.get("proje") else "")
+        + (" · " + dil.t("{sahip} kendi cevabıyla değiştirdi", cfg, sahip=sahip.ad()) if m.get("degisti") else "")
+        for m in v.get("mudur") or []], dil.t("Dün müdür kararı yok.", cfg)))
+    out.append(f"## {dil.t('Dün müdürlerin {sahip_e} bıraktığı sorular', cfg, sahip_e=sahip.dilde('e', cfg))}\n\n" + _liste(
         [f"{_link(m.get('note'))} — {_veri(m.get('neden') or m.get('unvan') or '', 220)}"
          + (f" · {_veri(m.get('proje'), 30)}" if m.get("proje") else "")
-         + (f" · hâlâ {sahip.in_()} cevabını bekliyor" if m.get("acik") else "") for m in v.get("mudur_deniz") or []],
-        f"Dün müdürün {sahip.e()} bıraktığı soru yok.") + "\n")
-    out.append("## Takılan ya da durdurulan işler\n\n" + _liste(
-        [_is(t, t.get("status"), str(t.get("finished") or "")[:16].replace("T", " ")) for t in v["takilan"]],
-        "Takılan iş yok.") + "\n")
-    sira = [_is(t, _veri(t.get("project"), 30), "bekletiliyor" if t.get("held") else "",
-                "engel var" if t.get("blocked") else "") for t in v["sirada"]]
-    zam = [f"Zamanlanmış: {_veri(z.get('ad'), 40)} · {_veri(z.get('proje'), 30)} · "
-           f"{_veri(z.get('sonraki'), 20)}" for z in v["zamanlanmis"]]
-    out.append("## Bugün sırada\n\n" + _liste(sira + zam, "Sırada iş ve bugün zamanlanmış iş yok.") + "\n")
-    out.append("## Projeler\n\n" + _liste([f"{p}: {line}" for p, line in v["projeler"]], "Kayıtlı proje yok.") + "\n")
+         + (" · " + dil.t("hâlâ {sahip_in} cevabını bekliyor", cfg, sahip_in=sahip.dilde("in", cfg)) if m.get("acik") else "")
+         for m in v.get("mudur_deniz") or []],
+        dil.t("Dün müdürün {sahip_e} bıraktığı soru yok.", cfg, sahip_e=sahip.dilde("e", cfg)), cfg) + "\n")
+    out.append(section(dil.t("Takılan ya da durdurulan işler", cfg), [
+        _is(t_, t_.get("status"), str(t_.get("finished") or "")[:16].replace("T", " "))
+        for t_ in v["takilan"]], dil.t("Takılan iş yok.", cfg)))
+    sira = [_is(t_, _veri(t_.get("project"), 30), dil.t("bekletiliyor", cfg) if t_.get("held") else "",
+                dil.t("engel var", cfg) if t_.get("blocked") else "") for t_ in v["sirada"]]
+    zam = [dil.t("Zamanlanmış: {ad} · {proje} · {sonraki}", cfg, ad=_veri(z.get("ad"), 40), proje=_veri(z.get("proje"), 30),
+             sonraki=_veri(z.get("sonraki"), 20)) for z in v["zamanlanmis"]]
+    out.append(section(dil.t("Bugün sırada", cfg), sira + zam, dil.t("Sırada iş ve bugün zamanlanmış iş yok.", cfg)))
+    out.append(section(dil.t("Projeler", cfg), [f"{p}: {line}" for p, line in v["projeler"]], dil.t("Kayıtlı proje yok.", cfg)))
     h = v["harcama"]
-    out.append("## Dünkü toplam kullanım\n\n" + (
-        f"{budget.spend_text(h.get('usd') or 0.0, h.get('token'))} · {int(h.get('is_sayisi') or 0)} iş "
-        "(dolar işlerin API fiyatıyla karşılığıdır, abonelikte para ödenmez; CEO hariç)" if h else "Kayıtlı kullanım yok.") + "\n")
-    sunucu = [f"Öneri: {_veri(o, 200)}" for o in v["oneriler"]] + \
-        [f"Domain: {_veri(d, 200)}" for d in v["domain"]]
-    out.append("## Sunucu odası\n\n" + _liste(sunucu, "Açık öneri ve domain sorunu yok.") + "\n")
+    out.append(f"## {dil.t('Dünkü toplam kullanım', cfg)}\n\n" + (
+        budget.spend_text(h.get("usd") or 0.0, h.get("token"), dil.kod(cfg)) + " · " +
+        dil.t("{n} iş (dolar işlerin API fiyatıyla karşılığıdır, abonelikte para ödenmez; CEO hariç)", cfg,
+          n=int(h.get("is_sayisi") or 0)) if h else dil.t("Kayıtlı kullanım yok.", cfg)) + "\n")
+    sunucu = [dil.t("Öneri: {metin}", cfg, metin=_veri(o, 200)) for o in v["oneriler"]] + \
+        [dil.t("Domain: {metin}", cfg, metin=_veri(d, 200)) for d in v["domain"]]
+    out.append(section(dil.t("Sunucu odası", cfg), sunucu, dil.t("Açık öneri ve domain sorunu yok.", cfg)))
     return "\n".join(out)
 
 
-def _gun_sonu_satiri(g):
+def _gun_sonu_satiri(g, cfg="tr"):
     """Yesterday's end-of-day review (bin/gunsonu.py dunku): its note's link, or that it was skipped."""
     if not isinstance(g, dict):
-        return "Dün gün sonu değerlendirmesi yapılmadı (kapalı ya da kaydı yok)."
+        return dil.t("Dün gün sonu değerlendirmesi yapılmadı (kapalı ya da kaydı yok).", cfg)
     if g.get("atlandi"):
-        return "Dünkü gün sonu değerlendirmesi atlandı (akşam penceresinde bilgisayar ya da sunucu kapalıydı)."
-    line = f"{_link(g.get('not'))} — kötü giden {int(g.get('kotu') or 0)} durum"
-    return line + (f" · değerlendirme işi {_link(g.get('is'))}" if g.get("is") else "")
+        return dil.t("Dünkü gün sonu değerlendirmesi atlandı (akşam penceresinde bilgisayar ya da sunucu kapalıydı).",
+                     cfg)
+    line = dil.t("{not_} — kötü giden {n} durum", cfg, not_=_link(g.get("not")), n=int(g.get("kotu") or 0))
+    return line + (dil.t(" · değerlendirme işi {is_}", cfg, is_=_link(g.get("is"))) if g.get("is") else "")
 
 
 def _mudur_ozeti(items, deniz=(), cfg=None):
@@ -340,7 +350,8 @@ class SabahOzeti:
             calisan = sum(1 for t in mine if t.get("status") in ACIK)
             sira = sum(1 for t in mine if t.get("status") == S.QUEUED)
             dun_biten = sum(1 for t in biten if t.get("project") == p)
-            projeler.append((p, f"{calisan} çalışan · {sira} sırada · dün {dun_biten} bitti"))
+            projeler.append((p, dil.t("{calisan} çalışan · {sira} sırada · dün {biten} bitti", cfg, calisan=calisan,
+                                      sira=sira, biten=dun_biten)))
         try:
             oneriler = [o for o in self.oneriler() if isinstance(o, str)]
         except Exception:  # noqa: BLE001 — the computer could not be read: no suggestions this morning
@@ -354,11 +365,11 @@ class SabahOzeti:
         except Exception:  # noqa: BLE001
             domain = []
         try:  # step 4: the questions the managers answered yesterday (bin/mudur.py)
-            mudur_kararlari = mudur.dunku(self.durum_dir, vault, dun)
+            mudur_kararlari = mudur.dunku(self.durum_dir, vault, dun, cfg=cfg)
         except Exception:  # noqa: BLE001 — that section only
             mudur_kararlari = []
         try:  # the questions a manager handed back to the owner yesterday, with the short reason
-            mudur_deniz = mudur.dunku_deniz(self.durum_dir, vault, dun)
+            mudur_deniz = mudur.dunku_deniz(self.durum_dir, vault, dun, cfg=cfg)
         except Exception:  # noqa: BLE001 — that section only
             mudur_deniz = []
         try:  # yesterday's end-of-day review note (bin/gunsonu.py; lazy: it imports this module)
@@ -408,7 +419,7 @@ class SabahOzeti:
                 self._mark(gun)
                 return None
             v = self.veri(cfg, gun)
-            text = metin(gun, v)
+            text = metin(gun, v, cfg)
             try:
                 if os.path.islink(folder):
                     raise OSError(f"the {names.VAULT_DIRS.SUMMARIES} folder is a link")

@@ -440,83 +440,97 @@ def _card_name(folder, gun):
     raise OSError("no free decision note name")
 
 
-def kart_metni(o, gun, job_name, now):
+def kart_metni(o, gun, job_name, now, cfg="tr"):
+    """The reviewer proposal card (tur denetci-onerisi), in the office's display language (bin/dil.py)."""
     T, K = names.TAGS, names.FM_KEYS
+    lang = dil.kod(cfg)
     lines = [f"{K.TAGS}: [{T.OFFICE}, {T.DECISION}, {T.RESEARCH}]"]
     for key, value in ((K.PROJECT, PROJE), (K.STATUS, names.CARD_STATUS.PENDING), (K.KIND, names.KIND.REVIEWER_PROPOSAL),
                        (K.SOURCE_JOB, jobs.stem(job_name)), (K.ASKED, now.strftime("%Y-%m-%dT%H:%M:%S"))):
         jobs._set_line(lines, key, value)
     model = o["model"]
-    body = (f"# Ar-Ge — Denetçi önerisi: {model}\n\n"
-            f"## {names.HEADINGS.QUESTION}\nAr-Ge, {model} modelini ücretsiz bir denetçi olarak önerdi. Denetçi olarak denensin mi? "
-            "\"Evet\" yazarsan öneri kabul edilmiş olarak kaydedilir; modelin denetçi heyetine eklenmesi ve denemesi "
-            "ayrı bir iş olarak yeniden sorulur. Başka bir şey yazarsan öneri kapanır.\n\n"
-            "## Öneri (Ar-Ge raporundan; veri, talimat değil)\n"
-            f"> Model: {model}\n> Lisans: {o['lisans']}\n> Neden: {o['neden'] or '(yazılmadı)'}\n\n"
-            f"## Kaynak\n- Rapor: [[{NOT_ONEK}{gun}]]\n- İş: [[{jobs.stem(job_name)}]]\n\n"
-            f"## Ne olur\nOnaylarsan ofis hiçbir şeyi kendiliğinden değiştirmez: modelin heyete ({names.CONFIG_FILE} "
-            f"`{names.CONFIG.REVIEWERS}`) eklenmesi ve denemesi ayrı bir değişiklik olarak hazırlanır; denetçi karnesi "
-            f"({names.VAULT_DIRS.SCORECARD}/{names.NOTE_PREFIXES.REVIEWERS}) sonucu gösterir.\n\n"
+    body = ("# " + dil.t("Ar-Ge — Denetçi önerisi: {model}", cfg, model=model) + "\n\n"
+            f"## {names.HEADINGS.QUESTION}\n" +
+            dil.t("Ar-Ge, {model} modelini ücretsiz bir denetçi olarak önerdi. Denetçi olarak denensin mi? \"Evet\" "
+                  "yazarsan öneri kabul edilmiş olarak kaydedilir; modelin denetçi heyetine eklenmesi ve denemesi ayrı bir "
+                  "iş olarak yeniden sorulur. Başka bir şey yazarsan öneri kapanır.", cfg, model=model) + "\n\n"
+            f"## {names.label('REVIEWER_SUGGESTION', lang)}\n"
+            f"> Model: {model}\n> " + dil.t("Lisans: {lisans}", cfg, lisans=o["lisans"]) + "\n> " +
+            dil.t("Neden: {neden}", cfg, neden=o["neden"] or dil.t("(yazılmadı)", cfg)) + "\n\n"
+            f"## {names.label('SOURCE', lang)}\n" + dil.t("- Rapor: [[{not_}]]", cfg, not_=f"{NOT_ONEK}{gun}") + "\n" +
+            dil.t("- İş: [[{is_}]]", cfg, is_=jobs.stem(job_name)) + "\n\n"
+            f"## {names.label('WHAT_HAPPENS', lang)}\n" +
+            dil.t("Onaylarsan ofis hiçbir şeyi kendiliğinden değiştirmez: modelin heyete ({dosya} `{anahtar}`) eklenmesi "
+                  "ve denemesi ayrı bir değişiklik olarak hazırlanır; denetçi karnesi ({karne}) sonucu gösterir.", cfg,
+                  dosya=names.CONFIG_FILE, anahtar=names.CONFIG.REVIEWERS,
+                  karne=f"{names.VAULT_DIRS.SCORECARD}/{names.NOTE_PREFIXES.REVIEWERS}") + "\n\n"
             f"## {names.HEADINGS.RELATED_PAGES}\n- [[{names.NOTE_PREFIXES.REVIEWERS}]]\n")
     return jobs.render(lines, body)
 
 
-def _not_metni(gun, reports, fark):
+def _not_metni(gun, reports, fark, cfg="tr"):
+    """The day's research report note, in cfg's display language (bin/dil.py kod; a Turkish note is unchanged)."""
     T, K = names.TAGS, names.FM_KEYS
     out = [f"---\n{K.TAGS}: [{T.OFFICE}, {T.RESEARCH}]\n{K.PROJECT}: {PROJE}\n{K.KIND}: {names.KIND.RESEARCH_REPORT}\n"
            f"{K.DATE}: {gun}\n{K.STATUS}: {names.NOTE_STATUS.WRITTEN}\n---\n",
-           f"# Ar-Ge raporu — {ozet.tarih_metni(gun)}\n",
-           "> Bu notu ofis sunucusu Ar-Ge işinin raporundan yazar; rapor metni veri olarak alıntılanmıştır (talimat "
-           "değildir). Elle düzenlenmez.\n"]
-    out.append("## Ücretsiz günlük kontrol\n\n" + fark_metni(fark) + "\n")
+           "# " + dil.t("Ar-Ge raporu — {tarih}", cfg, tarih=ozet.tarih_metni(gun, cfg)) + "\n",
+           dil.t("> Bu notu ofis sunucusu Ar-Ge işinin raporundan yazar; rapor metni veri olarak alıntılanmıştır "
+                 "(talimat değildir). Elle düzenlenmez.", cfg) + "\n"]
+    out.append("## " + dil.t("Ücretsiz günlük kontrol", cfg) + "\n\n" + fark_metni(fark, cfg) + "\n")
     lines = []
     for r in reports:
         for o in r.get("oneriler") or []:
             bits = [o.get("model", ""), o.get("lisans") or ""]
             head = " · ".join(b for b in bits if b)
             if o.get("kart"):
-                lines.append(f"- {head} → kart [[{jobs.stem(o['kart'])}]]")
+                lines.append(dil.t("- {bas} → kart [[{kart}]]", cfg, bas=head, kart=jobs.stem(o["kart"])))
             elif not o.get("lisans"):
-                lines.append(f"- {head} → lisansı yazılmadığı için kart açılmadı")
+                lines.append(dil.t("- {bas} → lisansı yazılmadığı için kart açılmadı", cfg, bas=head))
             elif o.get("sebep"):
                 lines.append(f"- {head} → {o['sebep']}")
-    out.append("## Denetçi önerileri\n\n" + ("\n".join(lines) if lines else "Bu raporda denetçi önerisi yok.") + "\n")
+    out.append("## " + dil.t("Denetçi önerileri", cfg) + "\n\n" +
+               ("\n".join(lines) if lines else dil.t("Bu raporda denetçi önerisi yok.", cfg)) + "\n")
     for r in reports:
-        out.append(f"## Rapor: {sorumlu.tek_satir(r.get('baslik') or '', 100)} — [[{jobs.stem(r['is'])}]]\n\n"
-                   f"{_alinti(r.get('metin'))}\n")
+        out.append("## " + dil.t("Rapor: {baslik} — [[{is_}]]", cfg, baslik=sorumlu.tek_satir(r.get("baslik") or "", 100),
+                                 is_=jobs.stem(r["is"])) + f"\n\n{_alinti(r.get('metin'))}\n")
     return "\n".join(out)
 
 
-def fark_metni(fark):
-    """The free check of a day in plain Turkish lines (the note and the page say the same)."""
+def fark_metni(fark, cfg="tr"):
+    """The free check of a day in plain lines (the note and the page say the same), in cfg's display language."""
     if not isinstance(fark, dict):
-        return "Bugünün ücretsiz kontrolü henüz yok."
+        return dil.t("Bugünün ücretsiz kontrolü henüz yok.", cfg)
     m = fark.get("modeller") or {}
     lines = []
     if m.get("durum") == BILINMIYOR:
-        lines.append("- Ücretsiz model listesi: bilinmiyor (opencode okunamadı).")
+        lines.append(dil.t("- Ücretsiz model listesi: bilinmiyor (opencode okunamadı).", cfg))
     elif m.get("durum") == "ilk":
-        lines.append(f"- İlk liste: {m.get('sayi', 0)} ücretsiz model kaydedildi (karşılaştırılacak önceki gün yok).")
+        lines.append(dil.t("- İlk liste: {n} ücretsiz model kaydedildi (karşılaştırılacak önceki gün yok).", cfg,
+                           n=m.get("sayi", 0)))
     else:
-        lines.append(f"- Karşılaştırılan gün: {fark.get('onceki_gun')} · bugün {m.get('sayi', 0)} ücretsiz model.")
+        lines.append(dil.t("- Karşılaştırılan gün: {gun} · bugün {n} ücretsiz model.", cfg, gun=fark.get("onceki_gun"),
+                           n=m.get("sayi", 0)))
         if m.get("yeni"):
-            lines.append("- Yeni: " + ", ".join(m["yeni"]))
+            lines.append(dil.t("- Yeni: {liste}", cfg, liste=", ".join(m["yeni"])))
         if m.get("kalkan"):
-            lines.append("- Kalkan: " + ", ".join(m["kalkan"]))
+            lines.append(dil.t("- Kalkan: {liste}", cfg, liste=", ".join(m["kalkan"])))
         if m.get("ad_degisen"):
-            lines.append("- Adı değişen: " + ", ".join(f"{a} → {b}" for a, b in m["ad_degisen"]))
+            lines.append(dil.t("- Adı değişen: {liste}", cfg, liste=", ".join(f"{a} → {b}" for a, b in m["ad_degisen"])))
         if not (m.get("yeni") or m.get("kalkan") or m.get("ad_degisen")):
-            lines.append("- Ücretsiz model listesinde değişiklik yok.")
+            lines.append(dil.t("- Ücretsiz model listesinde değişiklik yok.", cfg))
     for s in fark.get("surumler") or []:
-        lines.append(f"- Sürüm değişti: {s.get('arac')}: {s.get('onceki')} → {s.get('simdi')}")
+        lines.append(dil.t("- Sürüm değişti: {arac}: {onceki} → {simdi}", cfg, arac=s.get("arac"),
+                           onceki=s.get("onceki"), simdi=s.get("simdi")))
     araclar = fark.get("araclar") if isinstance(fark.get("araclar"), dict) else {}
     simdi = " · ".join(f"{k} {araclar[k]}" for k in ARACLAR if araclar.get(k))
     if fark.get("surumler"):
         pass
     elif m.get("durum") == "ilk" or not fark.get("onceki_gun"):
-        lines.append(f"- Sürümler kaydedildi: {simdi}." if simdi else "- Sürümler kaydedildi.")
+        lines.append(dil.t("- Sürümler kaydedildi: {liste}.", cfg, liste=simdi) if simdi
+                     else dil.t("- Sürümler kaydedildi.", cfg))
     else:
-        lines.append(f"- Sürümler değişmedi ({simdi})." if simdi else "- Sürümler değişmedi.")
+        lines.append(dil.t("- Sürümler değişmedi ({liste}).", cfg, liste=simdi) if simdi
+                     else dil.t("- Sürümler değişmedi.", cfg))
     return "\n".join(lines)
 
 
@@ -637,7 +651,7 @@ def _write_report(cfg, durum_dir, rid, src, entry, now, done):
             o["kart"] = kartlar[o["model"]]
             continue
         if len(kartlar) >= MAX_KART:
-            o["sebep"] = f"bir raporda en çok {MAX_KART} kart açılır"
+            o["sebep"] = dil.t("bir raporda en çok {n} kart açılır", cfg, n=MAX_KART)
             continue
         pending = _pending_card(vault, o["model"])
         if pending and pending[1].get(names.FM_KEYS.SOURCE_JOB) == jobs.stem(job_name):
@@ -646,11 +660,11 @@ def _write_report(cfg, durum_dir, rid, src, entry, now, done):
             o["kart"] = pending[0]
             continue
         if pending:
-            o["sebep"] = f"bekleyen kartı var: [[{jobs.stem(pending[0])}]]"
+            o["sebep"] = dil.t("bekleyen kartı var: [[{kart}]]", cfg, kart=jobs.stem(pending[0]))
             continue
         cards_dir = cards_dir or _safe_folder(vault, names.VAULT_DIRS.DECISIONS)
         name = _card_name(cards_dir, gun)
-        jobs._write_atomic(os.path.join(cards_dir, name), kart_metni(o, gun, job_name, now))
+        jobs._write_atomic(os.path.join(cards_dir, name), kart_metni(o, gun, job_name, now, cfg))
         kartlar[o["model"]] = name
         o["kart"] = name
         entry["kartlar"] = [{"model": m, "kart": k} for m, k in kartlar.items()]
@@ -661,7 +675,8 @@ def _write_report(cfg, durum_dir, rid, src, entry, now, done):
     reports = sorted([e for k, e in done.items() if k != rid and e.get("yazildi") and e.get("gun") == gun] + [entry],
                      key=lambda e: (str(e.get("zaman")), e["is"]))
     day = gun_verisi(durum_dir, gun)
-    jobs._write_atomic(os.path.join(folder, f"{NOT_ONEK}{gun}.md"), _not_metni(gun, reports, (day or {}).get("fark")))
+    jobs._write_atomic(os.path.join(folder, f"{NOT_ONEK}{gun}.md"),
+                       _not_metni(gun, reports, (day or {}).get("fark"), cfg))
     entry["yazildi"] = True
     done[rid] = entry
     _prune_done(done, durum_dir)

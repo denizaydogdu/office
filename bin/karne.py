@@ -42,6 +42,7 @@ import re
 from datetime import datetime
 
 import budget
+import dil
 import jobs
 import names
 import sahip
@@ -136,6 +137,19 @@ def worker(model, api=False):
 
 
 API_UNVAN = " · API kredisi"
+
+
+def worker_text(cell, cfg="tr"):
+    """A worker cell (worker()) for a note in cfg's display language (bin/dil.py kod): unchanged in Turkish; in English
+    the role, the external coder and the API credit mark translated ("Kıdemli (opus)" -> "Senior (opus)"). model_of
+    reads either back."""
+    text = str(cell or "")
+    if dil.kod(cfg) != "en":
+        return text
+    text = text.replace(API_UNVAN, " · " + dil.t("API kredisi", cfg))
+    for role in sorted(list(ROLES.values()) + [DIS_UNVAN], key=len, reverse=True):
+        text = re.sub(rf"(^|/ ){re.escape(role)}(?= \(| ·)", lambda m: m.group(1) + dil.t(role, cfg), text)
+    return text
 
 
 def _record(record):

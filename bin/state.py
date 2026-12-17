@@ -54,12 +54,15 @@ MAX_TASKS = 10
 BOARD_DONE = 20  # finished jobs on the İşler board (newest first); queued and running jobs are never cut
 MAX_EVIDENCE = 3000
 # a workflow's approval card, in the card's order (bin/akis.py; the Soru is the question itself)
-# evidence first, the summary last (2026-11-11); "Kontrol (kanıt)" only on cards written before that order
+# evidence first, the summary last (2026-11-11); "Kontrol (kanıt)" only on cards written before that order. The
+# headings are the Turkish spellings (the page's keys); section() also finds their English spellings (an English
+# office's cards: names.NOTE_LABELS through names.heading_aliases).
 EVIDENCE = ("Nasıl test edildi", names.HEADINGS.CHECK_EVIDENCE, "Kontrol neyi kanıtladı / kanıtlamadı",
             "Ajanın kararları ve varsayımları", "Değişiklik özeti", "İnceleme", "Güvenlik", "Nasıl geri alınır",
             "Plan özeti", "Kullanım", "Maliyet")  # "Maliyet": cards written before the rename
 QUIZ = "Kendini yokla (isteğe bağlı)"  # the approval card's optional quiz: structured, the answers hidden on the page
-QUIZ_ROW = re.compile(r"^\*\*Soru (\d{1,2})\.\*\*\s*(.+)$")
+QUIZ_ROW = re.compile(r"^\*\*(?:" + "|".join(names.label_aliases("QUIZ_QUESTION")) +
+                      r") (\d{1,2})\.\*\*\s*(.+)$")  # "**Soru 1.**" or "**Question 1.**"
 MAX_QUIZ = 3
 RISK_LEVELS = tuple(names.RISK)  # bin/risk.py LEVELS: a card's `risk` frontmatter
 # the evidence sections per decision kind: a workflow's approval card, the CEO's CLAUDE.md proposal (phase 5)

@@ -65,7 +65,7 @@ DAY_TR = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", 
 MONTH_TR = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım",
             "Aralık")
 ACTIVE, PAUSED, REMOVED = nm.SCHEDULE_STATUS.ACTIVE, nm.SCHEDULE_STATUS.PAUSED, nm.SCHEDULE_STATUS.REMOVED
-STATUS_TR = {ACTIVE: "etkin", PAUSED: "duraklatıldı", REMOVED: "kaldırıldı"}
+STATUS_TR = {ACTIVE: dil.N_("etkin"), PAUSED: dil.N_("duraklatıldı"), REMOVED: dil.N_("kaldırıldı")}
 MISSING = "yok"  # a run whose job note is gone (store-internal value, not a job status)
 RESULT_TR = {S.DONE: dil.N_("bitti"), S.STUCK: dil.N_("takıldı"), S.FAILED: dil.N_("başlatılamadı"),
              S.CANCELLED: dil.N_("iptal edildi"), MISSING: dil.N_("not bulunamadı"), "": dil.N_("sürüyor")}
@@ -262,17 +262,19 @@ def next_slot(defn, after):
     return None
 
 
-def when_text(defn):
-    """"her gün 09:00", "hafta içi her gün 09:00", "hafta sonu 09:00", "Pazartesi, Cuma 09:00"."""
+def when_text(defn, cfg="tr"):
+    """"her gün 09:00", "hafta içi her gün 09:00", "hafta sonu 09:00", "Pazartesi, Cuma 09:00"; cfg in English
+    (bin/dil.py kod): "every day 09:00", "Monday, Friday 09:00"."""
     days = list(defn[B.DAYS])
     if days == list(DAYS):
-        head = "her gün"
+        head = dil.t("her gün", cfg)
     elif days == list(DAYS[:5]):
-        head = "hafta içi her gün"
+        head = dil.t("hafta içi her gün", cfg)
     elif days == list(DAYS[5:]):
-        head = "hafta sonu"
+        head = dil.t("hafta sonu", cfg)
     else:
-        head = ", ".join(DAY_TR[DAYS.index(d)] for d in days)
+        names_ = DAY_EN if dil.kod(cfg) == "en" else DAY_TR
+        head = ", ".join(names_[DAYS.index(d)] for d in days)
     return f"{head} {defn[B.TIME]}"
 
 
@@ -470,51 +472,83 @@ def _cell(text):
     return " ".join(str(text or "").split()).replace("|", "/")
 
 
-def note_text(defn, now, office_folder=None):
-    """The display note. office_folder: the office's vault folder name (its README link); default the write form's
-    folder name."""
+def note_text(defn, now, office_folder=None, cfg="tr"):
+    """The display note, in cfg's display language (bin/dil.py kod; a Turkish note is unchanged). office_folder: the
+    office's vault folder name (its README link); default the write form's folder name."""
     office_folder = office_folder or nm.VAULT_FOLDER
     nxt = upcoming(defn, now)
-    status = STATUS_TR[defn["durum"]]
+    status = dil.t(STATUS_TR[defn["durum"]], cfg)
     if defn["durum"] == PAUSED and defn.get("durdurma_nedeni"):
-        status += f" ({defn['durdurma_nedeni']})"
+        status += f" ({reason_text(defn['durdurma_nedeni'], cfg)})"
     proje = defn[B.PROJECT]
     lines = ["---", f"{K.TAGS}: [{nm.TAGS.OFFICE}, {nm.TAGS.SCHEDULE}, {proje}]", f"{K.PROJECT}: {proje}",
              f"{K.SCHEDULE}: {defn[B.NAME]}", f"{K.STATUS}: {defn['durum']}", f"{B.TIME}: \"{defn[B.TIME]}\"",
              f"{B.DAYS}: {','.join(defn[B.DAYS])}", f"{K.CREATED}: {defn.get('olusturuldu', '')}", "---", ""]
-    body = [f"# Zamanlanmış iş — {defn.get(B.TITLE) or defn[B.NAME]}", "",
-            "> Bu notu ofis sunucusu yazar; burada yapılan değişiklikler dikkate alınmaz. Değişiklik için CEO'ya "
-            "söyle.", "",
-            f"- **Proje:** {proje}",
-            f"- **Ne zaman:** {when_text(defn)}",
-            f"- **Durum:** {status}",
-            f"- **Sonraki koşu:** {date_text(nxt) if nxt else '—'}",
-            f"- **Katman:** {defn.get(B.TIER, '')}" + (f" · kullanım sınırı ~${defn['butce_usd']} (API karşılığı)" if defn.get('butce_usd')
-                                                          else ""),
-            f"- **Kontrol:** `{defn[B.CHECK]}`" if defn.get(B.CHECK) else "- **Kontrol:** yok", ""]
+    body = ["# " + dil.t("Zamanlanmış iş — {ad}", cfg, ad=defn.get(B.TITLE) or defn[B.NAME]), "",
+            dil.t("> Bu notu ofis sunucusu yazar; burada yapılan değişiklikler dikkate alınmaz. Değişiklik için CEO'ya "
+                  "söyle.", cfg), "",
+            dil.t("- **Proje:** {proje}", cfg, proje=proje),
+            dil.t("- **Ne zaman:** {zaman}", cfg, zaman=when_text(defn, cfg)),
+            dil.t("- **Durum:** {durum}", cfg, durum=status),
+            dil.t("- **Sonraki koşu:** {zaman}", cfg, zaman=date_text(nxt, cfg) if nxt else "—"),
+            dil.t("- **Katman:** {katman}", cfg, katman=defn.get(B.TIER, "")) + (
+                dil.t(" · kullanım sınırı ~${usd} (API karşılığı)", cfg, usd=defn["butce_usd"])
+                if defn.get("butce_usd") else ""),
+            dil.t("- **Kontrol:** `{kontrol}`", cfg, kontrol=defn[B.CHECK]) if defn.get(B.CHECK)
+            else dil.t("- **Kontrol:** yok", cfg), ""]
     for key, heading in jobs.BRIEF_ORDER:
         text = (defn["brief"].get(key) or "").strip()
         if text:
             body += [f"## {heading}", "", jobs.brief_metni(key, text), ""]
-    body += ["## Son koşular", ""]
-    rows = [(r["slot"], f"[[{jobs.stem(r['is'])}]]", RESULT_TR.get(r.get("sonuc") or "", r.get("sonuc", ""))
+    body += ["## " + dil.t("Son koşular", cfg), ""]
+    rows = [(r["slot"], f"[[{jobs.stem(r['is'])}]]", _result_text(r.get("sonuc") or "", cfg)
              + (f" → [[{jobs.stem(r['son_is'])}]]" if r.get("son_is") else "")) for r in defn["kosular"]]
-    rows += [(s.get("slot", ""), "—", f"atlandı: {s.get('neden', '')}") for s in defn["atlananlar"]
+    rows += [(s.get("slot", ""), "—", dil.t("atlandı: {neden}", cfg, neden=reason_text(s.get("neden", ""), cfg))) for s in defn["atlananlar"]
              if isinstance(s, dict)]
     rows.sort(key=lambda r: r[0], reverse=True)
     if rows:
-        body += ["| Zaman | İş | Sonuç |", "|---|---|---|"]
-        body += [f"| {_cell(slot_text(s))} | {j} | {_cell(r)} |" for s, j, r in rows[:KEEP]]
+        body += [dil.t("| Zaman | İş | Sonuç |", cfg), "|---|---|---|"]
+        body += [f"| {_cell(slot_text(s, cfg))} | {j} | {_cell(r)} |" for s, j, r in rows[:KEEP]]
     else:
-        body.append("Henüz koşu yok.")
+        body.append(dil.t("Henüz koşu yok.", cfg))
     body += ["", f"## {nm.HEADINGS.RELATED_PAGES}", f"- [[{office_folder}/README]]", ""]
     return "\n".join(lines + body)
 
 
-def write_note(vault, defn, now, cache=None):
+# The reasons the server records (in Turkish, as the page's ofis_text.duraklatmaNedeni reads them) and their words in
+# an English office's note; any other reason (the owner's own words) stays as written.
+SKIP_MISSED = dil.N_("kaçırıldı (bilgisayar ya da sunucu kapalıydı; 24 saatten eski koşu yapılmaz)")
+CHECK_CHANGED = dil.N_("Kontrol kaydı değişmiş")
+_REASONS = ((re.compile(r"art arda (\d+) koşu başarısız oldu"), dil.N_("art arda {n} koşu başarısız oldu")),
+            (re.compile(r"önceki koşu sürüyor \(\[\[(.+)\]\]\)"), dil.N_("önceki koşu sürüyor ([[{is_}]])")),
+            (re.compile(r"(.+)'(?:n?[iıuü]n) isteğiyle duraklatıldı"), dil.N_("{sahip_in} isteğiyle duraklatıldı")))
+
+
+def reason_text(reason, cfg="tr"):
+    """A recorded pause or skip reason for the note in cfg's display language; unknown text as it is."""
+    reason = str(reason or "")
+    if dil.kod(cfg) != "en":
+        return reason
+    if reason in (CHECK_CHANGED, SKIP_MISSED):
+        return dil.t(reason, cfg)
+    for rx, text in _REASONS:
+        m = rx.fullmatch(reason)
+        if m:
+            key = "n" if "{n}" in text else "is_" if "{is_}" in text else "sahip_in"
+            value = int(m.group(1)) if key == "n" else m.group(1)
+            return dil.t(text, cfg, **{key: value if key != "sahip_in" else sahip.dilde("in", cfg)})
+    return reason
+
+
+def _result_text(sonuc, cfg="tr"):
+    """A run's result for the note: RESULT_TR's word in cfg's language, an unknown code as it is."""
+    return dil.t(RESULT_TR[sonuc], cfg) if sonuc in RESULT_TR else sonuc
+
+
+def write_note(vault, defn, now, cache=None, cfg="tr"):
     """Writes OFIS/Zamanlanmis/<ad>.md when its text changed (in the write-form folder; the note is display only,
     never read back). Returns True when written."""
-    text = note_text(defn, now, os.path.basename(os.path.normpath(vault)))
+    text = note_text(defn, now, os.path.basename(os.path.normpath(vault)), cfg)
     target = os.path.join(vault, NOTES, f"{defn[B.NAME]}.md")
     if cache is not None and cache.get(defn[B.NAME]) == text:
         return False
@@ -646,7 +680,7 @@ class Scheduler:
                     changed = changed or ran
                 if changed:
                     _save(self.durum_dir, defn)
-        write_note(self.vault, defn, now, self._notes)
+        write_note(self.vault, defn, now, self._notes, self.cfg)
         return added
 
     # outcomes and the auto-pause
@@ -748,7 +782,7 @@ class Scheduler:
         if defn.get("son_slot") and key <= defn["son_slot"]:
             return False, None
         if now - due > CATCH_UP:
-            self._skip(defn, key, "kaçırıldı (bilgisayar ya da sunucu kapalıydı; 24 saatten eski koşu yapılmaz)",
+            self._skip(defn, key, SKIP_MISSED,
                        "missed more than 24 hours ago")
             return True, None
         group = group_key(defn[B.NAME], due)

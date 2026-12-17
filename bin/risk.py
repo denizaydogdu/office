@@ -23,11 +23,12 @@ security reviewer.
 import fnmatch
 import re
 
+import dil
 import names
 
 R = names.RISK
 LEVELS = (R.LOW, R.NORMAL, R.HIGH)  # the write forms; label() and readers accept every spelling (names.canon)
-LABEL = {R.LOW: "düşük", R.NORMAL: "normal", R.HIGH: "yüksek"}
+LABEL = {R.LOW: dil.N_("düşük"), R.NORMAL: dil.N_("normal"), R.HIGH: dil.N_("yüksek")}  # Turkish sources: label()
 SENSITIVE_KEY = names.CONFIG.PROJECTS.SENSITIVE_PATHS  # a project's own globs in ofis.json (any spelling is read)
 LOW_MAX_LINES = 40
 MAX_PROJECT_GLOBS = 50
@@ -98,6 +99,54 @@ def shown_path(path):
 def one_line(text):
     """A reason read back from a record: one line, every unsafe character escaped."""
     return UNSAFE.sub(lambda m: f"\\u{ord(m.group()):04x}", str(text or ""))
+
+
+# The reasons are stored and sent to the reviewers in Turkish (records, prompts); a card in an English office shows them
+# through reason_text: the fixed phrases below, longest first, then the counts. The paths in them stay as they are.
+REASON_EN = {
+    "kimlik doğrulama / oturum / yetki": "authentication / sessions / permissions",
+    "ödeme / abonelik / satın alma": "payments / subscriptions / purchases",
+    "CI / iş akışı / dağıtım": "CI / workflows / deployment",
+    "veritabanı geçişi / şema": "database migration / schema",
+    "kurulum / otomatik güncelleme / sürüm": "installation / auto-update / release",
+    "gizli bilgi / anahtar": "secrets / keys",
+    "ajan / araç yapılandırması": "agent / tool configuration",
+    "test altyapısı (Kontrol'ün kanıtladığını değiştirebilir)": "test infrastructure (may change what the Check proves)",
+    "uygulama izinleri / platform yapılandırması": "app permissions / platform configuration",
+    "bağımlılık bildirimi": "dependency manifest",
+    "değişiklik listesi okunamadı; inceleme her zamanki gibi": "the change list could not be read; the usual review",
+    "değişen dosya bulunamadı; inceleme her zamanki gibi": "no changed file was found; the usual review",
+    "projenin hassas yolu": "the project's sensitive path",
+    "kilit dosyası değişti": "lock file changed",
+    "hassas yol yok": "no sensitive path",
+    "git durumu değişikliği gizleyebilir": "the git state may hide a change",
+    "yerel git durumu kod adımından bu yana değişti": "the local git state changed since the code step",
+    "yerel git durumu kayıtsız ve dolu": "the local git state was not recorded and is not empty",
+    "yerel git ayarı (filter/diff/core)": "local git setting (filter/diff/core)",
+    "taban commit yok; risk sınıflandırılamadı": "no base commit; the risk could not be classified",
+    "inceleme sırasında": "during the review",
+}
+_REASON_COUNTS = ((re.compile(r"assume-unchanged / skip-worktree işaretli (\d+) dosya"),
+                   r"\1 files marked assume-unchanged / skip-worktree"),
+                  (re.compile(r"git'in göstermediği (\d+) değişen dosya"), r"\1 changed files git does not show"),
+                  (re.compile(r"yalnız (belge|test)( ve (belge|test))? dosyaları"),
+                   lambda m: "only " + " and ".join({"belge": "doc", "test": "test"}[k]
+                                                    for k in (m.group(1), m.group(3)) if k) + " files"),
+                  (re.compile(r"(\d+) dosya\b"), lambda m: m.group(1) + (" file" if m.group(1) == "1" else " files")),
+                  (re.compile(r"(\d+) satır\b"), lambda m: m.group(1) + (" line" if m.group(1) == "1" else " lines")))
+
+
+def reason_text(reason, cfg="tr"):
+    """A stored risk reason for a card in cfg's display language (bin/dil.py kod): unchanged in Turkish; in English the
+    fixed phrases and counts translated (an unknown phrase stays as it is)."""
+    text = one_line(reason)
+    if dil.kod(cfg) != "en":
+        return text
+    for tr in sorted(REASON_EN, key=len, reverse=True):
+        text = text.replace(tr, REASON_EN[tr])
+    for pattern, repl in _REASON_COUNTS:
+        text = pattern.sub(repl, text)
+    return text
 
 
 def _project_cfg(proje_cfg):
@@ -185,6 +234,7 @@ def risk_seviyesi(changed_paths, diff_stats=None, proje_cfg=None):
     return R.NORMAL, reasons
 
 
-def label(level):
-    """The card text of a level given in any spelling (names.RISK)."""
-    return LABEL.get(names.canon(R, level), level or "—")
+def label(level, cfg="tr"):
+    """The card text of a level given in any spelling (names.RISK), in cfg's display language (bin/dil.py kod)."""
+    key = names.canon(R, level)
+    return dil.t(LABEL[key], cfg) if key in LABEL else (level or "—")

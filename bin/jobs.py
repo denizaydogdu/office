@@ -21,6 +21,7 @@ import tempfile
 import threading
 from collections import namedtuple
 
+import dil
 import names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,8 +50,8 @@ FIELD_NAME = re.compile(r"[a-z_]{1,40}")
 FIELD_ORDER = (K.TAGS, K.PROJECT, K.TITLE, K.STATUS, K.TIER, K.RUNNER, K.MODEL, K.EFFORT, K.BUDGET_USD, K.MAX_CALLS,
                K.DEPENDS_ON, K.GROUP, K.CHECK, K.CHECK_DIGEST, K.SESSION, K.SHORT_ID, K.WORKDIR, K.BASE_COMMIT,
                K.CREATED, K.STARTED, K.FINISHED)
-PLACEHOLDER = "(henüz yok)"
-OLD_PLACEHOLDERS = {PLACEHOLDER, "(bitince CEO yazar)", "(oturum başlatılıyor)"}
+PLACEHOLDER = names.label("NOTHING_YET", "tr")  # the empty ## Result in a Turkish office ("(none yet)" in English)
+OLD_PLACEHOLDERS = {*names.label_aliases("NOTHING_YET"), "(bitince CEO yazar)", "(oturum başlatılıyor)"}
 MAX_MESSAGES = 20  # processed inbox message ids kept in a note (idempotency of the post office)
 NEEDS_QUOTES = re.compile(r"(?:^[\s\[\]{}&*#?|<>=!%@`'\",-])|(?::\s)|(?:\s#)|(?:\s$)|(?::$)")
 
@@ -530,8 +531,9 @@ def _exists_anywhere(vault_ofis, name):
     return any(os.path.lexists(os.path.join(d, name)) for f in FOLDERS + (LEGACY,) for d in folder_dirs(vault_ofis, f))
 
 
-def create(vault_ofis, project, title, task=None, fields=None, now=None, brief=None):
-    """Writes a new `sirada` job in Siradakiler; never overwrites. Returns the Job.
+def create(vault_ofis, project, title, task=None, fields=None, now=None, brief=None, cfg=None):
+    """Writes a new `sirada` job in Siradakiler; never overwrites. Returns the Job. Its prose (the empty Result's
+    placeholder) is in cfg's display language (bin/dil.py kod; None = the office's file).
 
     The ## Görev content is the brief (render_brief) when given, else the plain task text. Field and brief keys may be
     in any spelling; the note is written in the write form."""
@@ -558,7 +560,7 @@ def create(vault_ofis, project, title, task=None, fields=None, now=None, brief=N
     _set_line(lines, K.CREATED, f"{now:%Y-%m-%dT%H:%M:%S}")
     body = (f"# {project} — {' '.join(title.split())}\n\n"
             f"## {H.TASK}\n\n{task.strip()}\n\n"
-            f"## {H.RESULT}\n\n{PLACEHOLDER}\n\n"
+            f"## {H.RESULT}\n\n{names.label('NOTHING_YET', dil.kod(cfg))}\n\n"
             f"## {H.RELATED_DECISIONS}\n\n"
             f"## {H.RELATED_PAGES}\n- [[{names.VAULT_FOLDER}/README]]\n")
     text = render(lines, body)

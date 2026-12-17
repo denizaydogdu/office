@@ -55,10 +55,12 @@ WORKFLOW_CLOSED = (S.DONE, S.CANCELLED, CEO_HANDLES)
 QUOTE_MAX = 1200
 STATUS_TR = {S.DONE: dil.N_("bitti"), S.STUCK: dil.N_("takıldı"), S.CANCELLED: dil.N_("iptal"),
              S.FAILED: dil.N_("başlatılamadı")}  # the report's words; dil.t in the group notice
-KIND_TR = {C.CHECK_FAILED: "Kontrol geçmedi", C.REVIEW_FIX: "inceleme düzeltme istedi",
-           C.ESCALATION: "bir üst katmana taşındı", C.RESUME: "devam ettirildi", C.NOT_APPROVAL: "onay dışı cevap"}
-WORKFLOW_RESULT = {S.DONE: "{sahip} onayladı", CEO_HANDLES: "onay kartına düz onay dışında bir cevap verildi; CEO ele "
-                   "alıyor", S.CANCELLED: "iptal edildi"}
+KIND_TR = {C.CHECK_FAILED: dil.N_("Kontrol geçmedi"), C.REVIEW_FIX: dil.N_("inceleme düzeltme istedi"),
+           C.ESCALATION: dil.N_("bir üst katmana taşındı"), C.RESUME: dil.N_("devam ettirildi"),
+           C.NOT_APPROVAL: dil.N_("onay dışı cevap")}
+WORKFLOW_RESULT = {S.DONE: dil.N_("{sahip} onayladı"),
+                   CEO_HANDLES: dil.N_("onay kartına düz onay dışında bir cevap verildi; CEO ele alıyor"),
+                   S.CANCELLED: dil.N_("iptal edildi")}
 
 
 def _label(table, area, value):
@@ -71,14 +73,14 @@ def _label(table, area, value):
     return table.get(value, value)
 
 
-def status_label(status):
-    """"tikandi" / "stuck" -> "takıldı"."""
-    return _label(STATUS_TR, S, status)
+def status_label(status, cfg="tr"):
+    """"tikandi" / "stuck" -> "takıldı" (cfg in English: "stuck"; bin/dil.py kod)."""
+    return dil.t(_label(STATUS_TR, S, status), cfg)
 
 
-def kind_label(kind):
-    """A correction kind of any spelling -> its Turkish label."""
-    return _label(KIND_TR, C, kind)
+def kind_label(kind, cfg="tr"):
+    """A correction kind of any spelling -> its label in cfg's display language (Turkish by default)."""
+    return dil.t(_label(KIND_TR, C, kind), cfg)
 
 
 def _state_status(state):
@@ -189,23 +191,26 @@ def _parallel(durum_dir, group):
     return paralel.load_state(durum_dir, group)
 
 
-PARALLEL_RESULT = {S.DONE: "birleştirme onaylandı", S.CANCELLED: "kapandı", CEO_HANDLES: "karta düz onay dışında "
-                   "bir cevap verildi; CEO ele alıyor"}
+PARALLEL_RESULT = {S.DONE: dil.N_("birleştirme onaylandı"), S.CANCELLED: dil.N_("kapandı"),
+                   CEO_HANDLES: dil.N_("karta düz onay dışında bir cevap verildi; CEO ele alıyor")}
 
 
-def _parallel_lines(state):
-    lines = [f"- Sonuç: {_label(PARALLEL_RESULT, S, _state_status(state))}"
+def _parallel_lines(state, cfg="tr"):
+    lines = [dil.t("- Sonuç: {sonuc}", cfg, sonuc=dil.t(_label(PARALLEL_RESULT, S, _state_status(state)), cfg))
              + (f" ({_cell(state.get('neden_kapandi'))})" if state.get("neden_kapandi") else ""),
-             f"- Parçalar: {len(state.get('parcalar') or [])} · hatlar: {len(state.get('hatlar') or [])}"]
+             dil.t("- Parçalar: {n} · hatlar: {hat}", cfg, n=len(state.get("parcalar") or []),
+                   hat=len(state.get("hatlar") or []))]
     m = state.get("birlestirme") or {}
     if m:
         k = m.get("kontrol") or {}
-        check = ("çalışmadı (çakışma)" if m.get("cakismalar") else
-                 ("geçti" if k.get("cikis") == 0 else f"geçmedi (çıkış {k.get('cikis')})") if k else "çalışmadı")
-        lines.append(f"- Birleşik dal: `{_cell(m.get('dal'))}` · birleşik Kontrol: {check}")
+        check = (dil.t("çalışmadı (çakışma)", cfg) if m.get("cakismalar") else
+                 (dil.t("geçti", cfg) if k.get("cikis") == 0 else
+                  dil.t("geçmedi (çıkış {cikis})", cfg, cikis=k.get("cikis"))) if k else dil.t("çalışmadı", cfg))
+        lines.append(dil.t("- Birleşik dal: `{dal}` · birleşik Kontrol: {kontrol}", cfg, dal=_cell(m.get("dal")),
+                           kontrol=check))
     for key in ("bolme_karti", "birlestirme_karti"):
         if state.get(key):
-            lines.append(f"- Kart: [[{state[key][:-3]}]]")
+            lines.append(dil.t("- Kart: [[{kart}]]", cfg, kart=state[key][:-3]))
     return lines
 
 
@@ -243,12 +248,12 @@ def _minutes(start, end):
     return None
 
 
-def _duration_text(minutes):
+def _duration_text(minutes, cfg="tr"):
     if minutes is None:
         return "—"
     if minutes < 120:
-        return f"{minutes} dk"
-    return f"{minutes // 60} sa {minutes % 60} dk"
+        return dil.t("{n} dk", cfg, n=minutes)
+    return dil.t("{sa} sa {dk} dk", cfg, sa=minutes // 60, dk=minutes % 60)
 
 
 def fingerprint(group_jobs, state):
@@ -362,29 +367,31 @@ def _money(value, cfg="tr"):
     return dil.t("API karşılığı ~${usd}", cfg, usd=budget.usd(value))
 
 
-def _open_items(s):
+def _open_items(s, cfg="tr"):
     out = []
     for r in s["rows"]:
         if r["status"] in (S.STUCK, S.FAILED) and not r["moved"] and r["step"] != names.STEP.APPROVAL:
             tail = jobs.section(r["job"].body, names.HEADINGS.RESULT).strip()
             tail = re.sub(r"^> ?", "", tail.splitlines()[-1]) if tail else ""
-            reason = karne.excerpt(tail) if tail else "(sonuç yok)"
-            out.append(f"- [[{jobs.stem(r['job'].name)}]] {status_label(r['status'])}. Sonucun son "
-                       f"satırı: {reason}")
+            reason = karne.excerpt(tail) if tail else dil.t("(sonuç yok)", cfg)
+            out.append(dil.t("- [[{is_}]] {durum}. Sonucun son satırı: {neden}", cfg, is_=jobs.stem(r["job"].name),
+                             durum=status_label(r["status"], cfg), neden=reason))
     for e in s["events"]:
         if e["tur"] == C.NOT_APPROVAL:
-            out.append(f"- Onay kartına düz bir onay dışında cevap verildi ([[{e['is']}]]): {e['alinti']} — CEO ele "
-                       "alacak.")
+            out.append(dil.t("- Onay kartına düz bir onay dışında cevap verildi ([[{is_}]]): {alinti} — CEO ele "
+                             "alacak.", cfg, is_=e["is"], alinti=e["alinti"]))
     state = s["state"]
     if state is not None and _state_status(state) == S.CANCELLED:
-        out.append("- Akış iptal edildi.")
+        out.append(dil.t("- Akış iptal edildi.", cfg))
     return out
 
 
-def _workflow_lines(durum_dir, state):
+def _workflow_lines(durum_dir, state, cfg="tr"):
     import akis
-    lines = [f"- Şablon: {state.get('sablon', '')} · sonuç: {str(_label(WORKFLOW_RESULT, S, _state_status(state))).replace('{sahip}', sahip.ad())}",
-             f"- Plan turu: {_int(state.get('plan_turu'))} · kod incelemesi turu: {_int(state.get('inceleme_turu'))}"]
+    result = dil.t(_label(WORKFLOW_RESULT, S, _state_status(state)), cfg).replace("{sahip}", sahip.ad())
+    lines = [dil.t("- Şablon: {sablon} · sonuç: {sonuc}", cfg, sablon=state.get("sablon", ""), sonuc=result),
+             dil.t("- Plan turu: {plan} · kod incelemesi turu: {inceleme}", cfg, plan=_int(state.get("plan_turu")),
+                   inceleme=_int(state.get("inceleme_turu")))]
     for step in state.get("adimlar") or []:
         kind = names.canon(names.STEP, step.get("tur"))  # a step kind of any spelling (bin/migrate_en.py rewrites it)
         if kind not in akis.REVIEWS:
@@ -395,19 +402,21 @@ def _workflow_lines(durum_dir, state):
                 continue
             executor = records.server_value(durum_dir, name, R.REVIEW_RUNNER) or "claude"
             word = {akis.OUTCOME_APPROVE: names.VERDICTS.APPROVE, akis.OUTCOME_FIX: names.VERDICTS.FIX,
-                    akis.OUTCOME_MISSING: "karar satırı yok"}.get(verdict.get("karar"), "—")
-            lines.append(f"- {akis.KIND_LABEL.get(kind, kind)} [[{jobs.stem(name)}]]: {word} "
-                         f"(yürütücü: {_cell(executor)})")
+                    akis.OUTCOME_MISSING: dil.t("karar satırı yok", cfg)}.get(verdict.get("karar"), "—")
+            lines.append(dil.t("- {adim} [[{is_}]]: {karar} (yürütücü: {kim})", cfg, adim=akis.kind_label(kind, cfg),
+                               is_=jobs.stem(name), karar=word, kim=_cell(executor)))
             found = [f for f in verdict.get("bulgular") or [] if isinstance(f, str)]
             if found:
                 lines.append(_quote("\n".join(found)))
     for d in state.get("deniz_kararlari") or []:
         if isinstance(d, dict):
-            lines.append(f"- {sahip.in_()} kararı ({_cell(d.get('zaman'))}): {_cell(d.get('karar'))}")
+            lines.append(dil.t("- {sahip_in} kararı ({zaman}): {karar}", cfg, sahip_in=sahip.dilde("in", cfg),
+                               zaman=_cell(d.get("zaman")), karar=_cell(d.get("karar"))))
     return lines
 
 
-def report_text(durum_dir, s, version, now):
+def report_text(durum_dir, s, version, now, cfg="tr"):
+    """The group report note, in cfg's display language (bin/dil.py kod); parse_report reads either language."""
     rows = s["rows"]
     notes = s.get("correction_notes") or []
     project = ", ".join(s["projects"]) or "—"
@@ -430,60 +439,72 @@ def report_text(durum_dir, s, version, now):
     if s.get("trial_count"):
         meta += [(K.SELFTEST_JOBS, str(s["trial_count"])), (K.SELFTEST_USD, f"{s['trial_total']:.4f}")]
     head = ["---"] + [f"{k}: {v}" if k == K.TAGS else f"{k}: {jobs.format_value(v)}" for k, v in meta] + ["---", ""]
-    out = head + [f"# {project} — {_cell(_title(s))} ({s['group']})", "",
-                  "> Bu raporu Ofis sunucusu grup bitince yazar (elle düzenleme). Bir iş devam ettirilip yeniden "
-                  "biterse aynı dosya yeni sürümle baştan yazılır. Dolar tutarları API fiyatıyla karşılığıdır (abonelikte para ödenmez).", "",
+    lang = "en" if dil.kod(cfg) == "en" else "tr"
+    out = head + [f"# {project} — {_cell(_title(s, cfg))} ({s['group']})", "",
+                  dil.t("> Bu raporu Ofis sunucusu grup bitince yazar (elle düzenleme). Bir iş devam ettirilip yeniden "
+                        "biterse aynı dosya yeni sürümle baştan yazılır. Dolar tutarları API fiyatıyla karşılığıdır "
+                        "(abonelikte para ödenmez).", cfg), "",
                   f"## {names.HEADINGS.JOBS}", "",
-                  "| İş | Katman / çalışan | Sonuç | Kontrol ilk turda | Kontrol denemesi | Devam | Yükseltme | "
-                  "API karşılığı ($) | Süre (dk) | Token |", "|" + "---|" * 10]
+                  dil.t("| İş | Katman / çalışan | Sonuç | Kontrol ilk turda | Kontrol denemesi | Devam | Yükseltme | "
+                        "API karşılığı ($) | Süre (dk) | Token |", cfg), "|" + "---|" * 10]
+    tokens_of = budget.token_text_en if lang == "en" else budget.token_text
     for r in rows:
-        cost = "— (dış kodlayıcı)" if r.get("external") else CODEX_COST if r["cost"] is None else \
-            f"{r['cost']:.4f}" + (" (Codex hariç)" if r.get("codex") else "")
-        link = f"[[{jobs.stem(r['job'].name)}]]" + (" (deneme)" if r.get("trial") else "")
-        values = (link, r["tier"], status_label(r["status"]), r["first"],
+        cost = dil.t("— (dış kodlayıcı)", cfg) if r.get("external") else dil.t(CODEX_COST, cfg) if r["cost"] is None \
+            else f"{r['cost']:.4f}" + (dil.t(" (Codex hariç)", cfg) if r.get("codex") else "")
+        link = f"[[{jobs.stem(r['job'].name)}]]" + (dil.t(" (deneme)", cfg) if r.get("trial") else "")
+        values = (link, karne.worker_text(r["tier"], cfg), status_label(r["status"], cfg), r["first"],
                   r["tries"], r["devam"], r["escalation"], cost, "—" if r["minutes"] is None else r["minutes"],
-                  budget.token_text(r.get("tokens")) or "—")
+                  tokens_of(r.get("tokens")) or "—")
         out.append("| " + " | ".join(_cell(v) for v in values) + " |")
-    per = (f"{_money(s['per_verified'])} ({s['verified']} iş kontrolü geçerek bitti)" if s["per_verified"] is not None
-           else "— (kontrolü geçerek biten iş yok)")
+    per = (dil.t("{kullanim} ({n} iş kontrolü geçerek bitti)", cfg, kullanim=_money(s["per_verified"], cfg),
+                 n=s["verified"]) if s["per_verified"] is not None
+           else dil.t("— (kontrolü geçerek biten iş yok)", cfg))
+    if first:
+        pct = round(100 * passed / len(first))
+        first_text = (f"{pct}% " if lang == "en" else f"%{pct} ") + f"({passed}/{len(first)})"
+    else:
+        first_text = dil.t("— (kontrol çalışmadı)", cfg)
     out += ["", f"## {names.HEADINGS.TOTALS}", "",
-            f"- Toplam kullanım: {_money(s['total'])}" + (f"; {CODEX_TOTAL} (toplam Codex hariç)"
-                                                                 if s["unknown"] else ""),
-            f"- Doğrulanmış iş başına kullanım: {per}",
-            f"- Toplam token: {_tokens_line(s)}",
-            f"- Doğrulanmış iş başına token: {_verified_tokens_line(s)}",
-            *([f"- Dış kodlayıcı: {s['dis_jobs']} iş, {budget.token_text(s['dis_tokens']) or '0 token'} (OpenCode Go, "
-               "gerçek para; Claude kullanımına ve doğrulanmış iş sayısına katılmadı)"] if s.get("dis_jobs") else []),
-            "- Kontrol ilk turda geçme: " + (f"%{round(100 * passed / len(first))} "
-                                             f"({passed}/{len(first)})" if first else "— (kontrol çalışmadı)"),
-            f"- Yeniden iş: {rework_total} (Kontrol geçmedi: {rework.get(C.CHECK_FAILED, 0)}, inceleme düzeltme "
-            f"istedi: {rework.get(C.REVIEW_FIX, 0)}, bir üst katmana taşındı: {rework.get(C.ESCALATION, 0)}, devam "
-            f"ettirildi: {rework.get(C.RESUME, 0)})",
-            f"- Döngü süresi (ilk başlangıç → son bitiş): {_duration_text(cycle)}"]
+            dil.t("- Toplam kullanım: {kullanim}", cfg, kullanim=_money(s["total"], cfg))
+            + (dil.t("; {codex} (toplam Codex hariç)", cfg, codex=dil.t(CODEX_TOTAL, cfg)) if s["unknown"] else ""),
+            dil.t("- Doğrulanmış iş başına kullanım: {kullanim}", cfg, kullanim=per),
+            dil.t("- Toplam token: {token}", cfg, token=_tokens_line(s, cfg)),
+            dil.t("- Doğrulanmış iş başına token: {token}", cfg, token=_verified_tokens_line(s, cfg)),
+            *([dil.t("- Dış kodlayıcı: {n} iş, {token} (OpenCode Go, gerçek para; Claude kullanımına ve doğrulanmış iş "
+                     "sayısına katılmadı)", cfg, n=s["dis_jobs"],
+                     token=tokens_of(s["dis_tokens"]) or ("0 tokens" if lang == "en" else "0 token"))]
+              if s.get("dis_jobs") else []),
+            dil.t("- Kontrol ilk turda geçme: {oran}", cfg, oran=first_text),
+            dil.t("- Yeniden iş: {n} (Kontrol geçmedi: {kontrol}, inceleme düzeltme istedi: {inceleme}, bir üst "
+                  "katmana taşındı: {yukseltme}, devam ettirildi: {devam})", cfg, n=rework_total,
+                  kontrol=rework.get(C.CHECK_FAILED, 0), inceleme=rework.get(C.REVIEW_FIX, 0),
+                  yukseltme=rework.get(C.ESCALATION, 0), devam=rework.get(C.RESUME, 0)),
+            dil.t("- Döngü süresi (ilk başlangıç → son bitiş): {sure}", cfg, sure=_duration_text(cycle, cfg))]
     if s.get("trial_count"):
-        out.append(f"- Deneme işleri (toplamlara katılmadı): {s['trial_count']} iş, {_money(s['trial_total'])} — "
-                   "ofisin kendini sınadığı işler; yukarıdaki sayılara girmez.")
+        out.append(dil.t("- Deneme işleri (toplamlara katılmadı): {n} iş, {kullanim} — ofisin kendini sınadığı işler; "
+                         "yukarıdaki sayılara girmez.", cfg, n=s["trial_count"],
+                         kullanim=_money(s["trial_total"], cfg)))
     out += ["", f"## {names.HEADINGS.OPEN_ITEMS}", ""]
-    out += _open_items(s) or ["- Açık kalan yok."]
+    out += _open_items(s, cfg) or [dil.t(NOTHING_OPEN, cfg)]
     if s["state"] is not None:
-        out += ["", "## Akış", ""] + _workflow_lines(durum_dir, s["state"])
+        out += ["", f"## {names.label('WORKFLOW', lang)}", ""] + _workflow_lines(durum_dir, s["state"], cfg)
     if s.get("paralel") is not None:
-        out += ["", "## Paralel iş", ""] + _parallel_lines(s["paralel"])
-    out += ["", "## Düzeltmeler", ""]
+        out += ["", f"## {names.label('PARALLEL_JOB', lang)}", ""] + _parallel_lines(s["paralel"], cfg)
+    out += ["", f"## {names.label('CORRECTIONS', lang)}", ""]
     if s["events"]:
-        out += ["| Tarih | İş | Tür | Alıntı |", "|---|---|---|---|"]
+        out += [dil.t("| Tarih | İş | Tür | Alıntı |", cfg), "|---|---|---|---|"]
         for e in s["events"]:
-            out.append(f"| {_cell(e['tarih'])} | [[{e['is']}]] | {kind_label(e['tur'])} | "
+            out.append(f"| {_cell(e['tarih'])} | [[{e['is']}]] | {kind_label(e['tur'], cfg)} | "
                        f"{_cell(e['alinti'])} |")
         out.append("")
         if notes:
-            out.append("Kaynak: " + " · ".join(f"[[{_correction_stem(s, p)}]]" for p in notes))
+            out.append(dil.t("Kaynak: ", cfg) + " · ".join(f"[[{_correction_stem(s, p)}]]" for p in notes))
     else:
-        out.append("- Bu grupta düzeltme gerekmedi.")
+        out.append(dil.t("- Bu grupta düzeltme gerekmedi.", cfg))
     out += ["", f"## {names.HEADINGS.RELATED_PAGES}", "", "- [[OFIS/README]]"] + \
         [f"- [[{_correction_stem(s, p)}]]" for p in notes]
     if not notes:
-        out.append("- Düzeltme kaydı yok (henüz Duzeltmeler notu açılmamış).")
+        out.append(dil.t("- Düzeltme kaydı yok (henüz Duzeltmeler notu açılmamış).", cfg))
     return "\n".join(out) + "\n"
 
 
@@ -492,22 +513,27 @@ def _correction_stem(s, project):
     return (s.get("correction_stems") or {}).get(project) or f"{names.NOTE_PREFIXES.CORRECTIONS}{project}"
 
 
-def _tokens_line(s):
+def _token_text(value, cfg):
+    return (budget.token_text_en if dil.kod(cfg) == "en" else budget.token_text)(value)
+
+
+def _tokens_line(s, cfg="tr"):
     """"182 bin token", with how many jobs have no recorded count; "—" when none has one (older jobs)."""
     if s.get("tokens") is None:
-        return "— (token sayısı kaydedilmemiş)"
+        return dil.t("— (token sayısı kaydedilmemiş)", cfg)
     missing = s.get("tokens_missing") or 0
-    return budget.token_text(s["tokens"]) + (f" ({missing} işte kayıtlı değil)" if missing else "")
+    return _token_text(s["tokens"], cfg) + (dil.t(" ({n} işte kayıtlı değil)", cfg, n=missing) if missing else "")
 
 
-def _verified_tokens_line(s):
+def _verified_tokens_line(s, cfg="tr"):
     """"182 bin token (1 iş kontrolü geçerek bitti; 1 işte token kayıtlı değil)"; "—" when unknown (never 0)."""
     value = s.get("tokens_per_verified")
     if value is None:
-        return "—" + (" (kontrolü geçerek biten iş yok)" if not s.get("verified") else " (token sayısı kaydedilmemiş)")
+        return "—" + (dil.t(" (kontrolü geçerek biten iş yok)", cfg) if not s.get("verified") else
+                      dil.t(" (token sayısı kaydedilmemiş)", cfg))
     missing = s.get("tokens_missing") or 0
-    return (f"{budget.token_text(value)} ({s['verified']} iş kontrolü geçerek bitti"
-            + (f"; {missing} işte token kayıtlı değil)" if missing else ")"))
+    return (_token_text(value, cfg) + dil.t(" ({n} iş kontrolü geçerek bitti", cfg, n=s["verified"])
+            + (dil.t("; {n} işte token kayıtlı değil)", cfg, n=missing) if missing else ")"))
 
 
 def notice_text(s, version, cfg=None):
@@ -546,9 +572,11 @@ def notice_text(s, version, cfg=None):
 
 MAX_REPORT_BYTES = 256 * 1024
 MAX_LISTED = 100
-STATUS_OF = {v: k for k, v in STATUS_TR.items()}  # "takıldı" -> "tikandi"
-CODEX_COST = "Codex (fiyat bilinmiyor)"  # the jobs table cell and the Toplamlar remark written by report_text
-CODEX_TOTAL = "Codex'in fiyatı bilinmiyor"
+STATUS_OF = {**{v: k for k, v in STATUS_TR.items()},  # "takıldı" -> "tikandi"
+             **{dil.EN[v]: k for k, v in STATUS_TR.items() if v in dil.EN}}  # an English report: "stuck"
+CODEX_COST = dil.N_("Codex (fiyat bilinmiyor)")  # the jobs table cell and the Toplamlar remark written by report_text
+CODEX_TOTAL = dil.N_("Codex'in fiyatı bilinmiyor")  # (either language: parse_report reads both)
+NOTHING_OPEN = dil.N_("- Açık kalan yok.")
 
 
 def valid_group(group):
@@ -600,10 +628,15 @@ def parse_report(group, text):
             status = STATUS_OF.get(cells[2]) or names.canon(S, cells[2])
             outcomes[status] = outcomes.get(status, 0) + 1
     totals = jobs.section(body, names.HEADINGS.TOTALS)
-    first = re.search(r"Kontrol ilk turda geçme: %\d+ \((\d+)/(\d+)\)", totals)
-    per_verified = re.search(r"Doğrulanmış iş başına (?:kullanım|maliyet): (?:API karşılığı ~)?\$([0-9.]+) \((\d+) iş", totals)
+    # either language (report_text writes the office's): "Kontrol ilk turda geçme: %50 (1/2)" /
+    # "Check passed on the first attempt: 50% (1/2)"
+    first = re.search(r"(?:Kontrol ilk turda geçme|Check passed on the first attempt): (?:%\d+|\d+%) \((\d+)/(\d+)\)",
+                      totals)
+    per_verified = re.search(r"(?:Doğrulanmış iş başına (?:kullanım|maliyet)|Usage per verified job): "
+                             r"(?:API (?:karşılığı|equivalent) ~)?\$([0-9.]+) \((\d+) (?:iş|jobs?)", totals)
+    nothing = (NOTHING_OPEN, dil.EN.get(NOTHING_OPEN, NOTHING_OPEN))
     opened = [line for line in jobs.section(body, names.HEADINGS.OPEN_ITEMS).splitlines()
-              if line.startswith("- ") and line.strip() != "- Açık kalan yok."]
+              if line.startswith("- ") and line.strip() not in nothing]
     total = _number(r"^([0-9.]+)$", meta.get(K.TOTAL_USD, ""))
     verified = int(per_verified.group(2)) if per_verified else 0
     # the Toplamlar line is rounded for people ($0.89); the frontmatter total keeps four decimals, so the cost per
@@ -623,10 +656,11 @@ def parse_report(group, text):
             "is_sayisi": sum(outcomes.values()), "sonuclar": outcomes,
             "dogrulanmis_is_basina_usd": per_job, "dogrulanan": verified,
             # a Codex review has no known price: the total leaves it out (report_text writes both markers)
-            "fiyat_bilinmiyor": CODEX_COST in jobs_table or CODEX_TOTAL in totals,
+            "fiyat_bilinmiyor": any(m in jobs_table for m in (CODEX_COST, dil.EN.get(CODEX_COST, CODEX_COST))) or
+            any(m in totals for m in (CODEX_TOTAL, dil.EN.get(CODEX_TOTAL, CODEX_TOTAL))),
             "ilk_tur_gecen": int(first.group(1)) if first else 0,
             "ilk_tur_olculen": int(first.group(2)) if first else 0,
-            "yeniden_is": _number(r"Yeniden iş: (\d+)", totals, int) or 0, "acik": len(opened)}
+            "yeniden_is": _number(r"(?:Yeniden iş|Rework): (\d+)", totals, int) or 0, "acik": len(opened)}
 
 
 def report_folders(vault):
@@ -802,7 +836,7 @@ class Reporter:
             target = os.path.join(folder, f"{group}.md")
             if os.path.islink(target) or (os.path.lexists(target) and not os.path.isfile(target)):
                 raise ValueError(f"{names.VAULT_DIRS.REPORTS}/{group}.md is not a plain file")
-            jobs._write_atomic(target, report_text(self.durum_dir, s, version, self.now()))
+            jobs._write_atomic(target, report_text(self.durum_dir, s, version, self.now(), self.cfg))
             old = s["end"] is not None and s["end"] < start
             # its job's own done notice already told the CEO (never for a parallel job: its planlama job's is withheld)
             single = state is None and parallel is None and len(group_jobs) < 2

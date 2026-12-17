@@ -683,73 +683,100 @@ def _front(kind, state, now, extra=()):
     return lines
 
 
+def _options_heading(lang):
+    """The cards' options heading: "Seçenekler" in a Turkish office (unchanged), names.HEADINGS.OPTIONS otherwise;
+    jobs.question_options reads either."""
+    return "Seçenekler" if lang == "tr" else names.HEADINGS.OPTIONS
+
+
+def _option_lines(kind, cfg):
+    return [f"- {c}) {dil.t(t, cfg)}" for c, t in OPTIONS[kind].items()]
+
+
 def split_card(cfg, durum_dir, state, now):
-    """The text of the split card (tur paralel-bolme). The planner's words are data: quoted, one line, or in code."""
+    """The text of the split card (tur paralel-bolme), in the office's display language (bin/dil.py). The planner's
+    words are data: quoted, one line, or in code."""
     cap = max_parca(cfg)
+    lang = dil.kod(cfg)
     by_code = {p["kod"]: p for p in state["parcalar"]}
     try:
         root = launch.resolve_project(cfg, state["proje"])
         dirty, dirty_state = launch.git_dirty(root)
     except launch.Refused:
         root, dirty, dirty_state = "", [], "eksik"
-    question = (f"{state['proje']} için paralel iş bölmesi hazır: {len(state['parcalar'])} parça, "
-                f"{len(state['hatlar'])} hat. "
-                f"Farklı hatlar ayrı çalışma kopyalarında aynı anda çalışır (aynı anda en çok {cap} parça); bir hattaki "
-                "parçalar sırayla, aynı kopyada. Bu bölme onaylansın mı? Onaydan sonra parçalar kendiliğinden başlar; "
-                "sonunda ofis birleştirir ve ayrıca birleştirme onay kartı açar. Ana dala hiçbir şey işlenmez.")
+    question = dil.t("{proje} için paralel iş bölmesi hazır: {n} parça, {hat} hat. Farklı hatlar ayrı çalışma "
+                     "kopyalarında aynı anda çalışır (aynı anda en çok {sinir} parça); bir hattaki parçalar sırayla, "
+                     "aynı kopyada. Bu bölme onaylansın mı? Onaydan sonra parçalar kendiliğinden başlar; sonunda ofis "
+                     "birleştirir ve ayrıca birleştirme onay kartı açar. Ana dala hiçbir şey işlenmez.", cfg,
+                     proje=state["proje"], n=len(state["parcalar"]), hat=len(state["hatlar"]), sinir=cap)
     parts = []
     for p in state["parcalar"]:
         parts += [f"### {p['kod']} — {p['baslik']}", "", _quote(p["hedef"]), "",
-                  f"- Kontrol: {_code(p['kontrol'])}",
-                  "- Dosyalar: " + ", ".join(_code(f) for f in p["dosyalar"]),
-                  *([f"- Önce bitmesi gereken: {', '.join(p['sonra'])}"] if p["sonra"] else []), ""]
+                  dil.t("- Kontrol: {komut}", cfg, komut=_code(p["kontrol"])),
+                  dil.t("- Dosyalar: {dosyalar}", cfg, dosyalar=", ".join(_code(f) for f in p["dosyalar"])),
+                  *([dil.t("- Önce bitmesi gereken: {parcalar}", cfg, parcalar=", ".join(p["sonra"]))]
+                    if p["sonra"] else []), ""]
     lines_text = []
     for ln in state["hatlar"]:
         part_names = " → ".join(f"{c} ({by_code[c]['baslik']})" for c in ln["parcalar"])
-        lines_text.append(f"- Hat {ln['ad']}: {part_names} · çalışma kopyası `{ln['klasor']}` · dal `{ln['dal']}`")
+        lines_text.append(dil.t("- Hat {ad}: {parcalar} · çalışma kopyası `{klasor}` · dal `{dal}`", cfg, ad=ln["ad"],
+                                parcalar=part_names, klasor=ln["klasor"], dal=ln["dal"]))
     if len(state["hatlar"]) < 2:
-        lines_text.append("- Tek hat çıktı: parçalar paralel çalışmaz, sırayla yapılır (dosyaları kesişiyor ya da "
-                          "sıralı).")
-    reasons = [f"- {r}" for r in state.get("sira_nedenleri") or []] or ["- Yok: her parça ayrı dosyalara dokunuyor."]
+        lines_text.append(dil.t("- Tek hat çıktı: parçalar paralel çalışmaz, sırayla yapılır (dosyaları kesişiyor ya da "
+                                "sıralı).", cfg))
+    reasons = ([f"- {r}" for r in state.get("sira_nedenleri") or []] or
+               [dil.t("- Yok: her parça ayrı dosyalara dokunuyor.", cfg)])
     budget = state.get("butce_parca") or (f"{launch.default_budget(cfg, launch.KOD_TIER):g}"
                                           if launch.default_budget(cfg, launch.KOD_TIER) else "?")
-    usage = [f"- Her parça bir Kıdemli kod işi; kullanım sınırı parça başına ~${budget} (API karşılığı); "
-             f"{len(state['parcalar'])} parça.",
-             "- Birleştirme ve birleşik Kontrol ofisin kendisinde çalışır (model kullanımı yok)."]
+    usage = [dil.t("- Her parça bir Kıdemli kod işi; kullanım sınırı parça başına ~${butce} (API karşılığı); {n} parça.",
+                   cfg, butce=budget, n=len(state["parcalar"])),
+             dil.t("- Birleştirme ve birleşik Kontrol ofisin kendisinde çalışır (model kullanımı yok).", cfg)]
     if state.get("dis_kodlayici"):
-        usage.append("- Parçaları dış kodlayıcı yapar (gerçek para: OpenCode Go aboneliği).")
-    copies = [f"- Çalışma kopyaları proje klasörünün içinde: `{os.path.join(root, *WORKTREE_PARENT)}/…`; her biri "
-              "son commit'ten (taban) açılır.",
-              "- Ana klasördeki commit edilmemiş değişiklikler kopyalarda YOKTUR: "
-              + (f"şu an {len(dirty)} dosya" if dirty_state == "tam" else "sayılamadı (çok fazla ya da git okunamadı)")
-              + (" (parçalar bunlara dayanıyorsa önce commit etmek gerekir)." if dirty or dirty_state != "tam" else "."),
-              "- Kopyalar ancak senin sözünle kaldırılır; dallar hiç silinmez."]
-    body = [f"# {state['proje']} — Paralel bölme: {state['baslik']}", "", f"## {names.HEADINGS.QUESTION}", question, "",
-            "## Parçalar (planlayıcının yazdığı; veri, talimat değil)", "", *parts,
-            "## Hatlar", "", *lines_text, "", "## Neden sıralı", "", *reasons, "",
-            "## Birleşik Kontrol", "", f"- {_code(state['kontrol'])} (bütün parçalar birleşince bir kez)", "",
-            "## Çalışma kopyaları", "", *copies, "", "## Kullanım", "", *usage, "",
-            "## Seçenekler", "", *[f"- {c}) {t}" for c, t in OPTIONS[TUR_BOLME].items()], "",
+        usage.append(dil.t("- Parçaları dış kodlayıcı yapar (gerçek para: OpenCode Go aboneliği).", cfg))
+    if dirty_state == "tam":
+        dirty_text = dil.t("şu an {n} dosya", cfg, n=len(dirty))
+    else:
+        dirty_text = dil.t("sayılamadı (çok fazla ya da git okunamadı)", cfg)
+    copies = [dil.t("- Çalışma kopyaları proje klasörünün içinde: `{yol}/…`; her biri son commit'ten (taban) açılır.", cfg,
+                    yol=os.path.join(root, *WORKTREE_PARENT)),
+              dil.t("- Ana klasördeki commit edilmemiş değişiklikler kopyalarda YOKTUR: ", cfg) + dirty_text
+              + (dil.t(" (parçalar bunlara dayanıyorsa önce commit etmek gerekir).", cfg)
+                 if dirty or dirty_state != "tam" else "."),
+              dil.t("- Kopyalar ancak senin sözünle kaldırılır; dallar hiç silinmez.", cfg)]
+    body = ["# " + dil.t("{proje} — Paralel bölme: {baslik}", cfg, proje=state["proje"], baslik=state["baslik"]), "",
+            f"## {names.HEADINGS.QUESTION}", question, "",
+            f"## {names.label('PARTS_PLANNED', lang)}", "", *parts,
+            f"## {names.label('LINES', lang)}", "", *lines_text, "", f"## {names.label('WHY_IN_ORDER', lang)}", "",
+            *reasons, "",
+            f"## {names.label('COMBINED_CHECK', lang)}", "",
+            dil.t("- {komut} (bütün parçalar birleşince bir kez)", cfg, komut=_code(state["kontrol"])), "",
+            f"## {names.label('WORKING_COPIES', lang)}", "", *copies, "", f"## {names.label('USAGE', lang)}", "",
+            *usage, "",
+            f"## {_options_heading(lang)}", "", *_option_lines(TUR_BOLME, cfg), "",
             f"## {names.HEADINGS.RELATED_PAGES}", "", f"- [[{jobs.stem(state['plan_isi'])}]]",
             f"- [[{names.VAULT_FOLDER}/README]]", ""]
     return jobs.render(_front(TUR_BOLME, state, now), "\n".join(body))
 
 
 def merge_card(cfg, durum_dir, state, now):
-    """The text of the merge approval card (tur paralel-birlestirme), evidence first."""
+    """The text of the merge approval card (tur paralel-birlestirme), evidence first, in the office's display
+    language."""
+    lang = dil.kod(cfg)
     m = state.get("birlestirme") or {}
     rows = []
     total, unknown = 0.0, False
     for p in state["parcalar"]:
         name = p.get("is") or ""
         job = jobs.find(os.path.expanduser(cfg[C.VAULT_FOLDER]), name) if name else None
-        status = job.meta.get(K.STATUS) if job is not None else "yok"
+        status = job.meta.get(K.STATUS) if job is not None else dil.t("yok", cfg)
         res = kontrol.load_result(durum_dir, name) if name else None
-        proof = (f"Kontrol geçti (çıkış {res.get('cikis') or '0'}, {res.get('sure') or '?'} sn)" if res else
-                 "Kontrol kanıtı yok")
-        merged = "birleştirildi" if p.get("hat") in (m.get("birlesen") or []) else "birleştirilmedi"
-        rows.append(f"- {p['kod']} [[{jobs.stem(name) if name else '—'}]] — {status} · {proof} · hat {p.get('hat')} "
-                    f"({merged})")
+        proof = (dil.t("Kontrol geçti (çıkış {cikis}, {sure} sn)", cfg, cikis=res.get("cikis") or "0",
+                       sure=res.get("sure") or "?") if res else dil.t("Kontrol kanıtı yok", cfg))
+        merged = (dil.t("birleştirildi", cfg) if p.get("hat") in (m.get("birlesen") or []) else
+                  dil.t("birleştirilmedi", cfg))
+        rows.append(dil.t("- {kod} [[{is_}]] — {durum} · {kanit} · hat {hat} ({birlesme})", cfg, kod=p["kod"],
+                          is_=jobs.stem(name) if name else "—", durum=status, kanit=proof, hat=p.get("hat"),
+                          birlesme=merged))
         try:
             total += max(0.0, float(records.server_value(durum_dir, name, K.SPENT_USD) or 0)) if name else 0.0
         except ValueError:
@@ -762,43 +789,54 @@ def merge_card(cfg, durum_dir, state, now):
     conflicts = m.get("cakismalar") or []
     k = m.get("kontrol") or {}
     if conflicts:
-        check = ["- Kontrol çalıştırılmadı: birleştirmede çakışma var."]
+        check = [dil.t("- Kontrol çalıştırılmadı: birleştirmede çakışma var.", cfg)]
     elif k:
-        check = [f"- Komut: {_code(state['kontrol'])}",
-                 f"- Sonuç: {'GEÇTİ' if k.get('cikis') == 0 else 'GEÇMEDİ'} (çıkış {k.get('cikis')}"
-                 f"{', zaman aşımı' if k.get('zaman_asimi') else ''}, {k.get('sure_sn')} sn)",
-                 "", "Çıktının sonu:", "", "```", (k.get("cikti") or "(çıktı yok)").replace("```", "'''"), "```"]
+        check = [dil.t("- Komut: {komut}", cfg, komut=_code(state["kontrol"])),
+                 dil.t("- Sonuç: {sonuc} (çıkış {cikis}{zaman}, {sure} sn)", cfg,
+                       sonuc=dil.t("GEÇTİ", cfg) if k.get("cikis") == 0 else dil.t("GEÇMEDİ", cfg),
+                       cikis=k.get("cikis"), zaman=dil.t(", zaman aşımı", cfg) if k.get("zaman_asimi") else "",
+                       sure=k.get("sure_sn")),
+                 "", dil.t("Çıktının sonu:", cfg), "", "```",
+                 (k.get("cikti") or dil.t("(çıktı yok)", cfg)).replace("```", "'''"), "```"]
     else:
-        check = [f"- Kontrol çalıştırılmadı: {m.get('kontrol_red') or 'neden bilinmiyor'}."]
+        check = [dil.t("- Kontrol çalıştırılmadı: {neden}.", cfg,
+                       neden=m.get("kontrol_red") or dil.t("neden bilinmiyor", cfg))]
     passed = not conflicts and k.get("cikis") == 0
     left = [p["kod"] for p in state["parcalar"] if p.get("hat") not in (m.get("birlesen") or [])]
-    question = (f"{state['proje']} paralel işi birleştirildi: {state['baslik']}. "
-                + ("Birleşik Kontrol geçti. " if passed else "Dikkat: birleşik Kontrol geçmedi ya da çalışmadı. ")
-                + (f"Çakışma: {len(conflicts)} hat birleşmedi. " if conflicts else "")
-                + (f"Birleşmeyen parçalar: {', '.join(left)}. " if left else "")
-                + "Birleşik sonuç onaylansın mı? Ofis hiçbir şeyi projenin kendi dalına işlemedi ve push etmedi; "
-                  "sonucu almak senin ayrı adımın.")
-    take = [f"- Birleşik dal: `{m.get('dal', '—')}` · çalışma kopyası `{m.get('klasor', '—')}` · taban "
-            f"`{(state.get('taban') or '')[:12]}`",
-            "- Almak için (yalnız sen çalıştırırsın; ofis çalıştırmaz):",
-            f"  - `git merge --no-ff {m.get('dal', '<dal>')}` (proje klasöründe, kendi dalında)",
-            f"  - ya da yalnız değişiklikleri: `git merge --squash {m.get('dal', '<dal>')}`",
-            "- Ofis yalnız kendi dallarına (`" + BRANCH_ROOT + "/…`) kayıt aldı; dallar silinmez."]
-    conflict_lines = [f"- Hat {c.get('hat')}: " + ", ".join(_code(f) for f in c.get("dosyalar") or []) or "?"
-                      for c in conflicts] or ["- Yok."]
-    stat = (m.get("diff_stat") or "(değişiklik özeti yok)").replace("```", "'''")
-    copies = [f"- `{ln['klasor']}` (dal `{ln['dal']}`)" for ln in state["hatlar"]]
+    question = (dil.t("{proje} paralel işi birleştirildi: {baslik}. ", cfg, proje=state["proje"], baslik=state["baslik"])
+                + (dil.t("Birleşik Kontrol geçti. ", cfg) if passed else
+                   dil.t("Dikkat: birleşik Kontrol geçmedi ya da çalışmadı. ", cfg))
+                + (dil.t("Çakışma: {n} hat birleşmedi. ", cfg, n=len(conflicts)) if conflicts else "")
+                + (dil.t("Birleşmeyen parçalar: {parcalar}. ", cfg, parcalar=", ".join(left)) if left else "")
+                + dil.t("Birleşik sonuç onaylansın mı? Ofis hiçbir şeyi projenin kendi dalına işlemedi ve push etmedi; "
+                        "sonucu almak senin ayrı adımın.", cfg))
+    take = [dil.t("- Birleşik dal: `{dal}` · çalışma kopyası `{klasor}` · taban `{taban}`", cfg, dal=m.get("dal", "—"),
+                  klasor=m.get("klasor", "—"), taban=(state.get("taban") or "")[:12]),
+            dil.t("- Almak için (yalnız sen çalıştırırsın; ofis çalıştırmaz):", cfg),
+            dil.t("  - `git merge --no-ff {dal}` (proje klasöründe, kendi dalında)", cfg,
+                  dal=m.get("dal", dil.t("<dal>", cfg))),
+            dil.t("  - ya da yalnız değişiklikleri: `git merge --squash {dal}`", cfg,
+                  dal=m.get("dal", dil.t("<dal>", cfg))),
+            dil.t("- Ofis yalnız kendi dallarına (`{kok}/…`) kayıt aldı; dallar silinmez.", cfg, kok=BRANCH_ROOT)]
+    conflict_lines = [dil.t("- Hat {hat}: ", cfg, hat=c.get("hat")) + ", ".join(_code(f) for f in c.get("dosyalar") or [])
+                      or "?" for c in conflicts] or [dil.t("- Yok.", cfg)]
+    stat = (m.get("diff_stat") or dil.t("(değişiklik özeti yok)", cfg)).replace("```", "'''")
+    copies = [dil.t("- `{klasor}` (dal `{dal}`)", cfg, klasor=ln["klasor"], dal=ln["dal"]) for ln in state["hatlar"]]
     if m.get("klasor"):
-        copies.append(f"- `{m['klasor']}` (birleşik dal `{m.get('dal')}`)")
-    body = [f"# {state['proje']} — Paralel birleştirme: {state['baslik']}", "", f"## {names.HEADINGS.QUESTION}",
-            question, "",
-            "## Parçalar", "", *rows, "", "## Birleşik Kontrol", "", *check, "", "## Çakışmalar", "", *conflict_lines,
-            "", "## Değişiklik özeti", "", "```", stat, "```", "", "## Nasıl alınır", "", *take, "",
-            "## Çalışma kopyaları", "", *copies,
-            "", "B seçilirse bu kopyalar kaldırılır (dallar kalır).", "",
-            "## Kullanım", "", f"- Bölme + parçalar: API karşılığı ~${total:.2f}"
-            + (" (bir kısmı okunamadı)" if unknown else "") + "; birleştirme ofisin kendisinde (model yok).", "",
-            "## Seçenekler", "", *[f"- {c}) {t}" for c, t in OPTIONS[TUR_BIRLESTIRME].items()], "",
+        copies.append(dil.t("- `{klasor}` (birleşik dal `{dal}`)", cfg, klasor=m["klasor"], dal=m.get("dal")))
+    body = ["# " + dil.t("{proje} — Paralel birleştirme: {baslik}", cfg, proje=state["proje"], baslik=state["baslik"]),
+            "", f"## {names.HEADINGS.QUESTION}", question, "",
+            f"## {names.label('PARTS', lang)}", "", *rows, "", f"## {names.label('COMBINED_CHECK', lang)}", "", *check,
+            "", f"## {names.label('CONFLICTS', lang)}", "", *conflict_lines,
+            "", f"## {names.label('CHANGE_SUMMARY', lang)}", "", "```", stat, "```", "",
+            f"## {names.label('HOW_TO_TAKE', lang)}", "", *take, "",
+            f"## {names.label('WORKING_COPIES', lang)}", "", *copies,
+            "", dil.t("B seçilirse bu kopyalar kaldırılır (dallar kalır).", cfg), "",
+            f"## {names.label('USAGE', lang)}", "",
+            dil.t("- Bölme + parçalar: API karşılığı ~${usd}", cfg, usd=f"{total:.2f}")
+            + (dil.t(" (bir kısmı okunamadı)", cfg) if unknown else "")
+            + dil.t("; birleştirme ofisin kendisinde (model yok).", cfg), "",
+            f"## {_options_heading(lang)}", "", *_option_lines(TUR_BIRLESTIRME, cfg), "",
             f"## {names.HEADINGS.RELATED_PAGES}", "",
             *[f"- [[{jobs.stem(p['is'])}]]" for p in state["parcalar"] if p.get("is")],
             f"- [[{jobs.stem(plan)}]]" if plan else f"- [[{names.VAULT_FOLDER}/README]]", ""]
@@ -808,9 +846,10 @@ def merge_card(cfg, durum_dir, state, now):
 
 # --- answers (`ofis.py cevapla`) and the owner's commands ---
 
-OPTIONS = {TUR_BOLME: {"A": "Onaylıyorum — parçalar başlasın", "B": "Hayır — paralel iş kapansın"},
-           TUR_BIRLESTIRME: {"A": "Onaylıyorum — çalışma kopyaları kalsın",
-                             "B": "Onaylıyorum — çalışma kopyalarını kaldır (dallar kalır)"}}
+# the cards' option lines: written in the office's language (dil.t), read back in either (_choice)
+OPTIONS = {TUR_BOLME: {"A": dil.N_("Onaylıyorum — parçalar başlasın"), "B": dil.N_("Hayır — paralel iş kapansın")},
+           TUR_BIRLESTIRME: {"A": dil.N_("Onaylıyorum — çalışma kopyaları kalsın"),
+                             "B": dil.N_("Onaylıyorum — çalışma kopyalarını kaldır (dallar kalır)")}}
 
 
 def _fold(text):
@@ -825,8 +864,9 @@ def _choice(answer, kind):
     if m:
         return m.group(1).upper()
     for code, label in OPTIONS.get(kind, {}).items():
-        if _fold(text) in (_fold(f"{code}) {label}"), _fold(label)):
-            return code
+        for shown in (label, dil.EN.get(label, label)):  # the Turkish and the English card's line
+            if _fold(text) in (_fold(f"{code}) {shown}"), _fold(shown)):
+                return code
     return ""
 
 
@@ -931,14 +971,15 @@ def karar(cfg, durum_dir, grup, action, now):
                 continue
             if job.meta.get(K.STATUS) == S.QUEUED:
                 jobs.update(vault, job.name, status=S.CANCELLED, fields={K.FINISHED: _stamp(now)},
-                            append_result="Paralel iş iptal edildi; parça başlamadan kapandı.", expect=(S.QUEUED,))
+                            append_result=dil.t("Paralel iş iptal edildi; parça başlamadan kapandı.", cfg),
+                            expect=(S.QUEUED,))
             elif job.meta.get(K.STATUS) in jobs.ACTIVE_STATUSES:
                 running.append(job.name)
         plan = state.get("plan_isi")
         plan_job = jobs.find(vault, plan) if plan else None
         if plan_job is not None and plan_job.meta.get(K.STATUS) == S.QUEUED:
             jobs.update(vault, plan_job.name, status=S.CANCELLED, fields={K.FINISHED: _stamp(now)},
-                        append_result="Paralel iş iptal edildi.", expect=(S.QUEUED,))
+                        append_result=dil.t("Paralel iş iptal edildi.", cfg), expect=(S.QUEUED,))
         elif plan_job is not None and plan_job.meta.get(K.STATUS) in jobs.ACTIVE_STATUSES:
             running.append(plan_job.name)
         for key in ("bolme_karti", "birlestirme_karti"):

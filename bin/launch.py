@@ -713,14 +713,14 @@ def route(cfg, project, title, brief, tier, choice=None, plan=None, adim=None):
     an unknown explicit choice."""
     try:
         if choice not in (None, ""):
-            return uzmanlik.sec(title, brief, secilen=choice)
+            return uzmanlik.sec(title, brief, secilen=choice, cfg=cfg)
         C = names.CONFIG
         entry = cfg.get(C.PROJECTS, {}).get(project) if isinstance(cfg.get(C.PROJECTS), dict) else None
         key = C.PROJECTS.PATH
         path = os.path.realpath(os.path.expanduser(entry[key])) if isinstance(entry, dict) and \
             isinstance(entry.get(key), str) and entry[key] else None
         duzen = uzmanlik.proje_duzeni(path) if path and not is_forbidden_path(path) else None
-        return uzmanlik.sec(title, brief, proje=project, katman=tier, plan=plan, duzen=duzen, adim=adim)
+        return uzmanlik.sec(title, brief, proje=project, katman=tier, plan=plan, duzen=duzen, adim=adim, cfg=cfg)
     except uzmanlik.Gecersiz as e:
         raise Refused(str(e)) from None
 
@@ -829,7 +829,7 @@ has a Kontrol (a job without one would never be measured).
                   K.RUNNER: "opencode" if dis_model else
                   ((extra or {}).get(K.RUNNER) or (api_kredisi.YURUTUCU_NOTU if payer == api_kredisi.API else None))}
         try:
-            job = jobs.create(vault, project, title, fields=fields, now=now, brief=brief)
+            job = jobs.create(vault, project, title, fields=fields, now=now, brief=brief, cfg=cfg)
         except jobs.JobError as e:
             raise Refused(f"cannot write the job note in the vault ({e}); nothing was started") from e
         if durum_dir:
@@ -848,7 +848,7 @@ has a Kontrol (a job without one would never be measured).
                 # never leave a job whose limits (or pilot) the server cannot find
                 jobs.update(vault, job.name, status=names.STATUS.CANCELLED,
                             fields={K.FINISHED: f"{now:%Y-%m-%dT%H:%M:%S}", K.SCORECARD: "yok"},
-                            append_result="Sunucu kaydı yazılamadı; iş iptal edildi, yeniden ekleyin.")
+                            append_result=dil.t("Sunucu kaydı yazılamadı; iş iptal edildi, yeniden ekleyin.", cfg))
                 raise Refused(f"cannot write the job's server record ({type(e).__name__}); the job was "
                               "cancelled") from e
     return job
@@ -943,7 +943,8 @@ def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=Fa
     def fail(reason, output=""):
         detail = f"{reason}\n\n```\n{output[-500:]}\n```" if output else reason
         try:
-            failed = jobs.update(vault, job.name, status=S.FAILED, append_result=f"Başlatma başarısız: {detail}",
+            failed = jobs.update(vault, job.name, status=S.FAILED,
+                                 append_result=f"{names.label('LAUNCH_FAILED', dil.kod(cfg))}: {detail}",
                                  fields={K.FINISHED: f"{datetime.now():%Y-%m-%dT%H:%M:%S}"}, expect=(S.STARTING,))
             where = failed.path
         except jobs.JobError:
@@ -986,8 +987,9 @@ def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=Fa
         # Ambiguous: claude may have started the session. Keep the job open so its report still applies.
         try:
             jobs.update(vault, job.name, expect=(S.STARTING,),
-                        append_result=f"Başlatma doğrulanamadı: claude {LAUNCH_TIMEOUT:g} sn içinde yanıt vermedi; "
-                                      "oturum çalışıyor olabilir. Oturumdan gelen rapor yine işlenir.")
+                        append_result=dil.t("Başlatma doğrulanamadı: claude {sn} sn içinde yanıt vermedi; oturum "
+                                            "çalışıyor olabilir. Oturumdan gelen rapor yine işlenir.", cfg,
+                                            sn=f"{LAUNCH_TIMEOUT:g}"))
         except jobs.JobError:
             pass
         raise Refused(f"launch unconfirmed: claude timed out after {LAUNCH_TIMEOUT:g} s; {job.name} stays "
@@ -1008,7 +1010,7 @@ def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=Fa
     return {"project": project, "name": name, "short_id": short_id, "path": path, "note": job.path, "is": job.name}
 
 
-DIS_FALLBACK = "{unvan} başlayamadı: {neden}; iş Claude ({model}) ile başlatıldı."
+DIS_FALLBACK = dil.N_("{unvan} başlayamadı: {neden}; iş Claude ({model}) ile başlatıldı.")  # dil.t(…, cfg)
 
 
 def _dis_fallback(cfg, durum_dir, job_name, reason, model):
@@ -1016,12 +1018,13 @@ def _dis_fallback(cfg, durum_dir, job_name, reason, model):
     (dis_durum claude, dis_geri_donus) and one line in the note's Sonuç."""
     import dis_kodlayici as dis
     rec = records.load(durum_dir, job_name) or {}
-    reason = " ".join(str(reason or "").split())[:300] or "neden bilinmiyor"
+    reason = " ".join(str(reason or "").split())[:300] or dil.t("neden bilinmiyor", cfg)
     R = names.RECORD_KEYS
     records.update(durum_dir, job_name, {R.EXTERNAL_STATE: dis.CLAUDE, R.EXTERNAL_FALLBACK: reason}, create=False)
     try:
-        jobs.update(_vault(cfg), job_name, append_result=DIS_FALLBACK.format(
-            unvan=dis.unvan(rec.get(R.EXTERNAL_CODER)), neden=reason, model=model or rec.get(R.MODEL) or "?"),
+        jobs.update(_vault(cfg), job_name, append_result=dil.t(
+            DIS_FALLBACK, cfg, unvan=dis.unvan(rec.get(R.EXTERNAL_CODER), cfg), neden=reason,
+            model=model or rec.get(R.MODEL) or "?"),
             fields={names.FM_KEYS.RUNNER: "claude"})
     except jobs.JobError:
         pass  # the record is what the server acts on; the line is for reading
@@ -1062,11 +1065,12 @@ def _api_fallback(cfg, durum_dir, job_name, reason, model):
     subscription instead — the record (kimlik abonelik, api_geri_donus) and one line in the note's Sonuç; the post
     office tells the CEO once."""
     import api_kredisi as api
-    reason = " ".join(str(reason or "").split())[:300] or "neden bilinmiyor"
+    reason = " ".join(str(reason or "").split())[:300] or dil.t("neden bilinmiyor", cfg)
     R = names.RECORD_KEYS
     records.update(durum_dir, job_name, {R.BILLING: api.ABONELIK, R.API_FALLBACK: reason}, create=False)
     try:
-        jobs.update(_vault(cfg), job_name, append_result=api.START_FALLBACK.format(neden=reason, model=model or "?"),
+        jobs.update(_vault(cfg), job_name, append_result=dil.t(api.START_FALLBACK, cfg, neden=reason,
+                                                               model=model or "?"),
                     fields={names.FM_KEYS.RUNNER: "claude"})
     except jobs.JobError:
         pass  # the record is what the server acts on; the line is for reading
@@ -1121,13 +1125,14 @@ def devral(cfg, job_name, durum_dir, claude_bin=None, now=None):
         state_key, waiting, handed = RK.SDK_STATE, (api.GERI_DONUS, api.SORULDU), \
             {RK.SDK_STATE: api.DONDU, RK.BILLING: api.ABONELIK, RK.SHORT_ID: "-"}
         texts = api.devralma_metni
-        line = api.TAKEOVER_LINE.format(neden=rec.get(RK.API_FALLBACK) or "neden bilinmiyor", model=model or "?")
+        line = dil.t(api.TAKEOVER_LINE, cfg, neden=rec.get(RK.API_FALLBACK) or dil.t("neden bilinmiyor", cfg),
+                     model=model or "?")
     else:
         state_key, waiting, handed = RK.EXTERNAL_STATE, (dis.GERI_DONUS, dis.SORULDU), {RK.EXTERNAL_STATE: dis.CLAUDE,
                                                                                           RK.SHORT_ID: "-"}
         texts = dis.devralma_metni
-        line = DIS_FALLBACK.format(unvan=dis.unvan(rec.get(RK.EXTERNAL_CODER)),
-                                   neden=rec.get(RK.EXTERNAL_FALLBACK) or "neden bilinmiyor", model=model or "?")
+        line = dil.t(DIS_FALLBACK, cfg, unvan=dis.unvan(rec.get(RK.EXTERNAL_CODER), cfg),
+                     neden=rec.get(RK.EXTERNAL_FALLBACK) or dil.t("neden bilinmiyor", cfg), model=model or "?")
     if rec.get(state_key) not in waiting:
         raise Refused(f"{job.name} is not waiting for a takeover")
     K, R, S = names.FM_KEYS, names.RECORD_KEYS, names.STATUS

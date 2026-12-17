@@ -111,6 +111,7 @@ UZMANLIK_MUDUR = {U.BACKEND: "yazilim", U.UI: "yazilim", U.MOBILE: "yazilim", U.
                   U.DOCS: "yazilim", U.GENERAL: "yazilim", U.TEST: "qa", U.ANALYSIS: "analist", U.SECURITY: "it",
                   U.DEVOPS: "it"}
 ID_UNVAN = {v[1]: v[0] for v in MUDURLER.values()}
+ID_ANAHTAR = {v[1]: k for k, v in MUDURLER.items()}  # "qa-muduru" -> "qa"
 # the same managers in an English office's prompt (title, what it runs); the notes and notices keep MUDURLER
 MUDURLER_EN = {
     "yazilim": ("Software Manager", "runs the code jobs and planning for the Backend, UI, Mobile, Database and "
@@ -325,8 +326,21 @@ def mudur_sec(uzmanlik_key="", adim_turu=""):
     return UZMANLIK_MUDUR.get(by_step, "yazilim")
 
 
-def unvan(key):
+def unvan(key, cfg="tr"):
+    """The manager's title in cfg's display language ("Yazılım Müdürü" / "Software Manager"); the default Turkish."""
+    if dil.kod(cfg) == "en":
+        return MUDURLER_EN.get(key, MUDURLER_EN["yazilim"])[0]
     return MUDURLER.get(key, MUDURLER["yazilim"])[0]
+
+
+def answer_section(body, key):
+    """The manager's `## Answer (Manager decision · <title>)` section of a card, its title in either language (an
+    English office writes the English title, bin/names.py heading_aliases the rest)."""
+    for lang in ("tr", "en"):
+        found = jobs.section(body, names.manager_answer_heading(unvan(key, lang)))
+        if found:
+            return found
+    return ""
 
 
 def mudur_id(key):
@@ -873,8 +887,8 @@ class MudurWorker:
         if meta.get(K.MANAGER) != mudur_id(rec.get("mudur")) or not meta.get(K.MANAGER_ANSWERED) or \
                 meta.get(K.STATUS) not in (DURUM, names.CARD_STATUS.ANSWERED):
             return False
-        title = unvan(rec.get("mudur"))
-        answer = _plain(jobs.section(body, names.manager_answer_heading(title)))
+        title = unvan(rec.get("mudur"), self.cfg)
+        answer = _plain(answer_section(body, rec.get("mudur")))
         try:
             job = jobs.find(self.vault, rec.get("is") or "")
         except jobs.JobError:
@@ -903,7 +917,7 @@ class MudurWorker:
         """Applies the outcome under the job lock: the answer (result.karar == cevap) or the fall back to the owner."""
         import ofis  # lazy: ofis imports this module
         now = self.now()
-        title = unvan(rec.get("mudur"))
+        title = unvan(rec.get("mudur"), self.cfg)  # the card's heading and the notices: the office's language
         with jobs.locked(self.vault):
             opened = self._still_open(rec)
             if opened is None:
@@ -987,8 +1001,9 @@ def kararlar(vault):
             job = None
         if job is None or job.folder != jobs.ACTIVE:
             continue
-        title = ID_UNVAN.get(meta.get(K.MANAGER) or "", "")
-        cevap = _plain(jobs.section(body, names.manager_answer_heading(title))) if title else ""
+        title = ID_UNVAN.get(meta.get(K.MANAGER) or "", "")  # the page translates it (web/i18n-en.js)
+        key = ID_ANAHTAR.get(meta.get(K.MANAGER) or "")
+        cevap = _plain(answer_section(body, key)) if key else ""
         first = body.lstrip().splitlines()[0] if body.strip() else ""
         out.append({"note": name, "project": meta.get(K.PROJECT, ""),
                     "title": first[2:].strip() if first.startswith("# ") else name[:-3],
@@ -1001,7 +1016,7 @@ def kararlar(vault):
     return out
 
 
-def dunku(durum_dir, vault, gun, secici=None):
+def dunku(durum_dir, vault, gun, secici=None, cfg="tr"):
     """The manager decisions answered on day `gun` (YYYY-MM-DD): [{note, proje, unvan, degisti}], degisti = the owner
     answered the card afterwards (his answer replaced the manager's). secici: a test of the record's `bitis` instead
     of the day (bin/gunsonu.py: a period)."""
@@ -1018,12 +1033,12 @@ def dunku(durum_dir, vault, gun, secici=None):
                 degisti = meta.get(K.DECIDED_BY) == OWNER
             except (OSError, UnicodeDecodeError):
                 pass
-        out.append({"note": rec.get("karar", ""), "proje": rec.get("proje", ""), "unvan": unvan(rec.get("mudur")),
-                    "degisti": degisti})
+        out.append({"note": rec.get("karar", ""), "proje": rec.get("proje", ""),
+                    "unvan": unvan(rec.get("mudur"), cfg), "degisti": degisti})
     return sorted(out, key=lambda d: d["note"])
 
 
-def dunku_deniz(durum_dir, vault, gun, secici=None):
+def dunku_deniz(durum_dir, vault, gun, secici=None, cfg="tr"):
     """The questions a manager handed back to the owner on day `gun` (YYYY-MM-DD): SAHIBE_SOR (or the old DENIZE_SOR)
     or a fallback (timeout, an error, a server restart, …). [{note, proje, unvan, neden, acik}]: neden = the short
     reason in plain Turkish ("<Unvan> <sahip>'e bıraktı: <its first line>" or "<Unvan> cevap veremedi (<why>)"); acik =
@@ -1033,12 +1048,14 @@ def dunku_deniz(durum_dir, vault, gun, secici=None):
     for rec in all_records(durum_dir):
         if rec.get("durum") != OWNER or not secici(str(rec.get("bitis") or "")):
             continue
-        title = unvan(rec.get("mudur"))
+        title = unvan(rec.get("mudur"), cfg)  # cfg: the display language of the note it goes into (bin/dil.py)
         why = str(rec.get("neden_sonuc") or "")
         if why in (BIRAKTI, ESKI_BIRAKTI):
-            reason = f"{title} {sahip.e()} bıraktı" + (f": {rec['gerekce']}" if rec.get("gerekce") else "")
+            reason = dil.t("{unvan} {sahip_e} bıraktı", cfg, unvan=title, sahip_e=sahip.dilde("e", cfg)) + \
+                (f": {rec['gerekce']}" if rec.get("gerekce") else "")
         else:
-            reason = f"{title} cevap veremedi ({why or 'bilinmeyen'})"
+            reason = dil.t("{unvan} cevap veremedi ({neden})", cfg, unvan=title,
+                           neden=why or dil.t("bilinmeyen", cfg))
         acik = False
         path = _note_path(vault, rec.get("karar"))
         if path:
@@ -1052,7 +1069,7 @@ def dunku_deniz(durum_dir, vault, gun, secici=None):
     return sorted(out, key=lambda d: d["note"])
 
 
-def donem(durum_dir, vault, secici):
+def donem(durum_dir, vault, secici, cfg="tr"):
     """(answered, handed back to the owner) of the records whose `bitis` passes `secici` (the end-of-day review's period,
     bin/gunsonu.py): dunku's and dunku_deniz's lists."""
-    return dunku(durum_dir, vault, "", secici), dunku_deniz(durum_dir, vault, "", secici)
+    return dunku(durum_dir, vault, "", secici, cfg), dunku_deniz(durum_dir, vault, "", secici, cfg)

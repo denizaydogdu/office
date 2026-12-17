@@ -26,6 +26,7 @@ import math
 import os
 from collections import namedtuple
 
+import dil
 import launch
 import names
 import transcript
@@ -218,14 +219,16 @@ def limits(cfg, job):
 
 def exceeded(cfg, job, usage):
     """(kind, Sonuç line, CEO notice key) when the job is over its budget or call limit, else None. The key names the
-    limit, so a raised limit that is exceeded again gives a new notice."""
+    limit, so a raised limit that is exceeded again gives a new notice. The line is in cfg's display language."""
     spend, calls = limits(cfg, job)
     stem = job.name[:-3] if job.name.endswith(".md") else job.name
     if spend is not None and usage.cost > spend:
-        return names.STOP_REASON.BUDGET, f"> İşin kullanım sınırı aşıldı: API karşılığı ~${usd(usage.cost)} / ~${usd(spend)}", \
+        return names.STOP_REASON.BUDGET, "> " + dil.t("İşin kullanım sınırı aşıldı: API karşılığı ~${harcanan} / "
+                                                     "~${sinir}", cfg, harcanan=usd(usage.cost), sinir=usd(spend)), \
             f"butce-{stem}-{spend:g}"
     if calls is not None and usage.calls > calls:
-        return names.STOP_REASON.CALLS, f"> İşin çağrı sınırı aşıldı: {usage.calls} / {calls}", f"cagri-{stem}-{calls}"
+        return names.STOP_REASON.CALLS, "> " + dil.t("İşin çağrı sınırı aşıldı: {kullanilan} / {sinir}", cfg,
+                                                    kullanilan=usage.calls, sinir=calls), f"cagri-{stem}-{calls}"
     return None
 
 

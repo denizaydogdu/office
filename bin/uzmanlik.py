@@ -391,18 +391,21 @@ def _kes(text, limit):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
-def sec(title, brief, proje=None, katman=None, plan=None, duzen=None, adim=None, secilen=None, profiller_=None):
+def sec(title, brief, proje=None, katman=None, plan=None, duzen=None, adim=None, secilen=None, profiller_=None,
+        cfg="tr"):
     """The specialisation of a job (see the module doc). brief: {hedef, kisitlar, …}; duzen: proje_duzeni()'s result;
     adim: a workflow step kind; secilen: an explicit choice (Gecersiz when unknown). Never raises otherwise: without
     profiles every job is `genel`. The brief's keys, the tier, the step kind and the choice may use any spelling
-    (names.canon_brief / canon); the result's values are write forms."""
+    (names.canon_brief / canon); the result's values are write forms. The reason (`neden`, the job note's
+    uzmanlik_nedeni) is in cfg's display language (bin/dil.py kod; the default stays Turkish)."""
     profs = profiller_ if profiller_ is not None else _guvenli_profiller()
     katman, adim = names.canon(T, katman), names.canon(names.STEP, adim)
     if secilen not in (None, ""):
-        return {"uzmanlik": dogrula(secilen, profs), "neden": "elle seçildi", "kaynak": KAYNAK.MANUAL,
+        return {"uzmanlik": dogrula(secilen, profs), "neden": dil.t("elle seçildi", cfg), "kaynak": KAYNAK.MANUAL,
                 "puanlar": {}}
     if adim in ADIM and ADIM[adim] in profs:
-        return {"uzmanlik": ADIM[adim], "neden": f"akış adımı {adim} → {ADIM[adim]}", "kaynak": KAYNAK.STEP,
+        return {"uzmanlik": ADIM[adim], "neden": dil.t("akış adımı {adim} → {uzmanlik}", cfg, adim=adim,
+                                                                 uzmanlik=ADIM[adim]), "kaynak": KAYNAK.STEP,
                 "puanlar": {}}
     brief = names.canon_brief(brief) if isinstance(brief, dict) else {}
     B = names.BRIEF_KEYS
@@ -433,32 +436,36 @@ def sec(title, brief, proje=None, katman=None, plan=None, duzen=None, adim=None,
     for key, paths in yol.items():
         shown = [p for p in (_temiz_yol(x) for x in paths[:2]) if p]
         add(key, PUAN_YOL * min(len(paths), YOL_EN_COK),
-            f"brief'te {', '.join(shown)} geçiyor" if shown else "brief'te bu alanın dosyaları geçiyor")
+            dil.t("brief'te {neler} geçiyor", cfg, neler=", ".join(shown)) if shown
+            else dil.t("brief'te bu alanın dosyaları geçiyor", cfg))
     for key, found in _kelime_eslesmeleri(words_, profs).items():
         if key == DOKUMAN and arastirma:
             continue
         guclu, zayif = found["guclu"][:KELIME_EN_COK], found["zayif"][:KELIME_EN_COK]
         words = [_kelime_metni(k) for k in (guclu + zayif)[:3]]
-        add(key, PUAN_KELIME * len(guclu) + PUAN_ZAYIF * len(zayif), f"brief'te {', '.join(words)} geçiyor",
+        add(key, PUAN_KELIME * len(guclu) + PUAN_ZAYIF * len(zayif),
+            dil.t("brief'te {neler} geçiyor", cfg, neler=", ".join(words)),
             weak=not guclu)
     lean = duzen.get("egilim") if isinstance(duzen, dict) else ""
     if lean and katman in DUZEN_KATMANLARI:
         marker = (duzen.get("isaretler") or {}).get(lean) or lean
-        add(lean, PUAN_DUZEN, f"proje düzeni: {_temiz_yol(marker) or lean}")
+        add(lean, PUAN_DUZEN, dil.t("proje düzeni: {isaret}", cfg, isaret=_temiz_yol(marker) or lean))
     if katman in KATMAN:
         key, points = KATMAN[katman]
-        add(key, points, f"katman {katman}")
+        add(key, points, dil.t("katman {katman}", cfg, katman=katman))
     if okuma:
         if proje in ARASTIRMA_PROJELERI:
-            add(U.ANALYSIS, PUAN_ARASTIRMA_PROJE, f"{proje} projesi: salt okuma araştırması")
+            add(U.ANALYSIS, PUAN_ARASTIRMA_PROJE, dil.t("{proje} projesi: salt okuma araştırması", cfg, proje=proje))
         if isaret:
-            add(U.ANALYSIS, PUAN_ARASTIRMA, f"okuma işi, brief'te {_kelime_metni(isaret[0])} geçiyor")
+            add(U.ANALYSIS, PUAN_ARASTIRMA, dil.t("okuma işi, brief'te {neler} geçiyor", cfg,
+                                                  neler=_kelime_metni(isaret[0])))
     # weak keywords alone never decide (e.g. "sunucu", "servis"): they only add to a choice with a strong signal
     ranked = sorted(((v, k) for k, v in scores.items() if k in strong),
                     key=lambda x: (-x[0], SIRA.index(x[1]) if x[1] in SIRA else 99))
     if not ranked or ranked[0][0] < ESIK or (len(ranked) > 1 and ranked[0][0] - ranked[1][0] < FARK):
         close = [f"{k} {v}" for v, k in ranked[:2] if v]
-        why = f"belirsiz ({' · '.join(close)})" if len(close) > 1 and ranked[0][0] >= ESIK else "belirsiz"
+        why = dil.t("belirsiz ({adaylar})", cfg, adaylar=" · ".join(close)) if len(close) > 1 and \
+            ranked[0][0] >= ESIK else dil.t("belirsiz", cfg)
         return {"uzmanlik": GENEL, "neden": _kes(f"{why} → {GENEL}", NEDEN_SINIRI), "kaynak": KAYNAK.RULE,
                 "puanlar": scores}
     winner = ranked[0][1]

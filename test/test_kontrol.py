@@ -214,8 +214,8 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(self.outbox(), [])
 
     def test_the_kontrol_notices_follow_the_offices_language(self):
-        # ofis.json dil "en" (the owner, 2026-11-19): the Kontrol's CEO notice is English; the job note and the
-        # evidence block keep their Turkish shape (the vault stays Turkish)
+        # ofis.json dil "en" (the owner, 2026-11-19): the Kontrol's CEO notice is English; since 2026-12-17 the job
+        # note's evidence block too (the vault notes follow the language)
         self.cfg["dil"] = "en"
         self.cfg["sahip_adi"] = "Selin"
         name = self.job("false")
@@ -233,6 +233,10 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(notice.startswith(names.PREFIXES.SYSTEM + "blog job stuck: Giriş hatası"), notice)
         self.assertIn("The Check did not pass on attempt 2 either", notice)
         self.assertIn("Ask Selin", notice)
+        result = jobs.section(job.body, names.HEADINGS.RESULT)
+        self.assertIn("### Check (evidence) — attempt 2: failed", result)
+        self.assertIn("- Exit code: 1", result)
+        self.assertNotIn("Kontrol (kanıt)", result)
 
     def test_a_pass_is_kept_as_trusted_evidence(self):
         # phase 4: the approval card of a workflow shows the last passing run from durum/, not from the note

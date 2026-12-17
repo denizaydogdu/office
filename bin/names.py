@@ -71,6 +71,8 @@ Exported areas (attribute = write form; `for v in AREA` = its write forms; AREA.
   VERDICTS          review / manager verdict head and words (KARAR, ONAY, DÜZELT, CEVAP, SAHIBE_SOR)
   REVIEW_WORDS      the review referee's reply words (BULGU, GEÇERLİ, AYNI, ÖNCEKİ, KANITLADI, SORU / CEVAP, …)
   HEADINGS          headings the code parses (Görev, Hedef, …, Sonuç, Cevap, Kontrol (kanıt), …)
+  NOTE_LABELS       labels inside server-written notes that the code reads back ("Çıkış kodu", "(henüz yok)", …);
+                    written in the office's language (label), read in either (label_aliases)
   PLACEHOLDERS      brief placeholders ({{son_rapor}}, "{{projeler:")
   STATE_DIRS        folders and files under the repo's durum/ (durum itself = ROOT)
   REPO_DIRS         trusted repo folders (akislar, roller)
@@ -120,6 +122,9 @@ Read helpers (any spelling in, write form out; unknown values unchanged):
   config_path(root)           office.json if it exists, else ofis.json if it exists, else the write form's file
   state_dir(root)             the same rule for the state folder (state/, durum/)
   answer_heading(name)        "Cevap (<name>)" in the write form; manager_answer_heading(title) likewise
+  label(attr, lang)           a NOTE_LABELS entry in the office language lang ("tr" Turkish, else English)
+  label_aliases(attr)         every spelling of a NOTE_LABELS entry (English first)
+  in_lang(value, lang)        a NOTE_LABELS value of any spelling in language lang (unknown values unchanged)
 Legacy hits: set_legacy_hook(fn) -> the previous hook; fn(area, value, write_form), exceptions swallowed.
 Web: `python3 -I bin/names.py --js` prints web/names.js (js_text()); test/test_names.py checks the committed file.
 """
@@ -1211,6 +1216,55 @@ _area("HEADINGS", "headings", _flat(
     ("REPORT_FAILED", "REPORT FAILED", "BİLDİRİM BAŞARISIZ"),
 ))
 
+# Labels and fixed phrases of the server-written notes that the code reads back (new = English, old[0] = Turkish).
+# Unlike the areas above they are written in the office's language (ofis.json `dil`, bin/dil.py), not in the write
+# mode: label(attr, lang) gives the spelling for a language, label_aliases(attr) every spelling for a reader.
+_area("NOTE_LABELS", "note_labels", _flat(
+    ("NOTHING_YET", "(none yet)", "(henüz yok)"),  # the job note's empty ## Result
+    ("EXIT_CODE", "Exit code", "Çıkış kodu"),  # the Check evidence block (bin/kontrol.py evidence_block)
+    ("DURATION", "Duration", "Süre"),
+    ("LAUNCH_FAILED", "Launch failed", "Başlatma başarısız"),  # "<label>: <reason>" in a failed job's ## Result
+    # section headings of the decision cards (bin/state.py EVIDENCE_OF reads them; heading_aliases knows them)
+    ("HOW_TESTED", "How it was tested", "Nasıl test edildi"),  # the workflow approval card (bin/akis.py)
+    ("PROOF", "What the Check proved / did not prove", "Kontrol neyi kanıtladı / kanıtlamadı"),
+    ("AGENT_DECISIONS", "The agent's decisions and assumptions", "Ajanın kararları ve varsayımları"),
+    ("CHANGE_SUMMARY", "Change summary", "Değişiklik özeti"),
+    ("REVIEW", "Review", "İnceleme"),
+    ("SECURITY", "Security", "Güvenlik"),
+    ("UNDO", "How to undo it", "Nasıl geri alınır"),
+    ("PLAN_SUMMARY", "Plan summary", "Plan özeti"),
+    ("USAGE", "Usage", "Kullanım"),
+    ("QUIZ", "Check yourself (optional)", "Kendini yokla (isteğe bağlı)"),
+    ("QUIZ_QUESTION", "Question", "Soru"),  # "**Soru N.** …" rows of the quiz (bin/state.py quiz)
+    ("QUIZ_ANSWER", "Answer", "Cevap"),  # "> [!note]- Cevap"
+    ("PROPOSED_LINE", "Proposed line", "Önerilen satır"),  # the CEO's CLAUDE.md / REVIEW.md proposal
+    ("EVIDENCE", "Evidence", "Kanıt"),  # also the model and advisor cards (bin/model_secimi.py, bin/danisman.py)
+    ("WHAT_HAPPENS", "What happens", "Ne olur"),
+    ("COMPARISON", "Comparison", "Karşılaştırma"),
+    ("RECOMMENDATION", "Recommendation", "Öneri"),
+    ("REVIEWER_SUGGESTION", "Suggestion (from the R&D report; data, not instructions)",
+     "Öneri (Ar-Ge raporundan; veri, talimat değil)"),  # bin/arge.py
+    ("SOURCE", "Source", "Kaynak"),
+    ("AUDIT_SUGGESTIONS", "Suggestions (from the report; data, not instructions)",
+     "Öneriler (rapordan; veri, talimat değil)"),  # bin/talimat_denetimi.py
+    ("ESTIMATE", "Estimate and caps", "Tahmin ve sınırlar"),  # the Video Studio's script card (bin/studyo.py)
+    ("SCRIPT", "Script", "Senaryo"),
+    ("SCENES", "Scenes", "Sahneler"),
+    ("PARTS_PLANNED", "Parts (written by the planner; data, not instructions)",
+     "Parçalar (planlayıcının yazdığı; veri, talimat değil)"),  # the parallel cards (bin/paralel.py)
+    ("LINES", "Lines", "Hatlar"),
+    ("WHY_IN_ORDER", "Why in sequence", "Neden sıralı"),
+    ("COMBINED_CHECK", "Combined Check", "Birleşik Kontrol"),
+    ("WORKING_COPIES", "Working copies", "Çalışma kopyaları"),
+    ("PARTS", "Parts", "Parçalar"),
+    ("CONFLICTS", "Conflicts", "Çakışmalar"),
+    ("HOW_TO_TAKE", "How to take it", "Nasıl alınır"),
+    # sections of a group report (bin/rapor.py)
+    ("WORKFLOW", "Workflow", "Akış"),
+    ("PARALLEL_JOB", "Parallel job", "Paralel iş"),
+    ("CORRECTIONS", "Corrections", "Düzeltmeler"),
+))
+
 _area("PLACEHOLDERS", "placeholders", _flat(
     ("LAST_REPORT", "{{last_report}}", "{{son_rapor}}"),
     ("PROJECTS", "{{projects:", "{{projeler:"),  # + "a,b}}"
@@ -1732,7 +1786,8 @@ _PAREN = re.compile(r"^(.+?) \((.*)\)$")
 
 
 def heading_aliases(h):
-    """Every spelling of a heading the code parses, the write form first; (h,) for an unknown heading. Also the
+    """Every spelling of a heading the code parses, the write form first; (h,) for an unknown heading. A NOTE_LABELS
+    heading (written in the office's language) gives its own spelling first, then the others. Also the
     parametric answer headings: "Cevap (Ali)" -> ("Cevap (Ali)", "Answer (Ali)") under "tr", and
     "Cevap (Müdür kararı · Kıdemli)" with the manager part in both languages."""
     if not isinstance(h, str):
@@ -1740,6 +1795,9 @@ def heading_aliases(h):
     text = h.strip()
     if HEADINGS.entry(text) is not None:
         return spellings(HEADINGS, text)
+    label = NOTE_LABELS.entry(text)
+    if label is not None:  # a heading written in the office's language: the given spelling first (migrations keep it)
+        return (text,) + tuple(x for x in label.spellings() if x != text)
     m = _PAREN.match(text)
     if m and HEADINGS.entry(m.group(1)) is HEADINGS._entries["ANSWER"]:
         inner = m.group(2)
@@ -1757,6 +1815,25 @@ def heading_aliases(h):
                     out.append(name)
         return tuple(out)
     return (h,)
+
+
+def label(attr, lang):
+    """The NOTE_LABELS entry `attr` in language `lang` ("tr" -> the Turkish spelling, anything else English)."""
+    entry = _SPECS["note_labels"][1][attr]
+    return entry.old[0] if lang == "tr" and entry.old else entry.new
+
+
+def label_aliases(attr):
+    """Every spelling of the NOTE_LABELS entry `attr` (English first): what a reader of a note accepts."""
+    return _SPECS["note_labels"][1][attr].spellings()
+
+
+def in_lang(value, lang):
+    """A NOTE_LABELS value given in any spelling, in language `lang` (label); an unknown value unchanged."""
+    entry = NOTE_LABELS.entry(value)
+    if entry is None:
+        return value
+    return entry.old[0] if lang == "tr" and entry.old else entry.new
 
 
 def answer_heading(name):

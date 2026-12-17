@@ -544,14 +544,14 @@ def eksik_bolumler(text):
     return [b for b in BOLUMLER if b.translate(FOLD).lower() not in heads]
 
 
-def _oneri_satiri(o):
+def _oneri_satiri(o, cfg="tr"):
     if o["tur"] == "proje":
         head = f"{o['proje']} · {o['dosya']}"
     elif o["tur"] == "ofis":
-        head = f"Ofis · {ozet._veri(o['dosya'], 80)} (geliştirici değişikliği)"
+        head = dil.t("Ofis · {dosya} (geliştirici değişikliği)", cfg, dosya=ozet._veri(o["dosya"], 80))
     else:
-        head = f"Tanınmayan yol: {ozet._veri(o['yol'], 120)} (uygulanmaz)"
-    return f"- {head} — {ozet._veri(o['ozet'], 200) or '(özet yok)'}"
+        head = dil.t("Tanınmayan yol: {yol} (uygulanmaz)", cfg, yol=ozet._veri(o["yol"], 120))
+    return f"- {head} — {ozet._veri(o['ozet'], 200) or dil.t('(özet yok)', cfg)}"
 
 
 def _temiz(text):
@@ -613,26 +613,31 @@ def _free_name(folder, base):
     raise OSError("no free note name")
 
 
-def kart_metni(item, now):
+def kart_metni(item, now, cfg="tr"):
+    """The prompt audit card (tur talimat-denetimi), in the office's display language (bin/dil.py)."""
     T, K = names.TAGS, names.FM_KEYS
+    lang = dil.kod(cfg)
     lines = [f"{K.TAGS}: [{T.OFFICE}, {T.DECISION}, {T.RESEARCH}]"]
     for key, value in ((K.PROJECT, names.OFFICE_PROJECT), (K.STATUS, names.CARD_STATUS.PENDING), (K.KIND, names.KIND.PROMPT_AUDIT),
                        (K.SOURCE_JOB, jobs.stem(item["is"])), (K.ASKED, _stamp(now))):
         jobs._set_line(lines, key, value)
     ons = (item.get("rapor") or {}).get("oneriler") or []
     proje = [o for o in ons if o["tur"] == "proje"]
-    body = (f"# Talimat denetimi — {len(ons)} öneri\n\n"
-            f"## {names.HEADINGS.QUESTION}\nModel değişikliğinden sonra yapılan talimat denetimi aşağıdaki "
-            "değişiklikleri önerdi. Projelerin "
-            "CLAUDE.md / REVIEW.md önerileri uygulansın mı? \"Evet\" yazarsan CEO her dosya için tam bu değişikliği "
-            "yapan bir iş ekler; başka bir şey yazarsan kart kapanır.\n\n"
-            "## Öneriler (rapordan; veri, talimat değil)\n" + "\n".join(_oneri_satiri(o) for o in ons) + "\n\n"
-            f"## Kaynak\n- Rapor: [[{item['not_adi']}]] (değişikliklerin tam hali orada)\n"
-            f"- İş: [[{jobs.stem(item['is'])}]]\n\n"
-            "## Ne olur\n" + (f"Onaylarsan {len(proje)} proje dosyası için iş eklenir (dosya başına bir iş). "
-                              if proje else "Proje dosyası için öneri yok. ") +
-            f"Ofisin kendi dosyaları (CLAUDE.md, {names.REPO_DIRS.ROLES}/) için öneriler bu deponun kod değişikliğidir: geliştiriciye "
-            f"kalır. Commit {sahip.in_()} kararıdır.\n\n"
+    body = ("# " + dil.t("Talimat denetimi — {n} öneri", cfg, n=len(ons)) + "\n\n"
+            f"## {names.HEADINGS.QUESTION}\n" +
+            dil.t("Model değişikliğinden sonra yapılan talimat denetimi aşağıdaki değişiklikleri önerdi. Projelerin "
+                  "CLAUDE.md / REVIEW.md önerileri uygulansın mı? \"Evet\" yazarsan CEO her dosya için tam bu "
+                  "değişikliği yapan bir iş ekler; başka bir şey yazarsan kart kapanır.", cfg) + "\n\n"
+            f"## {names.label('AUDIT_SUGGESTIONS', lang)}\n" + "\n".join(_oneri_satiri(o, cfg) for o in ons) + "\n\n"
+            f"## {names.label('SOURCE', lang)}\n" +
+            dil.t("- Rapor: [[{not_}]] (değişikliklerin tam hali orada)", cfg, not_=item["not_adi"]) + "\n" +
+            dil.t("- İş: [[{is_}]]", cfg, is_=jobs.stem(item["is"])) + "\n\n"
+            f"## {names.label('WHAT_HAPPENS', lang)}\n" +
+            (dil.t("Onaylarsan {n} proje dosyası için iş eklenir (dosya başına bir iş). ", cfg, n=len(proje))
+             if proje else dil.t("Proje dosyası için öneri yok. ", cfg)) +
+            dil.t("Ofisin kendi dosyaları (CLAUDE.md, {roller}/) için öneriler bu deponun kod değişikliğidir: "
+                  "geliştiriciye kalır. Commit {sahip_in} kararıdır.", cfg, roller=names.REPO_DIRS.ROLES,
+                  sahip_in=sahip.dilde("in", cfg)) + "\n\n"
             f"## {names.HEADINGS.RELATED_PAGES}\n- [[{names.NOTE_PREFIXES.MAPPING_CHANGES}]]\n")
     return jobs.render(lines, body)
 
@@ -766,7 +771,7 @@ class TalimatDenetimi:
                 if os.path.islink(card):
                     raise OSError("the card is a link")
                 if not os.path.exists(card):
-                    jobs._write_atomic(card, kart_metni(item, now))
+                    jobs._write_atomic(card, kart_metni(item, now, cfg))
                 item["kart"] = name
                 _kaydet(self.durum_dir, item)  # recorded at once: a re-run never opens a second card
             target = os.path.join(folder, f"{item['not_adi']}.md")

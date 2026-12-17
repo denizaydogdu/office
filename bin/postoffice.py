@@ -127,7 +127,7 @@ WRITING_SECONDS = 30  # a transcript written this recently belongs to a session 
 # a session that may be spending (kontrolde: it may still run after its bitti; the kontrol result is then discarded);
 # karar-bekliyor / incelemede wait for the owner
 LIMITED_STATUSES = (names.STATUS.RUNNING, names.STATUS.STARTING, names.STATUS.CHECKING)
-NO_TRUSTED_KONTROL = "Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı."
+NO_TRUSTED_KONTROL = dil.N_("Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı.")  # dil.t(…, cfg)
 REPORT_TYPES = tuple(names.REPORT_KINDS)  # write forms; an inbox message's `tur` is read in any spelling (_validate)
 SYSTEM_PREFIX = transcript.SYSTEM_PREFIX
 QUOTA_RESUME_MARGIN = timedelta(minutes=2)  # after the usage limit's reset time
@@ -154,7 +154,7 @@ STOP_TEXT = {STOP_DONE: "Oturum durduruldu.",
 
 
 def _stop_notice_text(outcome, cfg=None):
-    """STOP_TEXT in the display language (the CEO notice; the job note keeps the Turkish constant above)."""
+    """STOP_TEXT in the display language (the CEO notice and the job note)."""
     if outcome == STOP_DONE:
         return dil.t("Oturum durduruldu.", cfg)
     if outcome == STOP_FAILED:
@@ -467,12 +467,14 @@ class PostOffice:
                 with records.mirrored(self.durum_dir, job.name, {F.CHECK_RESULT: names.CHECK_RESULT.NO_RECORD}):
                     job = jobs.update(self.vault, job.name, status=names.STATUS.STUCK, add_message=msg["id"],
                                       fields={F.FINISHED: stamp, F.CHECK_RESULT: names.CHECK_RESULT.NO_RECORD},
-                                      append_result=f"{_quote(msg['metin'])}\n\n> {NO_TRUSTED_KONTROL}",
+                                      append_result=f"{_quote(msg['metin'])}\n\n> "
+                                                    f"{dil.t(NO_TRUSTED_KONTROL, self.cfg)}",
                                       expect=jobs.ACTIVE_STATUSES)
                 self.log(f"{job.name}: bitti without a trusted kontrol record; marked tikandi")
             else:
                 quoted = _quote(msg["metin"])
-                result = quoted if msg["tur"] == names.REPORT_KINDS.DONE else f"Takıldı:\n{quoted}"
+                result = quoted if msg["tur"] == names.REPORT_KINDS.DONE else \
+                    dil.t("Takıldı:", self.cfg) + f"\n{quoted}"
                 fields = {F.FINISHED: stamp}
                 if msg["tur"] == names.REPORT_KINDS.DONE:
                     fields[F.CHECK_RESULT] = names.CHECK_RESULT.NONE  # no trusted Kontrol: the project's word only
@@ -955,9 +957,9 @@ class PostOffice:
                 self.log(self.last_error)
 
     def _iki_dilde(self, template, **values):
-        """(the job note's Turkish text, the CEO notice's text in the display language) of one template: the note keeps
-        the Turkish words (vault notes are not translated yet), the notice follows office.json `language`."""
-        return dil.t(template, "tr", **values), dil.t(template, self.cfg, **values)
+        """(the job note's text, the CEO notice's text) of one template, both in the display language (office.json
+        `language`)."""
+        return dil.t(template, self.cfg, **values), dil.t(template, self.cfg, **values)
 
     def _dis_notice(self, note, text, key):
         stem = jobs.stem(note.name)
@@ -987,7 +989,7 @@ class PostOffice:
                      "kodu (testler dahil) tam yetkiyle çalıştırabilir, bu yüzden kendiliğinden devredilmedi. Sahip "
                      "isterse `{devam}` ile iş Claude ile sürer; istemezse iptal.")
         model = rec.get(dis_kodlayici.KEY)
-        text = dil.t(tpl, "tr", unvan=dis_kodlayici.unvan(model), neden=reason, devam=_RESUME_CMD)
+        text = dil.t(tpl, self.cfg, unvan=dis_kodlayici.unvan(model, self.cfg), neden=reason, devam=_RESUME_CMD)
         shown = dil.t(tpl, self.cfg, unvan=dis_kodlayici.unvan(model, self.cfg), neden=reason, devam=_RESUME_CMD)
         with jobs.locked(self.vault):
             try:
@@ -1075,7 +1077,7 @@ class PostOffice:
                 return
             rec = duyuru.mark(self.durum_dir, duyuru_id, session, state, self.now(), reason)
             if rec is not None:
-                duyuru.write_note(self.vault, rec, self.log)
+                duyuru.write_note(self.vault, rec, self.log, self.cfg)
         except Exception as e:  # the delivery itself already happened (or was refused); only the record failed
             self.log(f"announcement state not recorded: {type(e).__name__}: {e}")
 
@@ -1548,7 +1550,8 @@ class PostOffice:
             fields = budget.record_fields(current.meta, usage, force=True) or {}
             try:
                 stopped = jobs.update(self.vault, job.name, status=names.STATUS.STUCK,
-                                      append_result=f"{self._partial_output(current)}\n\n{line}\n> {STOP_TEXT[outcome]}",
+                                      append_result=f"{self._partial_output(current)}\n\n{line}\n> "
+                                                    f"{_stop_notice_text(outcome, self.cfg)}",
                                       expect=(status,),
                                       fields={F.FINISHED: f"{self.now():%Y-%m-%dT%H:%M:%S}", F.STOP_REASON: kind,
                                               **fields})
@@ -1599,10 +1602,11 @@ class PostOffice:
             self.log(f"last words of {job.name} not read: {type(e).__name__}: {e}")
             text = ""
         if not text:
-            return "> Oturumun durmadan önce yazdığı bir metin bulunamadı."
+            return "> " + dil.t("Oturumun durmadan önce yazdığı bir metin bulunamadı.", self.cfg)
         if len(text) > MAX_PARTIAL:
             text = "… " + text[-MAX_PARTIAL:].lstrip()
-        return f"Oturumun durmadan önce yazdığı son metin (rapor yazamadan durduruldu):\n{_quote(text)}"
+        return dil.t("Oturumun durmadan önce yazdığı son metin (rapor yazamadan durduruldu):", self.cfg) + \
+            f"\n{_quote(text)}"
 
     def _warn_near_limit(self, job, usage):
         """Once per job and limit pair (budget.warning's key on the record's bildirilen): when the job has used

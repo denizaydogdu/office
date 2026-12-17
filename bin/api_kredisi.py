@@ -63,6 +63,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the runner imports this as `python3 -I`
 
+import dil  # noqa: E402
 import jobs  # noqa: E402
 import names  # noqa: E402
 import records  # noqa: E402
@@ -92,8 +93,9 @@ REZERV_ID = re.compile(r"[a-z0-9-]{1,64}")
 MIN_RUN_USD = 0.01  # a run never starts with less than this left of the job's budget or of the credit
 YURUTUCU_NOTU = "claude-api"  # the note's `yurutucu` of an API job (display only)
 UNVAN = "API kredisi"
-START_FALLBACK = "API kredisi kullanılamadı: {neden}; iş abonelikle ({model}) başlatıldı."
-TAKEOVER_LINE = "API kredisi bitti ya da yetmedi: {neden}; iş abonelikle ({model}) sürüyor."
+# lines of the job note's Result, in the office's language (dil.t(…, cfg) where they are written, bin/launch.py)
+START_FALLBACK = dil.N_("API kredisi kullanılamadı: {neden}; iş abonelikle ({model}) başlatıldı.")
+TAKEOVER_LINE = dil.N_("API kredisi bitti ya da yetmedi: {neden}; iş abonelikle ({model}) sürüyor.")
 
 
 class Hata(Exception):

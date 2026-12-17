@@ -628,15 +628,15 @@ def kart_adi(item, n):
     return f"{item['zaman'][:10]}-{item['proje']}-{TUR}-{item['id'][-6:]}-{n}.md"
 
 
-def _quote(text, limit):
+def _quote(text, limit, cfg="tr"):
     lines = [ozet._veri(line, 600) for line in str(text or "").strip().splitlines() if line.strip()]
-    text = "\n".join(lines)[:limit] or "(metin yok)"
+    text = "\n".join(lines)[:limit] or dil.t("(metin yok)", cfg)
     return "\n".join("> " + line for line in text.splitlines())
 
 
 def kart_metni(cfg, durum_dir, item, now):
-    """The text of the studio card (a pending Kararlar note, tur studyo-senaryo). The engine's (model-written) text is
-    data: quoted line by line through ozet._veri."""
+    """The text of the studio card (a pending Kararlar note, tur studyo-senaryo), in the office's display language. The
+    engine's (model-written) text is data: quoted line by line through ozet._veri."""
     a = ayar(cfg) or {"video_usd": VARSAYILAN["video_usd"], "aylik_usd": VARSAYILAN["aylik_usd"]}
     p = item["plan"]
     n = int(item.get("plan_turu") or 1)
@@ -648,39 +648,47 @@ def kart_metni(cfg, durum_dir, item, now):
                        (K.MONTHLY_CAP_USD, f"{a['aylik_usd']:.2f}"), (K.VIDEO_CAP_USD, f"{a['video_usd']:.2f}"),
                        (K.FAKE, names.YESNO.YES if item.get("sahte") else names.YESNO.NO)):
         jobs._set_line(lines, key, value)
-    para = ("Deneme (sahte): hiçbir şey harcanmaz, görüntü ve sesler yer tutucudur." if item.get("sahte") else
-            f"Onaylarsan GERÇEK PARA harcanır (OpenAI / ElevenLabs): tahmini ~{_usd(p['tahmin_usd'])}.")
-    soru = (f"{item['proje']} için '{item['tur']}' videosunun senaryosu hazır ({item['bicim']}). Üretilsin mi? {para}")
+    lang = dil.kod(cfg)
+    para = (dil.t("Deneme (sahte): hiçbir şey harcanmaz, görüntü ve sesler yer tutucudur.", cfg) if item.get("sahte")
+            else dil.t("Onaylarsan GERÇEK PARA harcanır (OpenAI / ElevenLabs): tahmini ~{usd}.", cfg,
+                       usd=_usd(p["tahmin_usd"])))
+    soru = dil.t("{proje} için '{tur}' videosunun senaryosu hazır ({bicim}). Üretilsin mi? {para}", cfg,
+                 proje=item["proje"], tur=item["tur"], bicim=item["bicim"], para=para)
     if n > 1:
-        soru += f" (Senaryo {n - 1}. kez yeniden yazıldı.)"
+        soru += dil.t(" (Senaryo {n}. kez yeniden yazıldı.)", cfg, n=n - 1)
     t = p.get("tahmin") or {}
-    tahmin = [f"- Görseller: {_usd(t.get('images'))}", f"- Seslendirme: {_usd(t.get('tts'))}",
-              f"- Müzik: {_usd(t.get('music'))}", f"- Senaryo (LLM): {_usd(t.get('llm'))}",
-              f"- **Toplam tahmin: ~{_usd(p['tahmin_usd'])}** (video başına sınır {_usd(a['video_usd'])})",
-              f"- Bu ay harcanan gerçek para: {_usd(ay)} / {_usd(a['aylik_usd'])} (bu video ile ~"
-              f"{_usd(ay + p['tahmin_usd'])})"]
+    tahmin = [dil.t("- Görseller: {usd}", cfg, usd=_usd(t.get("images"))),
+              dil.t("- Seslendirme: {usd}", cfg, usd=_usd(t.get("tts"))),
+              dil.t("- Müzik: {usd}", cfg, usd=_usd(t.get("music"))),
+              dil.t("- Senaryo (LLM): {usd}", cfg, usd=_usd(t.get("llm"))),
+              dil.t("- **Toplam tahmin: ~{usd}** (video başına sınır {sinir})", cfg, usd=_usd(p["tahmin_usd"]),
+                    sinir=_usd(a["video_usd"])),
+              dil.t("- Bu ay harcanan gerçek para: {ay} / {aylik} (bu video ile ~{sonra})", cfg, ay=_usd(ay),
+                    aylik=_usd(a["aylik_usd"]), sonra=_usd(ay + p["tahmin_usd"]))]
     if item.get("sahte"):
-        tahmin.append("- Bu bir deneme: tahmin gösterilir ama hiçbir şey harcanmaz.")
-    senaryo = [f"Başlık: {p.get('baslik') or '—'}", f"Biçim: {p.get('bicim') or item['bicim']} "
-               f"({p.get('genislik')}x{p.get('yukseklik')}), dil: {p.get('dil') or '—'}, hedef süre: "
-               f"{p.get('hedef_sure_s') or '—'} sn, {p.get('sahne_sayisi')} sahne"]
+        tahmin.append(dil.t("- Bu bir deneme: tahmin gösterilir ama hiçbir şey harcanmaz.", cfg))
+    senaryo = [dil.t("Başlık: {baslik}", cfg, baslik=p.get("baslik") or "—"),
+               dil.t("Biçim: {bicim} ({en}x{boy}), dil: {dil}, hedef süre: {sure} sn, {n} sahne", cfg,
+                     bicim=p.get("bicim") or item["bicim"], en=p.get("genislik"), boy=p.get("yukseklik"),
+                     dil=p.get("dil") or "—", sure=p.get("hedef_sure_s") or "—", n=p.get("sahne_sayisi"))]
     if p.get("kanca"):
-        senaryo.append(f"Açılış: {p['kanca']}")
+        senaryo.append(dil.t("Açılış: {metin}", cfg, metin=p["kanca"]))
     senaryo += ["", p.get("senaryo") or ""]
     sahneler = "\n".join(f"{s['sira']}. {ozet._veri(s['metin'], 1500)}" for s in p.get("sahneler") or [])
     kalan = MAX_PLAN_TURU - n
-    ne_olur = [f"- \"Onaylıyorum\" / \"evet\": video üretilir (görsel, ses, müzik, kurgu); bitince sayfadaki Stüdyo "
-               "panelinde izlenir. YouTube'a yüklenmez.",
-               f"- \"Hayır\": istek kapanır, üretim yapılmaz."]
-    ne_olur.append(f"- Başka bir cevap (ör. \"daha kısa olsun, girişte soru sor\"): senaryo bu notla yeniden yazılır "
-                   f"(kalan hak: {kalan})." if kalan > 0 else
-                   "- Başka bir cevap: yeniden yazma hakkı kalmadı; istek kapanır.")
-    body = (f"# Video senaryosu — {ozet._veri(p.get('baslik') or item['konu'], 120)}\n\n"
+    ne_olur = [dil.t("- \"Onaylıyorum\" / \"evet\": video üretilir (görsel, ses, müzik, kurgu); bitince sayfadaki Stüdyo "
+                     "panelinde izlenir. YouTube'a yüklenmez.", cfg),
+               dil.t("- \"Hayır\": istek kapanır, üretim yapılmaz.", cfg)]
+    ne_olur.append(dil.t("- Başka bir cevap (ör. \"daha kısa olsun, girişte soru sor\"): senaryo bu notla yeniden "
+                         "yazılır (kalan hak: {n}).", cfg, n=kalan) if kalan > 0 else
+                   dil.t("- Başka bir cevap: yeniden yazma hakkı kalmadı; istek kapanır.", cfg))
+    body = ("# " + dil.t("Video senaryosu — {baslik}", cfg, baslik=ozet._veri(p.get("baslik") or item["konu"], 120)) +
+            "\n\n"
             f"## {names.HEADINGS.QUESTION}\n> {ozet._veri(soru, 900)}\n\n"
-            f"## Senaryo\n{_quote(chr(10).join(senaryo), 14000)}\n\n"
-            f"## Sahneler\n{sahneler or '(sahne yok)'}\n\n"
-            f"## Tahmin ve sınırlar\n" + "\n".join(tahmin) + "\n\n"
-            "## Ne olur\n" + "\n".join(ne_olur) + "\n\n"
+            f"## {names.label('SCRIPT', lang)}\n{_quote(chr(10).join(senaryo), 14000, cfg)}\n\n"
+            f"## {names.label('SCENES', lang)}\n{sahneler or dil.t('(sahne yok)', cfg)}\n\n"
+            f"## {names.label('ESTIMATE', lang)}\n" + "\n".join(tahmin) + "\n\n"
+            f"## {names.label('WHAT_HAPPENS', lang)}\n" + "\n".join(ne_olur) + "\n\n"
             f"## {names.HEADINGS.RELATED_PAGES}\n- [[{_ofis_klasoru(cfg)}/README]]\n")
     return jobs.render(lines, body)
 

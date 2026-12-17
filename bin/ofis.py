@@ -407,7 +407,7 @@ def add_job(cfg, durum_dir, project, title, brief, now, tier=None, model=None, e
             kontrol.save(durum_dir, job.name, check, now)
         except OSError as e:  # never leave a job whose Kontrol the server cannot find
             jobs.update(vault, job.name, status=S.CANCELLED,
-                        append_result="Kontrol sunucuya kaydedilemedi; iş iptal edildi, yeniden ekleyin.",
+                        append_result=dil.t("Kontrol sunucuya kaydedilemedi; iş iptal edildi, yeniden ekleyin.", cfg),
                         fields={K.FINISHED: _stamp(now), K.SCORECARD: "yok"})
             raise Refused(f"cannot store the Kontrol in {names.STATE_DIRS.ROOT}/{names.STATE_DIRS.CHECKS} "
                           f"({type(e).__name__}); the job was cancelled")
@@ -971,7 +971,7 @@ MAX_OPTION_TEXT = 300
 MAX_RELATED = 10
 OPTION_CODES = "ABCDE"
 RELATED_NAME = re.compile(r"[\w.-]{1,150}")  # a job note's file name: no brackets, pipes, hashes or slashes
-NO_OPTIONS = "Seçenek yok; cevabını serbestçe yaz."
+NO_OPTIONS = dil.N_("Seçenek yok; cevabını serbestçe yaz.")  # dil.t(…, cfg) where the card is written
 
 
 def _one_line(value):
@@ -1051,9 +1051,9 @@ def _sor_input(cfg, data):
     return title, question, project, clean, links
 
 
-def question_card(title, question, project, options, links, now):
+def question_card(title, question, project, options, links, now, cfg="tr"):
     """The text of a ceo-sorusu card. The CEO's words are kept as data: the question quoted with "> " (it cannot open
-    a section), the title and each option one line."""
+    a section), the title and each option one line. The card's own words are in cfg's display language."""
     K = names.FM_KEYS
     lines = [f"{K.TAGS}: [{names.TAGS.OFFICE}, {names.TAGS.DECISION}, {CEO_QUESTION}]"]
     for key, value in ((K.PROJECT, project), (K.STATUS, names.CARD_STATUS.PENDING), (K.KIND, CEO_QUESTION),
@@ -1061,10 +1061,10 @@ def question_card(title, question, project, options, links, now):
                        (K.OPTIONS, ",".join(o["kod"] for o in options))):
         jobs._set_line(lines, key, value)
     quoted = "\n".join("> " + line if line.strip() else ">" for line in question.splitlines())
-    choices = "\n".join(f"- {o['kod']}) {o['metin']}" for o in options) or NO_OPTIONS
+    choices = "\n".join(f"- {o['kod']}) {o['metin']}" for o in options) or dil.t(NO_OPTIONS, cfg)
     related = "\n".join(f"- [[{n}]]" for n in links) or f"- [[{names.VAULT_FOLDER}/README]]"
     H = names.HEADINGS
-    body = (f"# {title.lstrip('#').strip() or 'CEO sorusu'}\n\n## {H.QUESTION}\n{quoted}\n\n## {H.OPTIONS}\n"
+    body = (f"# {title.lstrip('#').strip() or dil.t('CEO sorusu', cfg)}\n\n## {H.QUESTION}\n{quoted}\n\n## {H.OPTIONS}\n"
             f"{choices}\n\n## {H.RELATED_PAGES}\n{related}\n")
     return jobs.render(lines, body)
 
@@ -1087,7 +1087,7 @@ def cmd_sor(cfg, args, durum_dir, now, cwd):
         if note is None:
             raise Refused("no free decision note name")
         try:
-            model_secimi._write_note(vault, note, question_card(title, question, project, options, links, now))
+            model_secimi._write_note(vault, note, question_card(title, question, project, options, links, now, cfg))
         except model_secimi.Refused as e:
             raise Refused(str(e)) from None
     _remove_input(source_file)

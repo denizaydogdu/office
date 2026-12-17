@@ -81,7 +81,7 @@ OFIS_TESLIM_EN = [
     "In a code job, the done report also lists the decisions and assumptions it made.",
     "Leaves the changes uncommitted in the working folder.",
 ]
-OFIS_HASSAS = ("Ofis genelinde de hassas sayılır (bin/risk.py): kimlik doğrulama ve oturum, ödeme, CI ve dağıtım "
+OFIS_HASSAS = dil.N_("Ofis genelinde de hassas sayılır (bin/risk.py): kimlik doğrulama ve oturum, ödeme, CI ve dağıtım "
                "dosyaları, veritabanı göçleri, gizli dosyalar, bağımlılık ve derleme dosyaları, test altyapısı, uygulama "
                "izinleri, ajan yapılandırması.")
 
@@ -290,28 +290,32 @@ def _bolum(baslik, satirlar, bos):
 
 
 def not_metni(cfg, proje, veri):
-    """The note's text. veri = {tasks: the office state's tasks, decisions: pending decisions, ay: muhasebe's bu_ay,
-    raporlar: rapor.list_reports (newest first)}. No clock in the text: it changes only when its data does."""
+    """The note's text, in the office's display language (bin/dil.py kod; a Turkish note is unchanged). veri = {tasks:
+    the office state's tasks, decisions: pending decisions, ay: muhasebe's bu_ay, raporlar: rapor.list_reports (newest
+    first)}. No clock in the text: it changes only when its data does."""
     entry = _entry(cfg, proje)
-    b = bolumler(cfg, proje)
+    en = dil.kod(cfg) == "en"
+    b = bolumler(cfg, proje, en=en)
     if entry is None or b is None:
         return None
     path = os.path.expanduser(str(entry.get(names.CONFIG.PROJECTS.PATH) or ""))
     k = names.FM_KEYS
     out = [f"---\n{k.PROJECT}: {proje}\n{k.KIND}: {names.KIND.PROJECT_LEAD}\n{k.STATUS}: {names.NOTE_STATUS.ACTIVE}\n---\n",
-           f"# {proje} sorumlusu\n",
-           "> Bu notu ofis sunucusu yazar; elle düzenlenmez. CEO bu projeye iş eklemeden önce okur.\n"]
+           "# " + dil.t("{proje} sorumlusu", cfg, proje=proje) + "\n",
+           dil.t("> Bu notu ofis sunucusu yazar; elle düzenlenmez. CEO bu projeye iş eklemeden önce okur.", cfg) + "\n"]
     proje_satir = []
     if entry.get(names.CONFIG.PROJECTS.DESCRIPTION):
-        proje_satir.append(f"Açıklama: {tek_satir(entry[names.CONFIG.PROJECTS.DESCRIPTION], 300)}")
+        proje_satir.append(dil.t("Açıklama: {metin}", cfg, metin=tek_satir(entry[names.CONFIG.PROJECTS.DESCRIPTION], 300)))
     if path:
-        proje_satir.append(f"Klasör: {tek_satir(os.path.basename(os.path.normpath(path)), 80)}")
-    out.append(_bolum("Proje", proje_satir, "Açıklama yok."))
-    out.append("## Proje kuralları\n\n" + (duyuru.alinti(b["kurallar"]) if b["kurallar"] else "Tanımlı kural yok.") + "\n")
-    out.append(_bolum("Hassas yollar", [f"`{tek_satir(p, 120)}`" for p in b["hassas_yollar"]] + [OFIS_HASSAS],
-                      OFIS_HASSAS))
+        proje_satir.append(dil.t("Klasör: {ad}", cfg, ad=tek_satir(os.path.basename(os.path.normpath(path)), 80)))
+    out.append(_bolum(dil.t("Proje", cfg), proje_satir, dil.t("Açıklama yok.", cfg)))
+    out.append("## " + dil.t("Proje kuralları", cfg) + "\n\n" + (duyuru.alinti(b["kurallar"]) if b["kurallar"]
+                                                               else dil.t("Tanımlı kural yok.", cfg)) + "\n")
+    hassas = dil.t(OFIS_HASSAS, cfg)
+    out.append(_bolum(dil.t("Hassas yollar", cfg), [f"`{tek_satir(p, 120)}`" for p in b["hassas_yollar"]] + [hassas],
+                      hassas))
     for key in ("dur_sor", "asla", "teslim"):
-        title = baslik(key) + (" (varsayılan)" if b["varsayilan"][key] else "")
+        title = baslik(key) + (dil.t(" (varsayılan)", cfg) if b["varsayilan"][key] else "")
         out.append(_bolum(title, b[key], "—"))
     tasks = [t for t in veri.get("tasks") or [] if isinstance(t, dict) and t.get("project") == proje]
     tasks.sort(key=lambda t: str(t.get("note")))
@@ -329,31 +333,34 @@ def not_metni(cfg, proje, veri):
             bits.append(str(t["finished"])[:16].replace("T", " "))
         if son and str(t.get("spent") or "") != "":
             try:
-                bits.append(budget.spend_text(float(t["spent"]), t.get("tokens")))
+                bits.append(budget.spend_text(float(t["spent"]), t.get("tokens"), dil.kod(cfg)))
             except (TypeError, ValueError):
                 pass
         return " · ".join(b for b in bits if b)
-    isler = ["## İşler\n", "### Çalışan\n", "\n".join(f"- {is_satiri(t)}" for t in calisan) or "Çalışan iş yok.",
-             "\n### Sırada\n", "\n".join(f"- {is_satiri(t)}" for t in sirada) or "Sırada iş yok.",
-             f"\n### Son biten ({SON_BITEN})\n", "\n".join(f"- {is_satiri(t, True)}" for t in biten) or "Biten iş yok."]
+    isler = ["## " + dil.t("İşler", cfg) + "\n", "### " + dil.t("Çalışan", cfg) + "\n",
+             "\n".join(f"- {is_satiri(t)}" for t in calisan) or dil.t("Çalışan iş yok.", cfg),
+             "\n### " + dil.t("Sırada", cfg) + "\n",
+             "\n".join(f"- {is_satiri(t)}" for t in sirada) or dil.t("Sırada iş yok.", cfg),
+             "\n### " + dil.t("Son biten ({n})", cfg, n=SON_BITEN) + "\n",
+             "\n".join(f"- {is_satiri(t, True)}" for t in biten) or dil.t("Biten iş yok.", cfg)]
     out.append("\n".join(isler) + "\n")
     kararlar = [d for d in veri.get("decisions") or [] if isinstance(d, dict) and d.get("project") == proje]
-    out.append(_bolum("Bekleyen kararlar",
+    out.append(_bolum(dil.t("Bekleyen kararlar", cfg),
                       [f"{_link(d.get('note'))} — {tek_satir(d.get('title') or '')}" for d in kararlar],
-                      "Bekleyen karar yok."))
+                      dil.t("Bekleyen karar yok.", cfg)))
     ay = veri.get("ay") or {}
     row = next((p for p in ay.get("proje") or [] if isinstance(p, dict) and p.get("proje") == proje), None)
-    harcama = f"{budget.spend_text(row.get('usd') or 0.0, row.get('token'))} · {int(row.get('is_sayisi') or 0)} iş" \
-        if row else "Bu ay kayıtlı kullanım yok."
-    out.append(f"## Bu ayki kullanım\n\n{harcama}\n")
+    harcama = budget.spend_text(row.get("usd") or 0.0, row.get("token"), dil.kod(cfg)) + " · " + \
+        dil.t("{n} iş", cfg, n=int(row.get("is_sayisi") or 0)) if row else dil.t("Bu ay kayıtlı kullanım yok.", cfg)
+    out.append("## " + dil.t("Bu ayki kullanım", cfg) + f"\n\n{harcama}\n")
     rapor = next((r for r in veri.get("raporlar") or [] if isinstance(r, dict) and r.get("proje") == proje), None)
     if rapor and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,80}", str(rapor.get("grup") or "")):
         son = f"[[{rapor['grup']}]] — {tek_satir(rapor.get('baslik') or '')}"
         if rapor.get("bitis"):
             son += f" · {str(rapor['bitis'])[:16].replace('T', ' ')}"
     else:
-        son = "Henüz grup raporu yok."
-    out.append(f"## Son grup raporu\n\n{son}\n")
+        son = dil.t("Henüz grup raporu yok.", cfg)
+    out.append("## " + dil.t("Son grup raporu", cfg) + f"\n\n{son}\n")
     return "\n".join(out)
 
 

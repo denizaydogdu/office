@@ -122,12 +122,17 @@ def bitis_of(sure, now):
     return sure, end_of(day)
 
 
-def sure_metni(rec):
-    """The duration in plain Turkish."""
+def sure_metni(rec, cfg="tr"):
+    """The duration in plain words, in cfg's display language (bin/dil.py kod)."""
     if not rec.get("bitis"):
-        return "Yalnız şimdi: o an çalışan oturumlara bir kez iletildi; yeni başlayan işlere eklenmez."
-    return (f"{rec['bitis'][:16].replace('T', ' ')} saatine kadar geçerli: bu süre içinde başlayan ya da devam ettirilen "
-            "her proje oturumunun sözleşmesinde \"Geçerli duyurular\" bölümünde yer alır.")
+        return dil.t("Yalnız şimdi: o an çalışan oturumlara bir kez iletildi; yeni başlayan işlere eklenmez.", cfg)
+    return dil.t("{bitis} saatine kadar geçerli: bu süre içinde başlayan ya da devam ettirilen her proje oturumunun "
+                 "sözleşmesinde \"Geçerli duyurular\" bölümünde yer alır.", cfg,
+                 bitis=rec["bitis"][:16].replace("T", " "))
+
+
+# a delivery state's word in the note (the record keeps the code)
+TESLIM_ADI = {BEKLIYOR: dil.N_("bekliyor"), ILETILDI: dil.N_("iletildi"), ILETILEMEDI: dil.N_("iletilemedi")}
 
 
 def _folder(durum_dir):
@@ -252,9 +257,10 @@ def create(cfg, durum_dir, metin, sure=None, now=None, kaynak="sayfa", log=None)
                            {"id": msg_id, "oturum": session, "metin": text, "is": name, "duyuru": duyuru_id,
                             "zaman": _stamp(now)})
             except OSError as e:
-                rec["teslim"][session].update(durum=ILETILEMEDI, neden=f"kuyruğa yazılamadı ({type(e).__name__})")
+                rec["teslim"][session].update(durum=ILETILEMEDI, neden=dil.t("kuyruğa yazılamadı ({hata})", cfg,
+                                                                            hata=type(e).__name__))
         _save(durum_dir, rec)  # once, after the outbox files: no "bekliyor" entry without its message
-        write_note(vault, rec, log)
+        write_note(vault, rec, log, cfg)
     return {"duyuru": duyuru_id, "hedef": len(targets), "not": note, "bitis": rec["bitis"]}
 
 
@@ -370,7 +376,7 @@ def process(durum_dir, vault, ceo, now=None, done=None, log=None, cfg=None):
             current = load(durum_dir, duyuru_id) or rec
             current["bildirildi"] = _stamp(now or datetime.now())
             _save(durum_dir, current)
-        write_note(vault, current, log)
+        write_note(vault, current, log, cfg)
         if done is not None:
             done.add(duyuru_id)
         out.append(duyuru_id)
@@ -432,8 +438,9 @@ def son(durum_dir):
     return None
 
 
-def write_note(vault, rec, log=None):
-    """(Re)writes the announcement's vault note; never raises (the vault may be unreadable for a launchd python)."""
+def write_note(vault, rec, log=None, cfg="tr"):
+    """(Re)writes the announcement's vault note in cfg's display language (bin/dil.py kod; a Turkish note is
+    unchanged); never raises (the vault may be unreadable for a launchd python)."""
     try:
         folder = os.path.join(vault, VAULT_FOLDER)
         os.makedirs(folder, exist_ok=True)
@@ -448,22 +455,27 @@ def write_note(vault, rec, log=None):
                  f"{K.PROJECT}: {names.OFFICE_PROJECT}", f"{K.STATUS}: {state}", f"duyuru: {rec['id']}",
                  f"{K.CREATED}: {rec.get('olusturuldu', '')}", f"sure: {rec.get('sure', '')}",
                  f"{K.FINISHED}: {rec.get('bitis', '')}", f"kaynak: {rec.get('kaynak', '')}", "---", ""]
-        body = [f"# Duyuru — {rec.get('olusturuldu', '')[:16].replace('T', ' ')}", "",
-                "## Metin", f"{sahip.in_()} metni, olduğu gibi (veri olarak alıntılandı):", "", alinti(rec.get("metin", "")),
-                "", "## Süre", sure_metni(rec), "", "## Kime ulaştı"]
+        body = ["# " + dil.t("Duyuru — {zaman}", cfg, zaman=rec.get("olusturuldu", "")[:16].replace("T", " ")), "",
+                "## " + dil.t("Metin", cfg),
+                dil.t("{sahip_in} metni, olduğu gibi (veri olarak alıntılandı):", cfg, sahip_in=sahip.dilde("in", cfg)),
+                "", alinti(rec.get("metin", "")),
+                "", "## " + dil.t("Süre", cfg), sure_metni(rec, cfg), "", "## " + dil.t("Kime ulaştı", cfg)]
         teslim = rec.get("teslim") or {}
         if not teslim:
-            body.append("O an çalışan iş yoktu; hiçbir oturuma iletilmedi.")
+            body.append(dil.t("O an çalışan iş yoktu; hiçbir oturuma iletilmedi.", cfg))
         else:
-            body += [f"{ok} iletildi, {failed} iletilemedi, {waiting} bekliyor.", "",
-                     "| Oturum | İş | Durum | Zaman |", "|---|---|---|---|"]
+            body += [dil.t("{ok} iletildi, {failed} iletilemedi, {waiting} bekliyor.", cfg, ok=ok, failed=failed,
+                           waiting=waiting), "",
+                     dil.t("| Oturum | İş | Durum | Zaman |", cfg), "|---|---|---|---|"]
             for session, e in sorted(teslim.items()):
                 job = jobs.stem(str(e.get("is") or "")).replace("|", "-").replace("]", "")
                 why = f" ({e['neden']})" if e.get("neden") else ""
-                body.append(f"| {session} | [[{job}]] | {e.get('durum', '')}{why.replace('|', '-')} | "
+                state_ = e.get("durum", "")
+                state_ = dil.t(TESLIM_ADI[state_], cfg) if state_ in TESLIM_ADI else state_
+                body.append(f"| {session} | [[{job}]] | {state_}{why.replace('|', '-')} | "
                             f"{(e.get('zaman') or '')[:16].replace('T', ' ')} |")
         if rec.get("bildirildi"):
-            body += ["", f"CEO'ya bildirildi: {rec['bildirildi'][:16].replace('T', ' ')}"]
+            body += ["", dil.t("CEO'ya bildirildi: {zaman}", cfg, zaman=rec["bildirildi"][:16].replace("T", " "))]
         office = os.path.basename(os.path.normpath(vault)) or names.VAULT_FOLDER
         body += ["", f"## {names.HEADINGS.RELATED_PAGES}", f"- [[{office}/README]]", ""]
         jobs._write_atomic(os.path.join(folder, name), "\n".join(lines + body))

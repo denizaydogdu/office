@@ -471,26 +471,30 @@ def _first(m):
     return m["ilk_tur_gecen"] / m["ilk_tur_olculen"] if m.get("ilk_tur_olculen") else None
 
 
-def success(a, b):
-    """(basari, reason) — Ar-Ge's rule over the two arms' measurements."""
+def success(a, b, cfg="tr"):
+    """(basari, reason) — Ar-Ge's rule over the two arms' measurements; the reason (shown on the result card) in cfg's
+    display language."""
     adv = b.get("danisman") or {}
     if adv.get("bilinen") and not adv.get("bilinmeyen") and adv.get("cagri") == 0:
-        return False, "B kolunda danışman hiç çağrılmadı (bağlanmamış olabilir); deneme danışmanı ölçmedi"
+        return False, dil.t("B kolunda danışman hiç çağrılmadı (bağlanmamış olabilir); deneme danışmanı ölçmedi", cfg)
     fa, fb = _first(a), _first(b)
     if fa is None or fb is None:
-        return False, "iki kolda da kontrolü çalışan iş olmalı"
+        return False, dil.t("iki kolda da kontrolü çalışan iş olmalı", cfg)
     ca, cb = a.get("dogrulanmis_is_basina_usd"), b.get("dogrulanmis_is_basina_usd")
     if ca is None or cb is None:
-        return False, "iki kolda da Kontrolü geçen (doğrulanmış) iş olmalı"
+        return False, dil.t("iki kolda da Kontrolü geçen (doğrulanmış) iş olmalı", cfg)
     points = 100 * (fb - fa)
     if points < ILK_TUR_ARTIS - 1e-9:
-        return False, f"ilk turda geçme {round(points):+d} puan değişti (en az +{ILK_TUR_ARTIS} gerekiyordu)"
+        return False, dil.t("ilk turda geçme {puan} puan değişti (en az +{esik} gerekiyordu)", cfg,
+                            puan=format(round(points), "+d"), esik=ILK_TUR_ARTIS)
     if cb > ca * (1 + MALIYET_ARTIS) + 1e-9:
         rise = round(100 * (cb / ca - 1)) if ca else None
-        return False, (f"doğrulanmış iş başına kullanım %{rise} arttı (en çok %{round(100 * MALIYET_ARTIS)})"
-                       if rise is not None else "doğrulanmış iş başına kullanım karşılaştırılamadı")
-    return True, (f"ilk turda geçme {round(points):+d} puan, doğrulanmış iş başına kullanım "
-                  f"{'%' + format(round(100 * (cb / ca - 1)), '+d') if ca else '—'}")
+        return False, (dil.t("doğrulanmış iş başına kullanım %{artis} arttı (en çok %{esik})", cfg, artis=rise,
+                             esik=round(100 * MALIYET_ARTIS))
+                       if rise is not None else dil.t("doğrulanmış iş başına kullanım karşılaştırılamadı", cfg))
+    return True, dil.t("ilk turda geçme {puan} puan, doğrulanmış iş başına kullanım {degisim}", cfg,
+                       puan=format(round(points), "+d"),
+                       degisim=("%" + format(round(100 * (cb / ca - 1)), "+d")) if ca else "—")
 
 
 # --- the cards ---
@@ -518,7 +522,7 @@ def _frontmatter(kind, state, now, extra=()):
 def _main_who(cfg, tier):
     tiers = model_secimi.conf(cfg).get(C.TIERS) or {}
     model = (tiers.get(names.canon(T, tier)) or {}).get(C.TIERS.MODEL) or ""
-    return model_secimi.who(model) or tier
+    return model_secimi.who(model, cfg) or tier
 
 
 def _research_note_exists(vault, note):
@@ -528,87 +532,106 @@ def _research_note_exists(vault, note):
 
 
 def proposal_card(cfg, vault, state, now):
-    t, n, adv = state["katman"], state["is_sayisi"], model_secimi.who(state["model"])
+    """The advisor proposal card (tur: danisman-onerisi), in cfg's display language."""
+    t, n, adv = state["katman"], state["is_sayisi"], model_secimi.who(state["model"], cfg)
     main = _main_who(cfg, t)
+    lang = dil.kod(cfg)
     arge = settings(cfg)["arge_notu"]
-    source = (f"Ar-Ge raporu [[{arge}]] (danışman bölümü). " if arge and _research_note_exists(vault, arge) else "")
-    body = (f"# Danışman denemesi: {t} işlerde {adv} danışman\n\n"
-            f"## {names.HEADINGS.QUESTION}\n{main} {t} işlerinde {adv} danışman denensin mi? \"Evet\" yazarsan sonraki {n} gerçek {t} işi "
-            f"sırayla iki kola ayrılır: A (danışmansız) ve B ({adv} danışmanlı). Başka bir şey yazarsan öneri kapanır.\n\n"
-            f"## Kanıt\n{source}Danışman, ana çalışanın karar anlarında (yaklaşım seçerken, tekrar eden hatada, işi "
-            "bitirmeden önce) tüm konuşmayı okuyup tavsiye veren daha güçlü bir çalışandır. Her danışman çağrısı tüm "
-            f"konuşmayı {adv} fiyatından, önbelleksiz okur; bu ana çalışanın kullanımına eklenir.\n\n"
-            f"## Ne olur\nOnaylarsan sonraki {n} {t} işi (deneme işleri, çalışanı elle seçilenler, kadro denemesindeki "
-            "işler ve bir üst katmana taşınan işler hariç) sırayla A, B, A, B … olarak çalışır; B işleri "
-            f"`--advisor {state['model']}` ile başlar ve her devamda da öyle sürer. Kullanım sınırı ve Kontrol kuralları aynen geçerli "
-            "(B işlerinin kullanımına danışman da girer). Hepsi bitince sunucu iki kolu karşılaştırır: B'nin Kontrol'ü "
-            f"ilk turda geçme oranı en az {ILK_TUR_ARTIS} puan yüksekse ve doğrulanmış iş başına kullanımı en çok "
-            f"%{round(100 * MALIYET_ARTIS)} fazlaysa ayrı bir kartla \"danışman kalıcı olsun mu?\" diye sorar; değilse "
-            "bırakılmasını önerir. Eşleme şimdilik değişmez. Fable için kullanım kredisi onayı yoksa oturum "
-            "danışmansız başlar; sonuç kartı bunu danışman çağrı sayısıyla gösterir.\n\n"
-            + model_secimi.related_pages())
+    source = (dil.t("Ar-Ge raporu [[{not_}]] (danışman bölümü). ", cfg, not_=arge)
+              if arge and _research_note_exists(vault, arge) else "")
+    v = dict(katman=t, n=n, danisman=adv, ana=main, model=state["model"], artis=ILK_TUR_ARTIS,
+             maliyet=round(100 * MALIYET_ARTIS))
+    body = ("# " + dil.t("Danışman denemesi: {katman} işlerde {danisman} danışman", cfg, **v) + "\n\n"
+            f"## {names.HEADINGS.QUESTION}\n" +
+            dil.t("{ana} {katman} işlerinde {danisman} danışman denensin mi? \"Evet\" yazarsan sonraki {n} gerçek "
+                  "{katman} işi sırayla iki kola ayrılır: A (danışmansız) ve B ({danisman} danışmanlı). Başka bir şey "
+                  "yazarsan öneri kapanır.", cfg, **v) + "\n\n"
+            f"## {names.label('EVIDENCE', lang)}\n{source}" +
+            dil.t("Danışman, ana çalışanın karar anlarında (yaklaşım seçerken, tekrar eden hatada, işi bitirmeden önce) "
+                  "tüm konuşmayı okuyup tavsiye veren daha güçlü bir çalışandır. Her danışman çağrısı tüm konuşmayı "
+                  "{danisman} fiyatından, önbelleksiz okur; bu ana çalışanın kullanımına eklenir.", cfg, **v) + "\n\n"
+            f"## {names.label('WHAT_HAPPENS', lang)}\n" +
+            dil.t("Onaylarsan sonraki {n} {katman} işi (deneme işleri, çalışanı elle seçilenler, kadro denemesindeki "
+                  "işler ve bir üst katmana taşınan işler hariç) sırayla A, B, A, B … olarak çalışır; B işleri "
+                  "`--advisor {model}` ile başlar ve her devamda da öyle sürer. Kullanım sınırı ve Kontrol kuralları "
+                  "aynen geçerli (B işlerinin kullanımına danışman da girer). Hepsi bitince sunucu iki kolu "
+                  "karşılaştırır: B'nin Kontrol'ü ilk turda geçme oranı en az {artis} puan yüksekse ve doğrulanmış iş "
+                  "başına kullanımı en çok %{maliyet} fazlaysa ayrı bir kartla \"danışman kalıcı olsun mu?\" diye "
+                  "sorar; değilse bırakılmasını önerir. Eşleme şimdilik değişmez. Fable için kullanım kredisi onayı "
+                  "yoksa oturum danışmansız başlar; sonuç kartı bunu danışman çağrı sayısıyla gösterir.", cfg, **v) +
+            "\n\n" + model_secimi.related_pages())
     return jobs.render(_frontmatter(PROPOSAL, state, now), body)
 
 
-def _pct(m):
-    return model_secimi._pct(m["ilk_tur_gecen"], m["ilk_tur_olculen"])
+def _pct(m, cfg="tr"):
+    return model_secimi._pct(m["ilk_tur_gecen"], m["ilk_tur_olculen"], cfg)
 
 
-def _advisor_text(d):
+def _advisor_text(d, cfg="tr"):
     if not d or not d.get("bilinen"):
-        return "bilinmiyor"
+        return dil.t("bilinmiyor", cfg)
     text = f"{d['cagri']}"
     if d.get("bilinmeyen"):
-        text += f" ({d['bilinmeyen']} işte bilinmiyor)"
+        text += dil.t(" ({n} işte bilinmiyor)", cfg, n=d["bilinmeyen"])
     return text
 
 
-def _errors_text(d):
+def _errors_text(d, cfg="tr"):
     codes = (d or {}).get("hata") or {}
-    return ", ".join(f"{k} ×{v}" for k, v in sorted(codes.items())) or "yok"
+    return ", ".join(f"{k} ×{v}" for k, v in sorted(codes.items())) or dil.t("yok", cfg)
 
 
-def result_card(state, now):
-    t, adv = state["katman"], model_secimi.who(state["model"])
+def result_card(state, now, cfg="tr"):
+    """The advisor pilot's result card (tur: danisman-pilot-sonucu), in cfg's display language."""
+    t, adv = state["katman"], model_secimi.who(state["model"], cfg)
     a, b, ok = state["sonuc"]["A"], state["sonuc"]["B"], state["basari"]
-    rows = [("İş sayısı (kontrolü çalışan)", f"{a['is_sayisi']} ({a['ilk_tur_olculen']})",
+    lang = dil.kod(cfg)
+    rows = [(dil.t("İş sayısı (kontrolü çalışan)", cfg), f"{a['is_sayisi']} ({a['ilk_tur_olculen']})",
              f"{b['is_sayisi']} ({b['ilk_tur_olculen']})"),
-            ("Kontrol ilk turda geçme", _pct(a), _pct(b)),
-            ("Yeniden iş (iş / tur)", f"{a['yeniden_is']} / {a['yeniden_is_turu']}",
+            (dil.t("Kontrol ilk turda geçme", cfg), _pct(a, cfg), _pct(b, cfg)),
+            (dil.t("Yeniden iş (iş / tur)", cfg), f"{a['yeniden_is']} / {a['yeniden_is_turu']}",
              f"{b['yeniden_is']} / {b['yeniden_is_turu']}"),
-            ("Bir üst katmana taşınan", f"{a['yukseltme']}/{a['is_sayisi']}", f"{b['yukseltme']}/{b['is_sayisi']}"),
-            ("Doğrulanmış iş başına kullanım", model_secimi._spend(a), model_secimi._spend(b)),
-            ("Danışman çağrısı", "—", _advisor_text(b.get("danisman"))),
-            ("Danışman hatası (unavailable vb.)", "—", _errors_text(b.get("danisman")))]
-    table = karne._table_head(("Ölçüt", "A (danışmansız)", f"B ({adv} danışman)")) + \
+            (dil.t("Bir üst katmana taşınan", cfg), f"{a['yukseltme']}/{a['is_sayisi']}",
+             f"{b['yukseltme']}/{b['is_sayisi']}"),
+            (dil.t("Doğrulanmış iş başına kullanım", cfg), model_secimi._spend(a, cfg), model_secimi._spend(b, cfg)),
+            (dil.t("Danışman çağrısı", cfg), "—", _advisor_text(b.get("danisman"), cfg)),
+            (dil.t("Danışman hatası (unavailable vb.)", cfg), "—", _errors_text(b.get("danisman"), cfg))]
+    table = karne._table_head((dil.t("Ölçüt", cfg), dil.t("A (danışmansız)", cfg),
+                               dil.t("B ({danisman} danışman)", cfg, danisman=adv))) + \
         "\n".join(f"| {x} | {y} | {z} |" for x, y, z in rows)
-    rule = (f"B'nin ilk turda geçme oranı en az {ILK_TUR_ARTIS} puan yüksek ve doğrulanmış iş başına kullanımı en çok "
-            f"%{round(100 * MALIYET_ARTIS)} fazla olmalı")
+    rule = dil.t("B'nin ilk turda geçme oranı en az {artis} puan yüksek ve doğrulanmış iş başına kullanımı en çok "
+                 "%{maliyet} fazla olmalı", cfg, artis=ILK_TUR_ARTIS, maliyet=round(100 * MALIYET_ARTIS))
     notes = []
     d = b.get("danisman") or {}
     if d.get("bilinen") and d.get("hic_cagrilmayan"):
-        notes.append(f"B kolunda {d['hic_cagrilmayan']} işte danışman hiç çağrılmadı (bağlanmamış olabilir).")
+        notes.append(dil.t("B kolunda {n} işte danışman hiç çağrılmadı (bağlanmamış olabilir).", cfg,
+                           n=d["hic_cagrilmayan"]))
     if (d.get("hata") or {}).get("unavailable"):
-        notes.append("Danışman bazı çağrılarda \"unavailable\" döndü.")
+        notes.append(dil.t("Danışman bazı çağrılarda \"unavailable\" döndü.", cfg))
     if d.get("cagri") and not d.get("iterasyon"):
-        notes.append("Danışman çağrılarının kullanımı oturum kaydında görünmedi; B'nin kullanımı eksik olabilir.")
+        notes.append(dil.t("Danışman çağrılarının kullanımı oturum kaydında görünmedi; B'nin kullanımı eksik "
+                           "olabilir.", cfg))
+    v = dict(katman=t, danisman=adv, neden=state["neden"], kural=rule, dosya=names.CONFIG_FILE,
+             anahtar=C.TIERS.ADVISOR, model=state["model"], not_=names.NOTE_PREFIXES.MAPPING_CHANGES)
     if ok:
-        question = (f"Danışman kalıcı olsun mu: {t} işler → {adv} danışman? \"Evet\" yazarsan bundan sonraki bütün {t} "
-                    "işleri danışmanla başlar; başka bir şey yazarsan danışman kullanılmaz.")
-        advice = f"Deneme başarılı ({state['neden']}; kural: {rule}). Danışmanın kalıcı olmasını öneriyorum."
-        then = (f"Onaylarsan sunucu `{names.CONFIG_FILE}`'da {t} katmanına `{C.TIERS.ADVISOR}: {state['model']}` yazar "
-                f"ve [[{names.NOTE_PREFIXES.MAPPING_CHANGES}]] notuna bir satır ekler. Geri dönüş otomatik değildir.")
+        question = dil.t("Danışman kalıcı olsun mu: {katman} işler → {danisman} danışman? \"Evet\" yazarsan bundan "
+                         "sonraki bütün {katman} işleri danışmanla başlar; başka bir şey yazarsan danışman "
+                         "kullanılmaz.", cfg, **v)
+        advice = dil.t("Deneme başarılı ({neden}; kural: {kural}). Danışmanın kalıcı olmasını öneriyorum.", cfg, **v)
+        then = dil.t("Onaylarsan sunucu `{dosya}`'da {katman} katmanına `{anahtar}: {model}` yazar ve [[{not_}]] "
+                     "notuna bir satır ekler. Geri dönüş otomatik değildir.", cfg, **v)
     else:
-        question = ("Deneme danışmanın değerini kanıtlamadı; danışman kullanılmayacak. Bu kartı kapatmak için \"tamam\" "
-                    "yazman yeterli; ne yazarsan yaz bir şey değişmez.")
-        advice = f"Deneme kanıtlamadı ({state['neden']}; kural: {rule}). Danışmanı bırakmayı öneriyorum."
-        then = f"Hiçbir şey değişmez: {t} işler danışmansız çalışmaya devam eder."
-    body = (f"# Danışman denemesi sonucu: {t} işlerde {adv} danışman\n\n"
+        question = dil.t("Deneme danışmanın değerini kanıtlamadı; danışman kullanılmayacak. Bu kartı kapatmak için "
+                         "\"tamam\" yazman yeterli; ne yazarsan yaz bir şey değişmez.", cfg)
+        advice = dil.t("Deneme kanıtlamadı ({neden}; kural: {kural}). Danışmanı bırakmayı öneriyorum.", cfg, **v)
+        then = dil.t("Hiçbir şey değişmez: {katman} işler danışmansız çalışmaya devam eder.", cfg, **v)
+    body = ("# " + dil.t("Danışman denemesi sonucu: {katman} işlerde {danisman} danışman", cfg, **v) + "\n\n"
             f"## {names.HEADINGS.QUESTION}\n{question}\n\n"
-            f"## Karşılaştırma\nA: {model_secimi._links(a['isler'])}. B: {model_secimi._links(b['isler'])}.\n\n"
+            f"## {names.label('COMPARISON', lang)}\nA: {model_secimi._links(a['isler'], cfg)}. "
+            f"B: {model_secimi._links(b['isler'], cfg)}.\n\n"
             f"{table}\n" + ("\n" + "\n".join(f"- {x}" for x in notes) + "\n" if notes else "") + "\n"
-            f"## Öneri\n{advice}\n\n"
-            f"## Ne olur\n{then}\n\n" + model_secimi.related_pages(state['oneri_notu'][:-3]))
+            f"## {names.label('RECOMMENDATION', lang)}\n{advice}\n\n"
+            f"## {names.label('WHAT_HAPPENS', lang)}\n{then}\n\n" + model_secimi.related_pages(state['oneri_notu'][:-3]))
     return jobs.render(_frontmatter(RESULT, state, now,
                                     ((names.FM_KEYS.SUCCESS, names.YESNO.YES if ok else names.YESNO.NO),)), body)
 
@@ -675,7 +698,7 @@ class Pilot:
             if note and not os.path.lexists(path):
                 try:  # its write failed after the state was saved: written again from the state
                     model_secimi._write_note(self.vault, note, result_card(state, _parse(state.get("sonuc_tarihi"))
-                                                                           or self.now()))
+                                                                           or self.now(), self.cfg))
                 except (OSError, Refused, model_secimi.Refused, KeyError) as e:
                     self.log(f"advisor result card {note} could not be written: {e}")
         if note and os.path.isfile(path):
@@ -724,12 +747,12 @@ class Pilot:
         escalated = model_secimi.escalated_jobs(self.vault)
         arms = {k: [e["is"] for e in entries if e.get("kol") == k] for k in ("A", "B")}
         result = {k: measure_arm(rows, events, escalated, job_names, self.durum_dir) for k, job_names in arms.items()}
-        ok, reason = success(result["A"], result["B"])
+        ok, reason = success(result["A"], result["B"], self.cfg)
         now = self.now()
         state.update(sonuc=result, basari=ok, neden=reason, durum="sonuc",
                      sonuc_notu=_note_name(self.vault, now, RESULT), sonuc_tarihi=_stamp(now))
         save(self.durum_dir, state)
-        model_secimi._write_note(self.vault, state["sonuc_notu"], result_card(state, now))
+        model_secimi._write_note(self.vault, state["sonuc_notu"], result_card(state, now, self.cfg))
         self.log(f"advisor pilot {state['kimlik']} finished ({'success' if ok else 'not proven'}: {reason})")
         return state["sonuc_notu"]
 

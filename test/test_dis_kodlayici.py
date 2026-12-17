@@ -444,7 +444,7 @@ class RunTest(Base):
         self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
         self.assertFalse([c for c in self.fake.calls() if c["args"][:1] == ["--bg"]])  # no Claude over its code
 
-    def test_in_an_english_office_the_stop_notice_is_english_and_the_note_stays_turkish(self):
+    def test_in_an_english_office_the_stop_notice_and_the_note_are_english(self):
         self.cfg[names.CONFIG.LANGUAGE] = "en"
         self.flag("aracsonralimit")
         name = self.start()
@@ -454,7 +454,8 @@ class RunTest(Base):
         self.assertIn(f"External coder ({MODEL}) stopped (", notice)
         self.assertIn("the folder holds code it wrote", notice)
         self.assertNotIn("klasörde", notice)
-        self.assertIn(f"Dış kodlayıcı ({MODEL}) durdu (", jobs.load(self.vault, name).body)
+        self.assertIn(f"External coder ({MODEL}) stopped (", jobs.load(self.vault, name).body)
+        self.assertNotIn("klasörde", jobs.load(self.vault, name).body)
 
     def test_no_automatic_escalation_over_its_code(self):
         name = self.add("--kontrol", "test -f yok.py", tier="kod")[names.OUTPUT_KEYS.JOB]

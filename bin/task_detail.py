@@ -65,6 +65,9 @@ def _unquote(text):
 KONTROL_HEAD = f"### {H.CHECK_EVIDENCE}"
 KONTROL_HEADS = tuple(f"### {h}" for h in names.heading_aliases(H.CHECK_EVIDENCE))  # every spelling opens a block
 QUOTE = re.compile(r"^> ?")
+# the evidence block's labels in either language (bin/kontrol.py evidence_block writes the office's)
+EXIT_LABELS = tuple(f"- {x}:" for x in names.label_aliases("EXIT_CODE"))
+DURATION_LABELS = tuple(f"- {x}:" for x in names.label_aliases("DURATION"))
 
 
 BLOCK_FENCES = 2  # an evidence block has two quoted fences: the command and the output (kontrol.evidence_block)
@@ -102,9 +105,9 @@ def _kontrol_block(lines):
     fences, exit_code, duration, i = [], "", "", 1
     while i < len(lines):
         line = lines[i]
-        if line.startswith("- Çıkış kodu:"):
+        if line.startswith(EXIT_LABELS):
             exit_code = line.split(":", 1)[1].strip()
-        elif line.startswith("- Süre:"):
+        elif line.startswith(DURATION_LABELS):
             duration = line.split(":", 1)[1].strip()
         elif line.startswith(">") and re.fullmatch(r"`{3,}", QUOTE.sub("", line)):
             fence, body = QUOTE.sub("", line), []

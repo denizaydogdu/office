@@ -150,8 +150,9 @@ COUNTER = "sayac.json"
 KINDS = (STEP.PLAN, STEP.PLAN_REVIEW, STEP.CODE, STEP.CODE_REVIEW, STEP.APPROVAL)
 KIND_TIER = {STEP.PLAN: T.PLANNING, STEP.PLAN_REVIEW: T.REVIEW, STEP.CODE: T.CODE, STEP.CODE_REVIEW: T.REVIEW,
              STEP.APPROVAL: ""}
-KIND_LABEL = {STEP.PLAN: "Plan", STEP.PLAN_REVIEW: "Plan incelemesi", STEP.CODE: "Kod",
-              STEP.CODE_REVIEW: "Kod incelemesi", STEP.APPROVAL: "Onay"}
+# Turkish sources (kind_label translates them): the step job's title and the group report's lines
+KIND_LABEL = {STEP.PLAN: dil.N_("Plan"), STEP.PLAN_REVIEW: dil.N_("Plan incelemesi"), STEP.CODE: dil.N_("Kod"),
+              STEP.CODE_REVIEW: dil.N_("Kod incelemesi"), STEP.APPROVAL: dil.N_("Onay")}
 WEIGHTS = {STEP.PLAN: 2, STEP.PLAN_REVIEW: 1, STEP.CODE: 4, STEP.CODE_REVIEW: 1, STEP.APPROVAL: 0}
 REVIEWS = (STEP.PLAN_REVIEW, STEP.CODE_REVIEW)
 EXECUTORS = ("codex", "claude")
@@ -708,8 +709,13 @@ def server_ready(durum_dir):
 
 # --- creating a workflow ---
 
-def _step_title(kind, title, round_no=1):
-    label = KIND_LABEL[kind] + (f" (tur {round_no})" if round_no > 1 else "")
+def kind_label(kind, cfg="tr"):
+    """A step kind's name in cfg's display language (bin/dil.py kod); an unknown kind as it is."""
+    return dil.t(KIND_LABEL[kind], cfg) if kind in KIND_LABEL else kind
+
+
+def _step_title(kind, title, round_no=1, cfg="tr"):
+    label = kind_label(kind, cfg) + (dil.t(" (tur {n})", cfg, n=round_no) if round_no > 1 else "")
     return f"{label}: {title}"[:launch.MAX_TITLE]
 
 
@@ -725,7 +731,7 @@ def _create_step(cfg, durum_dir, state, index, depends, now, round_no=1, executo
     its name."""
     step = state["adimlar"][index]
     kind = step["tur"]
-    title = _step_title(kind, state["baslik"], round_no)
+    title = _step_title(kind, state["baslik"], round_no, cfg)
     brief = _step_brief(state["brief"], kind)
     executor = executor or ("codex" if kind == STEP.CODE_REVIEW and step["yurutucu"] == "codex" else "")
     extra = {K.WORKFLOW: state["grup"], K.STEP: step["adim"], K.STEP_KIND: kind,
@@ -765,7 +771,7 @@ def _create_step(cfg, durum_dir, state, index, depends, now, round_no=1, executo
     except BaseException:  # never leave a step job the server could start as a plain job
         with contextlib.suppress(jobs.JobError, OSError):
             jobs.update(_vault(cfg), job.name, status=S.CANCELLED, fields={K.FINISHED: _stamp(now), K.SCORECARD: NO_SCORECARD},
-                        append_result="Akış adımı sunucuya tam kaydedilemedi; iptal edildi.")
+                        append_result=dil.t("Akış adımı sunucuya tam kaydedilemedi; iptal edildi.", cfg))
         raise
     return job.name
 
@@ -909,7 +915,7 @@ def create(cfg, durum_dir, template, project, title, brief, total=None, now=None
             for name in created:
                 with contextlib.suppress(jobs.JobError, OSError):
                     jobs.update(vault, name, status=S.CANCELLED, fields={K.FINISHED: _stamp(now), K.SCORECARD: NO_SCORECARD},
-                                append_result="Akış kurulamadı; bu adım iptal edildi.")
+                                append_result=dil.t("Akış kurulamadı; bu adım iptal edildi.", cfg))
             with contextlib.suppress(OSError):
                 shutil.rmtree(_dir(durum_dir, grup))
             raise launch.Refused(f"the workflow could not be created ({e}); nothing was started") from e
@@ -1236,67 +1242,71 @@ def _shown_path(path):
     return risk.shown_path(path)
 
 
-def _paths_arg(paths):
+def _paths_arg(paths, cfg="tr"):
     """The shell-quoted paths of a suggested command (the caller passes only paths without unsafe characters)."""
     shown = " ".join(shlex.quote(p) for p in paths[:ROLLBACK_FILES])
-    return shown + (f"   # +{len(paths) - ROLLBACK_FILES} dosya daha: listeyi `git status` ile tamamla"
-                    if len(paths) > ROLLBACK_FILES else "")
+    return shown + ("   # " + dil.t("+{n} dosya daha: listeyi `git status` ile tamamla", cfg,
+                                    n=len(paths) - ROLLBACK_FILES) if len(paths) > ROLLBACK_FILES else "")
 
 
 GIT_LITERAL = "git --literal-pathspecs"  # a file named `*`, `:!x` or `*.txt` is that file, never a pattern
 
 
-def rollback_text(info):
+def rollback_text(info, cfg="tr"):
     """The card's "Nasıl geri alınır" section from rollback_info(): the facts and suggested commands as TEXT only
     (marked: only the owner runs them; the office never does). Paths that were already modified or untracked when the kod
     step started (info["before"]) are never in a command; when that list is unknown every path is marked "taban'dan
-    önce de var olabilir". Deleting new files is only previewed (`git clean -n`): the deletion is the owner's own call."""
-    head = (f"**Öneri — yalnız {sahip.ad()} çalıştırır.** Ofis bu komutların hiçbirini çalıştırmaz; çalıştırmadan önce `git "
-            "status` ve `git diff` ile bak.")
+    önce de var olabilir". Deleting new files is only previewed (`git clean -n`): the deletion is the owner's own call.
+    In cfg's display language (bin/dil.py kod; the default stays Turkish)."""
+    head = dil.t("**Öneri — yalnız {sahip} çalıştırır.** Ofis bu komutların hiçbirini çalıştırmaz; çalıştırmadan önce "
+                 "`git status` ve `git diff` ile bak.", cfg, sahip=sahip.ad())
     if info.get("hata"):
-        return f"{head}\n\nGeri alma önerisi çıkarılamadı: {info['hata']}."
+        return f"{head}\n\n" + dil.t("Geri alma önerisi çıkarılamadı: {hata}.", cfg, hata=info["hata"])
     taban = info["taban"]
     before = info.get("before")
     known = before is not None
     earlier = set(before or ())
-    unsure = "" if known else " (taban'dan önce de var olabilir)"
-    lines = [head, "", f"- Taban commit: `{taban}` (kod adımı bunun üzerinde çalıştı)",
-             f"- Depo klasörü: {_shown_path(info['top'])}"]
+    unsure = "" if known else dil.t(" (taban'dan önce de var olabilir)", cfg)
+    lines = [head, "", dil.t("- Taban commit: `{taban}` (kod adımı bunun üzerinde çalıştı)", cfg, taban=taban),
+             dil.t("- Depo klasörü: {yol}", cfg, yol=_shown_path(info["top"]))]
     if not known:
-        lines.append("- Kod adımı başlarken klasörün durumu kaydedilmemiş (ya da çok fazla dosya vardı): aşağıdaki "
-                     "dosyaların bir kısmı taban'dan önce de değişmiş ya da var olabilir; komutlardan önce bak.")
+        lines.append(dil.t("- Kod adımı başlarken klasörün durumu kaydedilmemiş (ya da çok fazla dosya vardı): "
+                           "aşağıdaki dosyaların bir kısmı taban'dan önce de değişmiş ya da var olabilir; komutlardan "
+                           "önce bak.", cfg))
     if info["commits"]:
-        more = " (ilk 50'si listelendi; geri kalanı `git log` ile bak)" if info.get("commits_cut") else ""
-        lines.append(f"- Taban'dan bu yana {len(info['commits'])} commit var{more} (akış commit etmez; biri elle "
-                     "yapılmış):")
+        more = dil.t(" (ilk 50'si listelendi; geri kalanı `git log` ile bak)", cfg) if info.get("commits_cut") else ""
+        lines.append(dil.t("- Taban'dan bu yana {n} commit var{more} (akış commit etmez; biri elle yapılmış):", cfg,
+                           n=len(info["commits"]), more=more))
         lines += [f"  - `{sha[:12]}` {risk.one_line(' '.join(subject.split()))[:120]}"
                   for sha, subject in info["commits"]]
     else:
-        lines.append("- Taban'dan bu yana commit yok: bütün değişiklikler çalışma kopyasında, commit edilmemiş.")
-    label = {"M": "değişti", "A": "eklendi", "D": "silindi", "T": "türü değişti"}
+        lines.append(dil.t("- Taban'dan bu yana commit yok: bütün değişiklikler çalışma kopyasında, commit "
+                           "edilmemiş.", cfg))
+    label = {"M": dil.t("değişti", cfg), "A": dil.t("eklendi", cfg), "D": dil.t("silindi", cfg),
+             "T": dil.t("türü değişti", cfg)}
     mine = [(s, p) for s, p in info["changed"] if p not in earlier]
     if mine:
-        lines.append(f"- Taban'a göre değişen izlenen dosyalar ({len(mine)}){unsure}:")
+        lines.append(dil.t("- Taban'a göre değişen izlenen dosyalar ({n}){unsure}:", cfg, n=len(mine), unsure=unsure))
         lines += [f"  - {label.get(s, s)}: {_shown_path(p)}" for s, p in mine[:ROLLBACK_FILES]]
         if len(mine) > ROLLBACK_FILES:
-            lines.append(f"  - … ve {len(mine) - ROLLBACK_FILES} dosya daha")
+            lines.append(dil.t("  - … ve {n} dosya daha", cfg, n=len(mine) - ROLLBACK_FILES))
     else:
-        lines.append("- İzlenen dosyalarda bu işin değişikliği yok.")
+        lines.append(dil.t("- İzlenen dosyalarda bu işin değişikliği yok.", cfg))
     new = [p for p in info["untracked"] if p not in earlier]
     if new:
-        lines.append(f"- İzlenmeyen yeni dosyalar ({len(new)}){unsure}:")
+        lines.append(dil.t("- İzlenmeyen yeni dosyalar ({n}){unsure}:", cfg, n=len(new), unsure=unsure))
         lines += [f"  - {_shown_path(p)}" for p in new[:ROLLBACK_FILES]]
     kept = sorted({p for _, p in info["changed"] + info["uncommitted"] if p in earlier} |
                   {p for p in info["untracked"] if p in earlier})
     if kept:
-        lines.append(f"- Kod adımı başlamadan önce de değişmiş ya da izlenmeyen {len(kept)} dosya komutlara yazılmadı "
-                     "(geri alma senin önceki değişikliğini de silerdi; gerekirse elle bak):")
+        lines.append(dil.t("- Kod adımı başlamadan önce de değişmiş ya da izlenmeyen {n} dosya komutlara yazılmadı "
+                           "(geri alma senin önceki değişikliğini de silerdi; gerekirse elle bak):", cfg, n=len(kept)))
         lines += [f"  - {_shown_path(p)}" for p in kept[:ROLLBACK_FILES]]
     every = [p for _, p in info["changed"]] + [p for _, p in info["uncommitted"]] + info["untracked"]
     odd = len({p for p in every if risk.UNSAFE.search(p) and p not in earlier})
     if odd:
-        lines.append(f"- Adında kontrol ya da satır ayırıcı karakter olan {odd} dosya komutlara yazılmadı: onları elle "
-                     "geri al.")
+        lines.append(dil.t("- Adında kontrol ya da satır ayırıcı karakter olan {n} dosya komutlara yazılmadı: onları "
+                           "elle geri al.", cfg, n=odd))
     source = taban if not info["commits"] else "HEAD"
     safe = [(s, p) for s, p in info["uncommitted"] if not risk.UNSAFE.search(p) and p not in earlier]
     restore = [p for s, p in safe if s != "A"]
@@ -1306,27 +1316,30 @@ def rollback_text(info):
     hold = "" if known else "# "
     commands = [f"cd {shlex.quote(info['top'])}"]
     if restore:
-        commands.append(f"{hold}{GIT_LITERAL} restore --source {source} --staged --worktree -- {_paths_arg(restore)}"
-                        f"   # dosyaları {'taban commit' if source == taban else 'son commit'}'teki haline döndürür")
+        commands.append(f"{hold}{GIT_LITERAL} restore --source {source} --staged --worktree -- "
+                        f"{_paths_arg(restore, cfg)}   # " +
+                        (dil.t("dosyaları taban commit'teki haline döndürür", cfg) if source == taban
+                         else dil.t("dosyaları son commit'teki haline döndürür", cfg)))
     if added:
-        commands.append(f"{hold}{GIT_LITERAL} rm --cached -- {_paths_arg(added)}   # sonradan eklenen dosyaları "
-                        "izlemeden çıkarır (dosyalar yerinde kalır)")
+        commands.append(f"{hold}{GIT_LITERAL} rm --cached -- {_paths_arg(added, cfg)}   # " +
+                        dil.t("sonradan eklenen dosyaları izlemeden çıkarır (dosyalar yerinde kalır)", cfg))
     preview = untracked + [p for p in added if p not in untracked]
     if preview:
-        commands.append(f"{GIT_LITERAL} clean -n -- {_paths_arg(preview)}   # yalnız önizleme: silinecek yeni "
-                        "dosyaları listeler")
+        commands.append(f"{GIT_LITERAL} clean -n -- {_paths_arg(preview, cfg)}   # " +
+                        dil.t("yalnız önizleme: silinecek yeni dosyaları listeler", cfg))
     for sha, _ in info["commits"]:  # after the local changes (a revert refuses a dirty tree); newest first
-        commands.append(f"{hold}git revert --no-edit {sha}   # commit edilmiş işi geri alan yeni bir commit")
+        commands.append(f"{hold}git revert --no-edit {sha}   # " +
+                        dil.t("commit edilmiş işi geri alan yeni bir commit", cfg))
     if len(commands) == 1:
-        lines += ["", "Geri alınacak bir değişiklik görünmüyor."]
+        lines += ["", dil.t("Geri alınacak bir değişiklik görünmüyor.", cfg)]
         return "\n".join(lines)
-    title = f"Önerilen komutlar (metin; sırayla, yalnız {sahip.ad()}):" if known else \
-        ("Önerilen komutlar — DİKKAT: klasörün başlangıç durumu bilinmediği için dosya değiştiren satırlar yorum "
-         "(`#`) olarak yazıldı; her dosyaya bakmadan çalıştırma:")
+    title = dil.t("Önerilen komutlar (metin; sırayla, yalnız {sahip}):", cfg, sahip=sahip.ad()) if known else \
+        dil.t("Önerilen komutlar — DİKKAT: klasörün başlangıç durumu bilinmediği için dosya değiştiren satırlar yorum "
+              "(`#`) olarak yazıldı; her dosyaya bakmadan çalıştırma:", cfg)
     lines += ["", title, "", kontrol._quoted_fence("\n".join(commands))]
     if preview:
-        lines += ["", "Yeni dosyaları silmek ayrı bir karardır: önizlemenin listesine bakıp istersen kendin silersin "
-                      "(ofis silme komutu önermez)."]
+        lines += ["", dil.t("Yeni dosyaları silmek ayrı bir karardır: önizlemenin listesine bakıp istersen kendin "
+                            "silersin (ofis silme komutu önermez).", cfg)]
     return "\n".join(lines)
 
 
@@ -1455,11 +1468,11 @@ def _begin_codex(cfg, durum_dir, job_name, gate, now):
 
 # --- approval card ---
 
-def _fenced(text):
-    return kontrol._quoted_fence(text or "(yok)")
+def _fenced(text, cfg="tr"):
+    return kontrol._quoted_fence(text or dil.t("(yok)", cfg))
 
 
-def _cost_lines(durum_dir, state):
+def _cost_lines(durum_dir, state, cfg="tr"):
     """The approval card's Kullanım section: each step's recorded usage with its tokens ("182 bin token · API karşılığı ~$0.41"),
     the total with the known tokens and how many steps have no count (unknown tokens are left out, never 0)."""
     total, lines, unknown = 0.0, [], False
@@ -1484,95 +1497,104 @@ def _cost_lines(durum_dir, state):
                 total += hakem
                 data = denetci.load_round(durum_dir, name) or {}
                 kanit = data.get("kanit") if isinstance(data.get("kanit"), dict) else {}
-                who = ["hakem" if (data.get("hakem") or {}).get("durum") not in (None, "yok") else ""]
-                who.append("kanıt değerlendiricisi" if kanit.get("kaynak") == "kanit" and kanit.get("usd") else "")
-                who.append("güvenlik denetçisi" if data.get("guvenlik") else "")
-                who = " ve ".join(w for w in who if w) or "hakem"
-                lines.append(f"- [[{jobs.stem(name)}]] {step['tur']}: Codex (fiyat bilinmiyor)" +
-                             (f" + {who} {budget.spend_text(hakem, step_tokens)}" if hakem else ""))
+                who = [dil.t("hakem", cfg) if (data.get("hakem") or {}).get("durum") not in (None, "yok") else ""]
+                who.append(dil.t("kanıt değerlendiricisi", cfg) if kanit.get("kaynak") == "kanit" and kanit.get("usd")
+                           else "")
+                who.append(dil.t("güvenlik denetçisi", cfg) if data.get("guvenlik") else "")
+                who = dil.t(" ve ", cfg).join(w for w in who if w) or dil.t("hakem", cfg)
+                lines.append(f"- [[{jobs.stem(name)}]] {step['tur']}: " + dil.t("Codex (fiyat bilinmiyor)", cfg) +
+                             (f" + {who} {budget.spend_text(hakem, step_tokens, dil.kod(cfg))}" if hakem else ""))
                 continue
             try:
                 spent = float(rec.get(K.SPENT_USD) or 0)
             except ValueError:
                 spent = 0.0
             total += spent
-            lines.append(f"- [[{jobs.stem(name)}]] {step['tur']}: {budget.spend_text(spent, step_tokens)}")
+            lines.append(f"- [[{jobs.stem(name)}]] {step['tur']}: "
+                         f"{budget.spend_text(spent, step_tokens, dil.kod(cfg))}")
     known = tokens if missing < counted else None  # None when no step has a count
-    head = (f"- Toplam kayıtlı kullanım: {budget.spend_text(total, known)} (akış kullanım sınırı "
-            f"~${budget.usd(state['butce_usd'])} API karşılığı" + (f"; {missing} adımda token kayıtlı değil" if known is not None and
-                                                    missing else "") + ")"
-            + ("; Codex'in fiyatı bilinmiyor" if unknown else ""))
+    head = (dil.t("- Toplam kayıtlı kullanım: {kullanim} (akış kullanım sınırı ~${sinir} API karşılığı", cfg,
+                  kullanim=budget.spend_text(total, known, dil.kod(cfg)), sinir=budget.usd(state["butce_usd"]))
+            + (dil.t("; {n} adımda token kayıtlı değil", cfg, n=missing) if known is not None and missing else "")
+            + ")" + (dil.t("; Codex'in fiyatı bilinmiyor", cfg) if unknown else ""))
     return "\n".join([head] + lines), total
 
 
-def _review_lines(durum_dir, state):
+def _review_lines(durum_dir, state, cfg="tr"):
     review = _step(state, STEP.CODE_REVIEW)
     if review is None:
-        return "Bu akışta kod incelemesi adımı yok."
+        return dil.t("Bu akışta kod incelemesi adımı yok.", cfg)
     name = review["isler"][-1]
     verdict = state.get("kararlar", {}).get(name, {})
     executor = records.server_value(durum_dir, name, K.REVIEW_RUNNER) or "claude"
     rounds = state.get("inceleme_turu") or 1
-    lines = [f"- Karar: {V.APPROVE if review.get('karar') == OUTCOME_APPROVE else V.FIX if review.get('karar') else '—'}",
-             f"- Yürütücü: {executor}", f"- Tur: {rounds} tur"]
+    lines = [dil.t("- Karar: {karar}", cfg, karar=V.APPROVE if review.get("karar") == OUTCOME_APPROVE else V.FIX
+                   if review.get("karar") else "—"),
+             dil.t("- Yürütücü: {kim}", cfg, kim=executor), dil.t("- Tur: {n} tur", cfg, n=rounds)]
     plan_review = _step(state, STEP.PLAN_REVIEW)
     if plan_review:
         if plan_review.get("deniz"):
-            plan_verdict = f"{sahip.ad()} devam dedi"
+            plan_verdict = dil.t("{sahip} devam dedi", cfg, sahip=sahip.ad())
         else:
             plan_verdict = V.APPROVE if plan_review.get("karar") == OUTCOME_APPROVE else (plan_review.get("karar") or "—")
-        lines.append(f"- Plan incelemesi: {state.get('plan_turu', 1)} tur, {plan_verdict}")
+        lines.append(dil.t("- Plan incelemesi: {n} tur, {karar}", cfg, n=state.get("plan_turu", 1), karar=plan_verdict))
     if executor == "codex":
-        lines[1:2] = _panel_lines(durum_dir, name)
+        lines[1:2] = _panel_lines(durum_dir, name, cfg)
     found = verdict.get("bulgular") or []
     if review.get("deniz"):
-        lines.append(f"- {sahip.ad()} akış durduğunda devam dedi; açık bulgular aşağıda.")
+        lines.append(dil.t("- {sahip} akış durduğunda devam dedi; açık bulgular aşağıda.", cfg, sahip=sahip.ad()))
         shown = found
     else:
         shown = [f for f in found if f.startswith("MINOR")]
     if shown:
-        lines.append("- Bulgular (incelemenin kendi sözleri):")
-        lines.append(_quote("\n".join(shown), CARD_TEXT))
+        lines.append(dil.t("- Bulgular (incelemenin kendi sözleri):", cfg))
+        lines.append(_quote("\n".join(shown), CARD_TEXT, cfg))
     else:
-        lines.append("- MINOR bulgu yok.")
+        lines.append(dil.t("- MINOR bulgu yok.", cfg))
     return "\n".join(lines)
 
 
-def _panel_lines(durum_dir, name):
+def _panel_lines(durum_dir, name, cfg="tr"):
     """The card lines of a review panel round (bin/denetci.py): who reviewed with which result, the hakem, the findings
     it rejected (their words quoted: data)."""
     data = denetci.load_round(durum_dir, name)
     if not data:
-        return ["- Yürütücü: codex"]
+        return [dil.t("- Yürütücü: {kim}", cfg, kim="codex")]
     rows = [d for d in data.get("denetciler") or [] if isinstance(d, dict) and isinstance(d.get("ad"), str)]
     reviewer_names = ", ".join(d["ad"] for d in rows)
-    lines = [f"- Yürütücü: dış denetçi heyeti ({reviewer_names})" if len(rows) > 1 else f"- Yürütücü: {reviewer_names or 'codex'}"]
+    lines = [dil.t("- Yürütücü: dış denetçi heyeti ({kimler})", cfg, kimler=reviewer_names) if len(rows) > 1
+             else dil.t("- Yürütücü: {kim}", cfg, kim=reviewer_names or "codex")]
     for d in rows:
         if d.get("durum") == "karar":
-            lines.append(f"  - {d['ad']}: {d.get('karar')} ({_int(d.get('ciddi'))} ciddi bulgu, hakem/kural "
-                         f"{_int(d.get('gecerli'))} geçerli saydı)")
+            lines.append(f"  - {d['ad']}: {d.get('karar')} " +
+                         dil.t("({ciddi} ciddi bulgu, hakem/kural {gecerli} geçerli saydı)", cfg,
+                               ciddi=_int(d.get("ciddi")), gecerli=_int(d.get("gecerli"))))
         else:
-            lines.append(f"  - {d['ad']}: {denetci.STATUS_LABEL.get(d.get('durum'), d.get('durum'))}")
+            lines.append(f"  - {d['ad']}: {denetci.status_label(d.get('durum'), cfg)}")
     hakem = data.get("hakem") if isinstance(data.get("hakem"), dict) else {}
     if hakem.get("durum") == "tamam":
-        lines.append(f"- Hakem ({hakem.get('model')}): {_int(hakem.get('gecerli'))} geçerli, "
-                     f"{_int(hakem.get('gecersiz'))} geçersiz · ${budget.usd(hakem.get('usd') or 0)}")
+        lines.append(dil.t("- Hakem ({model}): {gecerli} geçerli, {gecersiz} geçersiz · ${usd}", cfg,
+                           model=hakem.get("model"), gecerli=_int(hakem.get("gecerli")),
+                           gecersiz=_int(hakem.get("gecersiz")), usd=budget.usd(hakem.get("usd") or 0)))
     elif hakem.get("durum") == "hata":
-        lines.append(f"- Hakem çalışmadı ({hakem.get('hata') or 'hata'}): {denetci.FALLBACK_RULE}.")
+        lines.append(dil.t("- Hakem çalışmadı ({hata}): {kural}.", cfg, hata=hakem.get("hata") or dil.t("hata", cfg),
+                           kural=dil.t(denetci.FALLBACK_RULE, cfg)))
     else:
-        lines.append("- Hakem çağrılmadı: hiçbir denetçi BLOCKER/MAJOR bulgu bildirmedi.")
+        lines.append(dil.t("- Hakem çağrılmadı: hiçbir denetçi BLOCKER/MAJOR bulgu bildirmedi.", cfg))
     if data.get("kural") == "hakem+yedek":
-        lines.append("- Hakemin değerlendirmediği bulgulara yedek kural uygulandı.")
+        lines.append(dil.t("- Hakemin değerlendirmediği bulgulara yedek kural uygulandı.", cfg))
     older = [r for r in data.get("onceden") or [] if isinstance(r, dict)]
+    because = dil.t("gerekçe", cfg)
     if older:
-        lines.append("- Önceden vardı (bu değişiklik getirmedi; kod oturumuna gönderilmedi, DÜZELT saymadı):")
-        lines.append(_quote("\n".join(f"{r.get('satir', '')} ({', '.join(r.get('denetciler') or [])}) — gerekçe: "
-                                      f"{r.get('neden', '')}" for r in older), CARD_TEXT))
+        lines.append(dil.t("- Önceden vardı (bu değişiklik getirmedi; kod oturumuna gönderilmedi, DÜZELT saymadı):",
+                           cfg))
+        lines.append(_quote("\n".join(f"{r.get('satir', '')} ({', '.join(r.get('denetciler') or [])}) — {because}: "
+                                      f"{r.get('neden', '')}" for r in older), CARD_TEXT, cfg))
     rejected = [r for r in data.get("reddedilen") or [] if isinstance(r, dict)]
     if rejected:
-        lines.append("- Hakem reddetti (sayılmadı; denetçinin ve hakemin kendi sözleri):")
-        lines.append(_quote("\n".join(f"{r.get('satir', '')} ({r.get('denetci', '')}) — gerekçe: {r.get('neden', '')}"
-                                      for r in rejected), CARD_TEXT))
+        lines.append(dil.t("- Hakem reddetti (sayılmadı; denetçinin ve hakemin kendi sözleri):", cfg))
+        lines.append(_quote("\n".join(f"{r.get('satir', '')} ({r.get('denetci', '')}) — {because}: "
+                                      f"{r.get('neden', '')}" for r in rejected), CARD_TEXT, cfg))
     return lines
 
 
@@ -1588,7 +1610,7 @@ def _card_risk(cfg, durum_dir, state, taban, data):
     """(level, reasons, hidden) for the card: the change as it is now (denetci.classify: bin/risk.py and the git state
     that could hide a change, read-only) or the level the last review recorded, whichever is higher; hidden = changed
     files git does not show."""
-    level, reasons, hidden = names.RISK.NORMAL, ["taban commit yok; risk sınıflandırılamadı"], []
+    level, reasons, hidden = names.RISK.NORMAL, [dil.t("taban commit yok; risk sınıflandırılamadı", cfg)], []
     try:
         root = launch.resolve_project(cfg, state["proje"])
     except launch.Refused:
@@ -1605,129 +1627,138 @@ def _card_risk(cfg, durum_dir, state, taban, data):
         if recorded in risk.LEVELS and risk.LEVELS.index(recorded) > risk.LEVELS.index(level):
             level = recorded
             reasons = [risk.one_line(r) for r in str(rec.get(K.RISK_REASONS) or "").split("; ") if r] or \
-                ["inceleme sırasında"]
+                [dil.t("inceleme sırasında", cfg)]
     return level, reasons, hidden
 
 
-def _risk_line(level, reasons, data):
-    head = f"**Risk: {risk.label(level)}** — {'; '.join(risk.one_line(r) for r in reasons)}."
+def _risk_line(level, reasons, data, cfg="tr"):
+    head = dil.t("**Risk: {seviye}** — {nedenler}.", cfg, seviye=risk.label(level, cfg),
+                 nedenler="; ".join(risk.reason_text(r, cfg) for r in reasons))
     if level == names.RISK.HIGH:
         security = (data or {}).get("guvenlik") or {}
         if (data or {}).get("derin") and security.get("durum") == "karar":
-            return (head + " Hassas bir yola dokunduğu için derin inceleme yapıldı: heyetin bütün denetçileri, "
-                    "güvenlik denetçisi ve (ciddi bulgu olduğunda) hakem. Onay yine yalnız senin açık onayınla verilir.")
-        why = "güvenlik denetçisi sonuç vermedi" if (data or {}).get("derin") else \
-            "son inceleme turu dış denetçi heyetiyle yapılmadı"
-        return head + f" Derin inceleme tamamlanamadı ({why}): değişikliğe kendin dikkatle bak."
+            return head + dil.t(" Hassas bir yola dokunduğu için derin inceleme yapıldı: heyetin bütün denetçileri, "
+                                "güvenlik denetçisi ve (ciddi bulgu olduğunda) hakem. Onay yine yalnız senin açık "
+                                "onayınla verilir.", cfg)
+        why = dil.t("güvenlik denetçisi sonuç vermedi", cfg) if (data or {}).get("derin") else \
+            dil.t("son inceleme turu dış denetçi heyetiyle yapılmadı", cfg)
+        return head + dil.t(" Derin inceleme tamamlanamadı ({neden}): değişikliğe kendin dikkatle bak.", cfg, neden=why)
     if level == names.RISK.LOW:
-        return head + " Hızlı inceleme: tek denetçi. Kontrol ve bu onay yine zorunlu."
+        return head + dil.t(" Hızlı inceleme: tek denetçi. Kontrol ve bu onay yine zorunlu.", cfg)
     return head
 
 
-def _security_section(data, level):
+def _security_section(data, level, cfg="tr"):
     """(the card's "Güvenlik" text, whether a confirmed security finding is still open)."""
     security = (data or {}).get("guvenlik")
     if not isinstance(security, dict):
         if level == names.RISK.HIGH:
-            return ("Güvenlik denetçisi bu incelemede çalışmadı (son inceleme turu dış denetçi heyetiyle yapılmadı): "
-                    "güvenlik incelemesi eksik.", False)
-        return (f"Güvenlik denetçisi bu incelemede çalışmadı (risk {risk.label(level)}; yüksek riskte ya da ofis.json "
-                "`guvenlik_denetcisi.her_zaman` açıkken çalışır).", False)
+            return (dil.t("Güvenlik denetçisi bu incelemede çalışmadı (son inceleme turu dış denetçi heyetiyle "
+                          "yapılmadı): güvenlik incelemesi eksik.", cfg), False)
+        return (dil.t("Güvenlik denetçisi bu incelemede çalışmadı (risk {seviye}; yüksek riskte ya da ofis.json "
+                      "`guvenlik_denetcisi.her_zaman` açıkken çalışır).", cfg, seviye=risk.label(level, cfg)), False)
     if security.get("durum") != "karar":
-        reason = security.get("hata") or denetci.STATUS_LABEL.get(security.get("durum"), security.get("durum"))
-        return f"Güvenlik denetçisi sonuç vermedi ({reason}): güvenlik incelemesi eksik.", False
+        reason = security.get("hata") or denetci.status_label(security.get("durum"), cfg)
+        return dil.t("Güvenlik denetçisi sonuç vermedi ({neden}): güvenlik incelemesi eksik.", cfg, neden=reason), False
 
     def listing(key):
         return [str(x) for x in security.get(key) or [] if isinstance(x, str)]
     opened = listing("acik")
-    lines = [f"- Güvenlik denetçisi: {security.get('karar') or '—'} · ${budget.usd(security.get('usd') or 0)}"]
+    lines = [dil.t("- Güvenlik denetçisi: {karar} · ${usd}", cfg, karar=security.get("karar") or "—",
+                   usd=budget.usd(security.get("usd") or 0))]
     if opened:
-        lines.append("- **Açık güvenlik bulgusu var — bu değişiklik bu haliyle onaylanmamalı.** Doğrulanmış bulgular "
-                     "(denetçinin kendi sözleri):")
-        lines.append(_quote("\n".join(opened), CARD_TEXT))
+        lines.append(dil.t("- **Açık güvenlik bulgusu var — bu değişiklik bu haliyle onaylanmamalı.** Doğrulanmış "
+                           "bulgular (denetçinin kendi sözleri):", cfg))
+        lines.append(_quote("\n".join(opened), CARD_TEXT, cfg))
     else:
-        lines.append("- Açık güvenlik bulgusu yok.")
-    for key, title in (("onceden", "Önceden vardı (bu değişiklik getirmedi)"), ("reddedilen", "Hakem reddetti"),
-                       ("minorler", "MINOR")):
+        lines.append(dil.t("- Açık güvenlik bulgusu yok.", cfg))
+    for key, title in (("onceden", dil.t("Önceden vardı (bu değişiklik getirmedi)", cfg)),
+                       ("reddedilen", dil.t("Hakem reddetti", cfg)), ("minorler", "MINOR")):
         found = listing(key)
         if found:
             lines.append(f"- {title}:")
-            lines.append(_quote("\n".join(found), CARD_TEXT))
+            lines.append(_quote("\n".join(found), CARD_TEXT, cfg))
     return "\n".join(lines), bool(opened)
 
 
-def _tested_text(durum_dir, state, result, data):
+def _tested_text(durum_dir, state, result, data, cfg="tr"):
     """The card's "Nasıl test edildi": the Kontrol run (command, exit code, duration, when) and one review summary."""
     if result:
-        lines = [f"- Kontrol: sunucu komutu proje klasöründe kendisi çalıştırdı → çıkış kodu {result['cikis']} · süre "
-                 f"{result['sure']} sn · son geçen çalıştırma {result['zaman']} (deneme {result['deneme']}). Komut:",
-                 "", _fenced(result["komut"]), "", "- Çıktının sonu:", "",
-                 _fenced(result.get("cikti") or "(çıktı yok)"), ""]
+        lines = [dil.t("- Kontrol: sunucu komutu proje klasöründe kendisi çalıştırdı → çıkış kodu {cikis} · süre {sure} "
+                       "sn · son geçen çalıştırma {zaman} (deneme {deneme}). Komut:", cfg, cikis=result["cikis"],
+                       sure=result["sure"], zaman=result["zaman"], deneme=result["deneme"]),
+                 "", _fenced(result["komut"], cfg), "", dil.t("- Çıktının sonu:", cfg), "",
+                 _fenced(result.get("cikti") or dil.t("(çıktı yok)", cfg), cfg), ""]
     else:
-        lines = ["- Kontrol: sunucuda geçmiş bir Kontrol kaydı yok."]
+        lines = [dil.t("- Kontrol: sunucuda geçmiş bir Kontrol kaydı yok.", cfg)]
     review = _step(state, STEP.CODE_REVIEW)
     if review is None:
-        return "\n".join(lines + ["- İnceleme: bu akışta kod incelemesi adımı yok."])
+        return "\n".join(lines + [dil.t("- İnceleme: bu akışta kod incelemesi adımı yok.", cfg)])
     verdict = V.APPROVE if review.get("karar") == OUTCOME_APPROVE else V.FIX if review.get("karar") else "—"
     rounds = state.get("inceleme_turu") or 1
     if data and data.get("sonuc") in ("onay", "duzelt"):
-        who = ", ".join(denetci.status_text(d) for d in data.get("denetciler") or []
+        who = ", ".join(denetci.status_text(d, cfg) for d in data.get("denetciler") or []
                         if isinstance(d, dict) and isinstance(d.get("ad"), str))
         hakem = data.get("hakem") if isinstance(data.get("hakem"), dict) else {}
-        judge = (f"hakem {_int(hakem.get('gecerli'))} geçerli / {_int(hakem.get('gecersiz'))} geçersiz"
-                 if hakem.get("durum") == "tamam" else "hakem çalışmadı (yedek kural)" if hakem.get("durum") == "hata"
-                 else "hakem çağrılmadı (ciddi bulgu yok)")
+        judge = (dil.t("hakem {gecerli} geçerli / {gecersiz} geçersiz", cfg, gecerli=_int(hakem.get("gecerli")),
+                       gecersiz=_int(hakem.get("gecersiz")))
+                 if hakem.get("durum") == "tamam" else dil.t("hakem çalışmadı (yedek kural)", cfg)
+                 if hakem.get("durum") == "hata" else dil.t("hakem çağrılmadı (ciddi bulgu yok)", cfg))
         security = data.get("guvenlik") if isinstance(data.get("guvenlik"), dict) else None
-        sec = ("güvenlik denetçisi çalışmadı" if security is None else
-               f"güvenlik denetçisi {len(security.get('acik') or [])} açık bulgu"
-               if security.get("durum") == "karar" else "güvenlik denetçisi sonuç vermedi")
-        lines.append(f"- İnceleme: dış denetçi heyeti ({who}); {judge}; {sec}; karar {verdict}; {rounds} tur.")
+        sec = (dil.t("güvenlik denetçisi çalışmadı", cfg) if security is None else
+               dil.t("güvenlik denetçisi {n} açık bulgu", cfg, n=len(security.get("acik") or []))
+               if security.get("durum") == "karar" else dil.t("güvenlik denetçisi sonuç vermedi", cfg))
+        lines.append(dil.t("- İnceleme: dış denetçi heyeti ({kimler}); {hakem}; {guvenlik}; karar {karar}; {n} tur.",
+                           cfg, kimler=who, hakem=judge, guvenlik=sec, karar=verdict, n=rounds))
     else:
         executor = records.server_value(durum_dir, review["isler"][-1], K.REVIEW_RUNNER) or "claude"
-        lines.append(f"- İnceleme: {executor}; karar {verdict}; {rounds} tur.")
+        lines.append(dil.t("- İnceleme: {kim}; karar {karar}; {n} tur.", cfg, kim=executor, karar=verdict, n=rounds))
     return "\n".join(lines)
 
 
-PROOF_TITLE = "Kontrol neyi kanıtladı / kanıtlamadı"
-DECISIONS_TITLE = "Ajanın kararları ve varsayımları"
-QUIZ_TITLE = "Kendini yokla (isteğe bağlı)"
-DECISIONS_HEAD = re.compile(r"(?i)verdi[gğ]im\s+kararlar\s+ve\s+varsay[iı]mlar")
+# the approval card's section headings (written in the office's language: names.in_lang; read in either)
+PROOF_TITLE = names.label("PROOF", "tr")
+DECISIONS_TITLE = names.label("AGENT_DECISIONS", "tr")
+QUIZ_TITLE = names.label("QUIZ", "tr")
+# the kod report's decisions heading, Turkish or English (names.HEADINGS.DECISIONS_ASSUMPTIONS in either language)
+DECISIONS_HEAD = re.compile(r"(?i)verdi[gğ]im\s+kararlar\s+ve\s+varsay[iı]mlar|decisions\s+and\s+assumptions")
 DECISIONS_MAX = 1500
 
 
-def _proof_section(data, level):
+def _proof_section(data, level, cfg="tr"):
     """The card's "Kontrol neyi kanıtladı / kanıtlamadı": the hakem's (or the kanıt pass's) two short lists, quoted as
     data; never invented — without them the card says it could not be judged, and why."""
     kanit = (data or {}).get("kanit") if isinstance((data or {}).get("kanit"), dict) else None
+    none = dil.t(denetci.PROOF_NONE, cfg)
     if kanit is None:
-        return (f"{denetci.PROOF_NONE} (son inceleme turu dış denetçi heyetiyle yapılmadı). Kontrol komutuna ve "
-                "değişikliğe kendin bak.")
+        return dil.t("{yok} (son inceleme turu dış denetçi heyetiyle yapılmadı). Kontrol komutuna ve değişikliğe kendin "
+                     "bak.", cfg, yok=none)
     if kanit.get("durum") == "atlandi" and (level == names.RISK.LOW or "düşük risk" in str(kanit.get("hata") or "")):
-        return ("Düşük riskli değişiklik: hızlı incelemede bu değerlendirme yapılmadı. Kontrol yukarıda; ne "
-                "çalıştırdığına kendin bak.")
+        return dil.t("Düşük riskli değişiklik: hızlı incelemede bu değerlendirme yapılmadı. Kontrol yukarıda; ne "
+                     "çalıştırdığına kendin bak.", cfg)
 
     def items(key):
         return [denetci._item(x) for x in kanit.get(key) or [] if isinstance(x, str) and denetci._item(x)]
     yes, no = items("kanitladi"), items("kanitlamadi")
     if kanit.get("durum") != "tamam" or not (yes or no):
-        why = str(kanit.get("hata") or "değerlendirme gelmedi")[:200]
-        return f"{denetci.PROOF_NONE} ({why}). Kontrol komutuna ve değişikliğe kendin bak."
+        why = str(kanit.get("hata") or dil.t("değerlendirme gelmedi", cfg))[:200]
+        return dil.t("{yok} ({neden}). Kontrol komutuna ve değişikliğe kendin bak.", cfg, yok=none, neden=why)
     # office vocabulary: the writer by its role ("Hakem (Uzman, Sonnet)"), never "model"
     model = str(kanit.get("model") or ((data or {}).get("hakem") or {}).get("model") or "")
     fam = next((f for f in karne.ROLES if f in model.lower()), "")
-    role = f" ({karne.ROLES[fam]}, {fam.capitalize()})" if fam else ""
-    who = (f"Hakem{role}" if kanit.get("kaynak") == "hakem" else
-           f"Kanıt değerlendiricisi{role}, hakemin ayarlarıyla tek çağrı,")
-    lines = [f"{who} Kontrol komutunu ve farkı okuyarak yazdı; bu bir değerlendirmedir, kanıt değildir (kendi sözleri, "
-             "veri):"]
-    lines.append("- Kanıtladı:")
-    lines.append(_quote("\n".join(f"- {x}" for x in yes) or "(madde yok)", CARD_TEXT))
-    lines.append("- Kanıtlamadı (elle bakılacaklar):")
-    lines.append(_quote("\n".join(f"- {x}" for x in no) or "(madde yok)", CARD_TEXT))
+    role = f" ({dil.t(karne.ROLES[fam], cfg)}, {fam.capitalize()})" if fam else ""
+    who = (dil.t("Hakem{rol}", cfg, rol=role) if kanit.get("kaynak") == "hakem" else
+           dil.t("Kanıt değerlendiricisi{rol}, hakemin ayarlarıyla tek çağrı,", cfg, rol=role))
+    lines = [dil.t("{kim} Kontrol komutunu ve farkı okuyarak yazdı; bu bir değerlendirmedir, kanıt değildir (kendi "
+                   "sözleri, veri):", cfg, kim=who)]
+    lines.append(dil.t("- Kanıtladı:", cfg))
+    lines.append(_quote("\n".join(f"- {x}" for x in yes) or dil.t("(madde yok)", cfg), CARD_TEXT, cfg))
+    lines.append(dil.t("- Kanıtlamadı (elle bakılacaklar):", cfg))
+    lines.append(_quote("\n".join(f"- {x}" for x in no) or dil.t("(madde yok)", cfg), CARD_TEXT, cfg))
     return "\n".join(lines)
 
 
-def decisions_text(report):
+def decisions_text(report, cfg="tr"):
     """The "Verdiğim kararlar ve varsayımlar" section of a kod report (the contract of bin/launch.py), or "": from its
     heading (any level, bold or plain, text after a colon kept) to the next heading."""
     lines = (report or "").splitlines()
@@ -1743,11 +1774,11 @@ def decisions_text(report):
             out.append(nxt)
         text = "\n".join(out).strip()
         if text:
-            return text[:DECISIONS_MAX] + ("\n(… kısaltıldı)" if len(text) > DECISIONS_MAX else "")
+            return text[:DECISIONS_MAX] + ("\n" + dil.t(TRIMMED, cfg) if len(text) > DECISIONS_MAX else "")
     return ""
 
 
-def _decisions_section(durum_dir, state):
+def _decisions_section(durum_dir, state, cfg="tr"):
     """The card's "Ajanın kararları ve varsayımları": from the kod job's bitti reports, newest first (a later report
     after a review round may leave it out), quoted as data."""
     kod = _step(state, STEP.CODE)
@@ -1756,16 +1787,16 @@ def _decisions_section(durum_dir, state):
         texts += [kontrol.load_report(durum_dir, n) for n in reversed(kod["isler"])]
         texts += [output_text(durum_dir, state["grup"], f) for f in reversed(kod.get("ciktilar") or [])]
     for text in texts:
-        found = decisions_text(text)
+        found = decisions_text(text, cfg)
         if found:
-            return ("Kod ajanının bitti raporundaki «Verdiğim kararlar ve varsayımlar» bölümü (ajanın kendi sözleri, "
-                    "veri):\n" + _quote(found, CARD_TEXT))
+            return dil.t("Kod ajanının bitti raporundaki «Verdiğim kararlar ve varsayımlar» bölümü (ajanın kendi sözleri, "
+                         "veri):", cfg) + "\n" + _quote(found, CARD_TEXT, cfg)
     if kod is None:
-        return "Bu akışta kod adımı yok."
-    return "Kod ajanı karar listesi vermedi (raporda «Verdiğim kararlar ve varsayımlar» bölümü yok)."
+        return dil.t("Bu akışta kod adımı yok.", cfg)
+    return dil.t("Kod ajanı karar listesi vermedi (raporda «Verdiğim kararlar ve varsayımlar» bölümü yok).", cfg)
 
 
-def _quiz_section(data):
+def _quiz_section(data, cfg="tr"):
     """The card's optional "Kendini yokla": the hakem's 2-3 questions, each answer in a collapsed Obsidian callout
     (the page shows it behind "Cevabı göster"). "" when there is no quiz."""
     quiz = [q for q in (data or {}).get("sinav") or [] if isinstance(q, dict)]
@@ -1776,9 +1807,12 @@ def _quiz_section(data):
             rows.append((soru, cevap))
     if not rows:
         return ""
-    out = ["Cevaplamak zorunlu değil; onay için gerekmez. Soruları hakem farka bakarak yazdı (kendi sözleri, veri)."]
+    out = [dil.t("Cevaplamak zorunlu değil; onay için gerekmez. Soruları hakem farka bakarak yazdı (kendi sözleri, "
+                 "veri).", cfg)]
+    lang = dil.kod(cfg)  # the labels bin/state.py quiz reads back (names.NOTE_LABELS, either language)
+    question, answer = names.label("QUIZ_QUESTION", lang), names.label("QUIZ_ANSWER", lang)
     for i, (soru, cevap) in enumerate(rows, start=1):
-        out += ["", f"**Soru {i}.** {soru}", "> [!note]- Cevap", f"> {kontrol.no_callout(cevap)}"]
+        out += ["", f"**{question} {i}.** {soru}", f"> [!note]- {answer}", f"> {kontrol.no_callout(cevap)}"]
     return "\n".join(out)
 
 
@@ -1805,8 +1839,8 @@ def findings_message(stem, rounds, body, grouped):
 
 
 def approval_question(title, template, steps, cfg=None):
-    """(the card's title word, its question paragraph after the risk line): the title word and the question follow the
-    office's language (cfg's, else office.json `language`); the rest of the card is a vault note (Turkish for now)."""
+    """(the card's title word, its question paragraph after the risk line), in the office's language (cfg's, else
+    office.json `language`), like the rest of the card."""
     if dil.kod(cfg if isinstance(cfg, dict) else None) == "en":
         return "Approval", (f"The workflow «{title}» has finished ({template}, {steps} steps). Do you approve the "
                             "changes? Nothing was committed or pushed. If you write \"I approve\" the workflow closes "
@@ -1825,19 +1859,22 @@ def approval_card(cfg, durum_dir, state, job_name, now):
     if not plan_file and plan_step and plan_step["ciktilar"]:
         plan_file = plan_step["ciktilar"][-1]
     plan = output_text(durum_dir, grup, plan_file) if plan_file else ""
-    plan_text = (DATA_SENTENCE + "\n" + _quote(plan, CARD_PLAN)) if plan else "Plan adımı yok (küçük iş)."
+    en = dil.kod(cfg if isinstance(cfg, dict) else None) == "en"
+    lang = "en" if en else "tr"
+    plan_text = ((DATA_SENTENCE_EN if en else DATA_SENTENCE) + "\n" + _quote(plan, CARD_PLAN, lang)) if plan else \
+        dil.t("Plan adımı yok (küçük iş).", lang)
     kod = _step(state, STEP.CODE)
     result = kontrol.load_result(durum_dir, kod["isler"][-1]) if kod and kod["isler"] else None
     taban = _taban_of(durum_dir, state)
     stat = diff_stat(cfg, project, taban)
-    change = (f"`git diff --stat {taban[:12]}` (proje klasöründe, sunucu salt okunur çalıştırdı):\n\n" if taban else "") + \
-        _fenced(stat)
-    costs, _ = _cost_lines(durum_dir, state)
+    change = (dil.t("`git diff --stat {taban}` (proje klasöründe, sunucu salt okunur çalıştırdı):", lang,
+                    taban=taban[:12]) + "\n\n" if taban else "") + _fenced(stat, lang)
+    costs, _ = _cost_lines(durum_dir, state, lang)
     round_data = _last_round(durum_dir, state)
     level, reasons, hidden = _card_risk(cfg, durum_dir, state, taban, round_data)
-    security_text, security_open = _security_section(round_data, level)
-    quiz = _quiz_section(round_data)
-    undo = rollback_text(rollback_info(cfg, project, taban, _taban_dirty(durum_dir, state), hidden=hidden))
+    security_text, security_open = _security_section(round_data, level, lang)
+    quiz = _quiz_section(round_data, lang)
+    undo = rollback_text(rollback_info(cfg, project, taban, _taban_dirty(durum_dir, state), hidden=hidden), lang)
     lines = [f"{K.TAGS}: [{names.TAGS.OFFICE}, {names.TAGS.DECISION}, {project}]"]
     for key, value in ((K.PROJECT, project), (K.STATUS, names.CARD_STATUS.PENDING), (K.ASKED, _stamp(now)),
                        (K.KIND, names.KIND.WORKFLOW_APPROVAL), (K.WORKFLOW, grup), (K.JOB, job_name),
@@ -1846,23 +1883,26 @@ def approval_card(cfg, durum_dir, state, job_name, now):
     if security_open:  # the page: this card does not look approvable
         jobs._set_line(lines, K.SECURITY, names.SECURITY_STATE.OPEN_FINDING)
     links = "\n".join(f"- [[{jobs.stem(n)}]]" for n in _all_jobs(state))
-    blocked = ("**Açık güvenlik bulgusu var: bu değişiklik bu haliyle onaylanmamalı** (ayrıntı: Güvenlik bölümü). "
-               if security_open else "")
+    blocked = (dil.t("**Açık güvenlik bulgusu var: bu değişiklik bu haliyle onaylanmamalı** (ayrıntı: Güvenlik "
+                     "bölümü). ", lang) if security_open else "")
     word, question = approval_question(state['baslik'], state['sablon'], len(state['adimlar']), cfg)
+
+    def head(attr):  # a section heading in the office's language (bin/state.py reads either)
+        return names.label(attr, lang)
     body = (f"# {project} — {word}: {state['baslik']}\n\n"
-            f"## {names.HEADINGS.QUESTION}\n{_risk_line(level, reasons, round_data)}\n\n{blocked}"
+            f"## {names.HEADINGS.QUESTION}\n{_risk_line(level, reasons, round_data, lang)}\n\n{blocked}"
             f"{question}\n\n"
-            f"## Nasıl test edildi\n{_tested_text(durum_dir, state, result, round_data)}\n\n"
-            f"## {PROOF_TITLE}\n{_proof_section(round_data, level)}\n\n"
-            f"## {DECISIONS_TITLE}\n{_decisions_section(durum_dir, state)}\n\n"
-            f"## Değişiklik özeti\n{change}\n\n"
-            f"## İnceleme\n{_review_lines(durum_dir, state)}\n\n"
-            f"## Güvenlik\n{security_text}\n\n"
-            f"## Nasıl geri alınır\n{undo}\n\n"
-            f"## Plan özeti\n{plan_text}\n\n"
-            f"## Kullanım\n{costs}\n\n" + (f"## {QUIZ_TITLE}\n{quiz}\n\n" if quiz else "") +
-            f"## Commit\nHiçbir şey commit edilmedi, push yapılmadı. Commit ve push kararı {sahip.in_()}; ofis bunu kendisi "
-            "yapmaz.\n\n"
+            f"## {head('HOW_TESTED')}\n{_tested_text(durum_dir, state, result, round_data, lang)}\n\n"
+            f"## {head('PROOF')}\n{_proof_section(round_data, level, lang)}\n\n"
+            f"## {head('AGENT_DECISIONS')}\n{_decisions_section(durum_dir, state, lang)}\n\n"
+            f"## {head('CHANGE_SUMMARY')}\n{change}\n\n"
+            f"## {head('REVIEW')}\n{_review_lines(durum_dir, state, lang)}\n\n"
+            f"## {head('SECURITY')}\n{security_text}\n\n"
+            f"## {head('UNDO')}\n{undo}\n\n"
+            f"## {head('PLAN_SUMMARY')}\n{plan_text}\n\n"
+            f"## {head('USAGE')}\n{costs}\n\n" + (f"## {head('QUIZ')}\n{quiz}\n\n" if quiz else "") +
+            "## Commit\n" + dil.t("Hiçbir şey commit edilmedi, push yapılmadı. Commit ve push kararı {sahip_in}; ofis "
+                                  "bunu kendisi yapmaz.", lang, sahip_in=sahip.dilde("in", lang)) + "\n\n"
             f"## {names.HEADINGS.RELATED_PAGES}\n{links}\n- [[{names.VAULT_FOLDER}/README]]\n")
     return name, jobs.render(lines, body)
 
@@ -1902,13 +1942,15 @@ def answer_approval(cfg, durum_dir, note, meta, answer, now):
     if approved:
         job = jobs.update(vault, job_name, status=S.DONE, expect=(S.AWAITING_DECISION,),
                           fields={K.FINISHED: _stamp(now), K.SCORECARD: NO_SCORECARD},
-                          append_result=f"{sahip.ad()} onayladı ([[{note[:-3]}]]):\n{_quote(answer)}")
+                          append_result=dil.t("{sahip} onayladı ([[{kart}]]):", cfg, sahip=sahip.ad(), kart=note[:-3])
+                          + f"\n{_quote(answer, cfg=cfg)}")
         state["durum"], state["sonuc"] = DONE, APPROVED
     else:
         job = jobs.update(vault, job_name, status=S.STUCK, expect=(S.AWAITING_DECISION,),
                           fields={K.FINISHED: _stamp(now), K.SCORECARD: NO_SCORECARD},
-                          append_result=f"{sahip.ad()} onaylamadı ya da başka bir şey istedi ([[{note[:-3]}]]); CEO ele "
-                                        f"alacak:\n{_quote(answer)}")
+                          append_result=dil.t("{sahip} onaylamadı ya da başka bir şey istedi ([[{kart}]]); CEO ele "
+                                              "alacak:", cfg, sahip=sahip.ad(), kart=note[:-3])
+                          + f"\n{_quote(answer, cfg=cfg)}")
         state["durum"], state["sonuc"] = CEO_STATE, CEO_STATE
         # an approval answer that was not a plain approval is a correction (ADR §7); never stops the answer
         try:
@@ -1968,7 +2010,8 @@ def decide(cfg, durum_dir, grup, decision, now):
             if records.server_value(durum_dir, name, K.STEP_KIND) == STEP.APPROVAL:
                 fields[K.SCORECARD] = NO_SCORECARD
             jobs.update(vault, name, status=S.CANCELLED, fields=fields, expect=(S.QUEUED,) + jobs.ACTIVE_STATUSES,
-                        append_result=f"Akış iptal edildi ({sahip.in_()} kararı).")
+                        append_result=dil.t("Akış iptal edildi ({sahip_in} kararı).", cfg,
+                                            sahip_in=sahip.dilde("in", cfg)))
             cancelled.append(name)
             session = records.server_value(durum_dir, name, K.SESSION)
             if session and job.meta.get(K.STATUS) != S.QUEUED:
@@ -2257,7 +2300,8 @@ class Engine:
                 jobs.update(self.vault, kod_name, status=S.RUNNING, expect=(S.DONE,),
                             fields={K.FINISHED: "", K.SCORECARD: "", K.CHECK_ATTEMPT: 0, K.CHECK_RESULT: "",
                                     K.REVIEW_ROUNDS: rounds},
-                            append_result=f"Kod incelemesi (tur {rounds}) düzeltme istedi; bulgular oturuma gönderildi.")
+                            append_result=dil.t("Kod incelemesi (tur {n}) düzeltme istedi; bulgular oturuma "
+                                                "gönderildi.", self.cfg, n=rounds))
         records.update(self.durum_dir, kod_name, {K.REVIEW_ROUNDS: rounds}, create=False)
         executor = records.server_value(self.durum_dir, review_name, K.REVIEW_RUNNER)
         inherit = executor if executor.startswith("claude (codex yok") else None
@@ -3093,8 +3137,8 @@ class DenetciHeyeti:
             with records.mirrored(self.durum_dir, name, {K.MODEL: model, K.EFFORT: "",
                                                          K.CHECK_RESULT: names.CHECK_RESULT.NONE}):
                 jobs.update(self.vault, name, status=S.DONE, expect=(S.IN_REVIEW,), fields=note,
-                            append_result="Dış denetçi heyetinin incelemesi (salt okunur):\n" +
-                                          _quote(kontrol._tail(text, kontrol.OUTPUT_TAIL)))
+                            append_result=dil.t("Dış denetçi heyetinin incelemesi (salt okunur):", self.cfg) + "\n" +
+                                          _quote(kontrol._tail(text, kontrol.OUTPUT_TAIL), cfg=self.cfg))
         self.log(f"the panel reviewed {name}")
         if self.on_finish:
             self.on_finish()
@@ -3128,8 +3172,8 @@ class DenetciHeyeti:
             records.update(self.durum_dir, name, fields, create=False)
             jobs.update(self.vault, name, status=S.QUEUED, expect=(S.IN_REVIEW,),
                         fields=note,
-                        append_result=f"Dış denetçi heyeti karar veremedi ({reason}); inceleme Claude ile (inceleme "
-                                      "katmanı) yapılacak.")
+                        append_result=dil.t("Dış denetçi heyeti karar veremedi ({neden}); inceleme Claude ile "
+                                            "(inceleme katmanı) yapılacak.", self.cfg, neden=reason))
         self.log(f"{name}: {value}")
 
 

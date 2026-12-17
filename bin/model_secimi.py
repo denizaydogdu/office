@@ -75,7 +75,7 @@ OPEN = ("oneri", "pilot", "sonuc")
 PROPOSAL, RESULT = names.KIND.MODEL_PROPOSAL, names.KIND.MODEL_PILOT_RESULT
 SYSTEM_PREFIX = names.PREFIXES.SYSTEM
 TIER_NAME = re.compile(r"[a-z0-9-]{1,40}")
-DIRECTION_TR = {"asagi": "daha ucuz modele", "yukari": "daha güçlü modele"}
+DIRECTION_TR = {"asagi": dil.N_("daha ucuz modele"), "yukari": dil.N_("daha güçlü modele")}  # dil.t(…, cfg)
 MAX_LINKS = 20
 REMIND_AFTER = timedelta(days=3)  # a model card unanswered / a pilot job not started: the first reminder
 REMIND_EVERY = timedelta(days=7)  # then at most one reminder per this while it stays so
@@ -207,8 +207,9 @@ def _ratio(hits, total):
     return hits / total if total else None
 
 
-def verdict(m, model, s):
-    """(yon, target model, reason) or None, for the measured rows of one project × tier × model."""
+def verdict(m, model, s, cfg="tr"):
+    """(yon, target model, reason) or None, for the measured rows of one project × tier × model. The reason (shown on
+    the proposal card) is in cfg's display language."""
     if m["ilk_tur_olculen"] < s["min_is"]:
         return None
     first = _ratio(m["ilk_tur_gecen"], m["ilk_tur_olculen"])
@@ -216,15 +217,18 @@ def verdict(m, model, s):
     escalation = _ratio(m["yukseltme"], m["is_sayisi"]) or 0.0
     down, up = neighbour(model, "asagi"), neighbour(model, "yukari")
     if first >= s["asagi_ilk_tur"] and rework <= s["asagi_yeniden_is"] and m["yukseltme"] == 0 and down:
-        return "asagi", down, (f"ilk turda geçme %{round(100 * first)} (eşik %{round(100 * s['asagi_ilk_tur'])}), "
-                               f"yeniden iş %{round(100 * rework)} (eşik %{round(100 * s['asagi_yeniden_is'])}), "
-                               "yükseltme yok")
+        return "asagi", down, dil.t("ilk turda geçme %{ilk} (eşik %{ilk_esik}), yeniden iş %{yeniden} (eşik "
+                                    "%{yeniden_esik}), yükseltme yok", cfg, ilk=round(100 * first),
+                                    ilk_esik=round(100 * s["asagi_ilk_tur"]), yeniden=round(100 * rework),
+                                    yeniden_esik=round(100 * s["asagi_yeniden_is"]))
     if (first < s["yukari_ilk_tur"] or escalation >= s["yukari_yukseltme"]) and up:
         parts = []
         if first < s["yukari_ilk_tur"]:
-            parts.append(f"ilk turda geçme %{round(100 * first)} (eşik %{round(100 * s['yukari_ilk_tur'])} altı)")
+            parts.append(dil.t("ilk turda geçme %{ilk} (eşik %{esik} altı)", cfg, ilk=round(100 * first),
+                               esik=round(100 * s["yukari_ilk_tur"])))
         if escalation >= s["yukari_yukseltme"]:
-            parts.append(f"yükseltme oranı %{round(100 * escalation)} (eşik %{round(100 * s['yukari_yukseltme'])})")
+            parts.append(dil.t("yükseltme oranı %{oran} (eşik %{esik})", cfg, oran=round(100 * escalation),
+                               esik=round(100 * s["yukari_yukseltme"])))
         return "yukari", up, ", ".join(parts)
     return None
 
@@ -242,7 +246,7 @@ def baseline_rows(rows, project, tier, model, source_of):
 NOT_EVIDENCE = (names.MODEL_SOURCE.MANUAL, names.MODEL_SOURCE.QUOTA, names.MODEL_SOURCE.EXTERNAL)
 
 
-def candidates(rows, events, escalated, source_of, current, s, blocked):
+def candidates(rows, events, escalated, source_of, current, s, blocked, cfg="tr"):
     """The proposals the rows support. current(project, tier) -> (model, effort) of the mapping; blocked(project,
     tier) -> True while a cycle is open or too few new rows came after the last one. Pure: no file access except
     through the callables."""
@@ -258,7 +262,7 @@ def candidates(rows, events, escalated, source_of, current, s, blocked):
         if not evidence:
             continue
         m = measure(evidence, events, escalated)
-        found = verdict(m, model, s)
+        found = verdict(m, model, s, cfg)
         if not found:
             continue
         direction, target, reason = found
@@ -501,36 +505,43 @@ def _write_note(vault, name, text):
     jobs._write_atomic(path, text)
 
 
-def _pct(hits, total):
-    return f"%{round(100 * hits / total)} ({hits}/{total})" if total else "—"
+def _pct(hits, total, cfg="tr"):
+    """"%40 (2/5)" on a Turkish card, "40% (2/5)" on an English one; "—" without a total."""
+    if not total:
+        return "—"
+    n = round(100 * hits / total)
+    return f"{n}% ({hits}/{total})" if dil.kod(cfg) == "en" else f"%{n} ({hits}/{total})"
 
 
 def _usd(value):
     return "—" if value is None else f"${value:.4f}"
 
 
-def _spend(m):
+def _spend(m, cfg="tr"):
     """The verified cost per job with its token twin ("$0.2700 · 182 bin token"); evidence stored before tokens, or
     with unknown tokens, shows the dollars alone (never "0 token")."""
     value = _usd(m.get("dogrulanmis_is_basina_usd"))
-    tokens = budget.token_text(m.get("dogrulanmis_is_basina_token"))
+    en = dil.kod(cfg) == "en"
+    tokens = (budget.token_text_en if en else budget.token_text)(m.get("dogrulanmis_is_basina_token"))
     if value == "—":
         return value
-    return f"{tokens} · API karşılığı ~{value}" if tokens else f"API karşılığı ~{value}"
+    shown = dil.t("API karşılığı ~{usd}", cfg, usd=value)
+    return f"{tokens} · {shown}" if tokens else shown
 
 
-def evidence_lines(m):
-    return [f"- İş sayısı: {m['is_sayisi']} (kontrolü çalışan: {m['ilk_tur_olculen']})",
-            f"- Kontrol ilk turda geçme: {_pct(m['ilk_tur_gecen'], m['ilk_tur_olculen'])}",
-            f"- Yeniden iş oranı: {_pct(m['yeniden_is'], m['is_sayisi'])}",
-            f"- Bir üst katmana taşınan: {m['yukseltme']}/{m['is_sayisi']}",
-            f"- Doğrulanmış iş başına kullanım: {_spend(m)}"]
+def evidence_lines(m, cfg="tr"):
+    return [dil.t("- İş sayısı: {n} (kontrolü çalışan: {olculen})", cfg, n=m["is_sayisi"], olculen=m["ilk_tur_olculen"]),
+            dil.t("- Kontrol ilk turda geçme: {oran}", cfg, oran=_pct(m["ilk_tur_gecen"], m["ilk_tur_olculen"], cfg)),
+            dil.t("- Yeniden iş oranı: {oran}", cfg, oran=_pct(m["yeniden_is"], m["is_sayisi"], cfg)),
+            dil.t("- Bir üst katmana taşınan: {n}/{toplam}", cfg, n=m["yukseltme"], toplam=m["is_sayisi"]),
+            dil.t("- Doğrulanmış iş başına kullanım: {kullanim}", cfg, kullanim=_spend(m, cfg))]
 
 
-def _links(stems):
+def _links(stems, cfg="tr"):
     shown = [f"[[{s}]]" for s in stems[:MAX_LINKS] if s]
     more = len(stems) - len(shown)
-    return ", ".join(shown) + (f" ve {more} iş daha" if more > 0 else "") if shown else "(yok)"
+    return ", ".join(shown) + (dil.t(" ve {n} iş daha", cfg, n=more) if more > 0 else "") if shown else \
+        dil.t("(yok)", cfg)
 
 
 def _frontmatter(project, kind, state, now, extra=()):
@@ -554,67 +565,84 @@ def related_pages(*links):
 
 def who(model, cfg="tr"):
     """Office vocabulary for the owner (2026-11-11): "sonnet" -> "Uzman (Sonnet)"; an unknown id as it is. cfg in
-    English (bin/dil.py kod, the CEO notices): "Specialist (Sonnet)"; the default stays Turkish (the cards)."""
+    English (bin/dil.py kod, the CEO notices and the cards): "Specialist (Sonnet)"; the default stays Turkish."""
     model = str(model or "")
     fam = next((f for f in karne.ROLES if f in model.lower()), "")
     return f"{dil.t(karne.ROLES[fam], cfg)} ({model[:1].upper()}{model[1:]})" if fam else model
 
 
-def proposal_card(state, now, s):
-    """The text of a proposal card (tur: model-onerisi). Display text names workers by role (who); the frontmatter
-    keeps the model ids."""
+def proposal_card(state, now, s, cfg="tr"):
+    """The text of a proposal card (tur: model-onerisi), in cfg's display language. Display text names workers by
+    role (who); the frontmatter keeps the model ids."""
     p, t, n = state["proje"], state["katman"], s["pilot_is"]
-    cur, to = who(state["mevcut_model"]), who(state["onerilen_model"])
+    cur, to = who(state["mevcut_model"], cfg), who(state["onerilen_model"], cfg)
     m = state["kanit"]
-    body = (f"# {p} — Kadro önerisi: {t} işler ({cur} → {to})\n\n"
-            f"## {names.HEADINGS.QUESTION}\n{p}'de {t} işler için sonraki {n} iş {cur} yerine {to} ile denensin mi? \"Evet\" yazarsan "
-            "deneme (pilot) başlar; başka bir şey yazarsan öneri kapanır ve bir süre yeniden sorulmaz.\n\n"
-            f"## Kanıt\nKarne satırları ({t} · {cur}; çalışanı elle seçilen işler sayılmadı). Öneri yönü: "
-            f"{DIRECTION_TR[state['yon']]}. Neden: {state['neden']}.\n\n" + "\n".join(evidence_lines(m)) +
-            f"\n- İşler: {_links(m.get('isler') or [])}\n\n"
-            f"## Ne olur\nOnaylarsan {p}'de eklenen sonraki {n} {t} iş (çalışanı elle seçilmeyenler) {to} / "
-            f"{state['onerilen_effort']} ile çalışır. Kontrol ve yükseltme kuralları aynen geçerli. Eşleme şimdilik "
-            f"değişmez: {n} iş bitince sunucu sonuçları bu kanıtla karşılaştırır ve ayrı bir kartla sorar.\n\n"
+    lang = dil.kod(cfg)
+    body = ("# " + dil.t("{proje} — Kadro önerisi: {katman} işler ({eski} → {yeni})", cfg, proje=p, katman=t, eski=cur,
+                         yeni=to) + "\n\n"
+            f"## {names.HEADINGS.QUESTION}\n" +
+            dil.t("{proje}'de {katman} işler için sonraki {n} iş {eski} yerine {yeni} ile denensin mi? \"Evet\" yazarsan "
+                  "deneme (pilot) başlar; başka bir şey yazarsan öneri kapanır ve bir süre yeniden sorulmaz.", cfg,
+                  proje=p, katman=t, n=n, eski=cur, yeni=to) + "\n\n"
+            f"## {names.label('EVIDENCE', lang)}\n" +
+            dil.t("Karne satırları ({katman} · {eski}; çalışanı elle seçilen işler sayılmadı). Öneri yönü: {yon}. "
+                  "Neden: {neden}.", cfg, katman=t, eski=cur, yon=dil.t(DIRECTION_TR[state["yon"]], cfg),
+                  neden=state["neden"]) + "\n\n" + "\n".join(evidence_lines(m, cfg)) +
+            "\n" + dil.t("- İşler: {isler}", cfg, isler=_links(m.get("isler") or [], cfg)) + "\n\n"
+            f"## {names.label('WHAT_HAPPENS', lang)}\n" +
+            dil.t("Onaylarsan {proje}'de eklenen sonraki {n} {katman} iş (çalışanı elle seçilmeyenler) {yeni} / {effort} "
+                  "ile çalışır. Kontrol ve yükseltme kuralları aynen geçerli. Eşleme şimdilik değişmez: {n} iş bitince "
+                  "sunucu sonuçları bu kanıtla karşılaştırır ve ayrı bir kartla sorar.", cfg, proje=p, n=n, katman=t,
+                  yeni=to, effort=state["onerilen_effort"]) + "\n\n"
             + related_pages())
     return jobs.render(_frontmatter(p, PROPOSAL, state, now), body)
 
 
-def result_card(state, now, s):
-    """The text of a pilot result card (tur: model-pilot-sonucu); workers by role (who)."""
+def result_card(state, now, s, cfg="tr"):
+    """The text of a pilot result card (tur: model-pilot-sonucu), in cfg's display language; workers by role (who)."""
     p, t = state["proje"], state["katman"]
-    cur, to = who(state["mevcut_model"]), who(state["onerilen_model"])
+    cur, to = who(state["mevcut_model"], cfg), who(state["onerilen_model"], cfg)
     base, pilot, ok = state["kanit"], state["sonuc"], state["basari"]
-    rows = [("İş sayısı (kontrolü çalışan)", f"{base['is_sayisi']} ({base['ilk_tur_olculen']})",
+    lang = dil.kod(cfg)
+    rows = [(dil.t("İş sayısı (kontrolü çalışan)", cfg), f"{base['is_sayisi']} ({base['ilk_tur_olculen']})",
              f"{pilot['is_sayisi']} ({pilot['ilk_tur_olculen']})"),
-            ("Kontrol ilk turda geçme", _pct(base["ilk_tur_gecen"], base["ilk_tur_olculen"]),
-             _pct(pilot["ilk_tur_gecen"], pilot["ilk_tur_olculen"])),
-            ("Yeniden iş", _pct(base["yeniden_is"], base["is_sayisi"]), _pct(pilot["yeniden_is"], pilot["is_sayisi"])),
-            ("Bir üst katmana taşınan", f"{base['yukseltme']}/{base['is_sayisi']}",
+            (dil.t("Kontrol ilk turda geçme", cfg), _pct(base["ilk_tur_gecen"], base["ilk_tur_olculen"], cfg),
+             _pct(pilot["ilk_tur_gecen"], pilot["ilk_tur_olculen"], cfg)),
+            (dil.t("Yeniden iş", cfg), _pct(base["yeniden_is"], base["is_sayisi"], cfg),
+             _pct(pilot["yeniden_is"], pilot["is_sayisi"], cfg)),
+            (dil.t("Bir üst katmana taşınan", cfg), f"{base['yukseltme']}/{base['is_sayisi']}",
              f"{pilot['yukseltme']}/{pilot['is_sayisi']}"),
-            ("Doğrulanmış iş başına kullanım", _spend(base), _spend(pilot))]
-    table = karne._table_head(("Ölçüt", f"Önceki ({cur})", f"Pilot ({to})")) + \
+            (dil.t("Doğrulanmış iş başına kullanım", cfg), _spend(base, cfg), _spend(pilot, cfg))]
+    table = karne._table_head((dil.t("Ölçüt", cfg), dil.t("Önceki ({eski})", cfg, eski=cur),
+                               dil.t("Pilot ({yeni})", cfg, yeni=to))) + \
         "\n".join(f"| {a} | {b} | {c} |" for a, b, c in rows)
-    rule = ("kontrolü çalışan her pilot işte kontrol ilk turda geçmeli ve hiçbir iş bir üst katmana taşınmamalı"
+    rule = (dil.t("kontrolü çalışan her pilot işte kontrol ilk turda geçmeli ve hiçbir iş bir üst katmana "
+                  "taşınmamalı", cfg)
             if state["yon"] == "asagi" else
-            f"kontrolü çalışan pilot işlerde ilk turda geçme oranı en az %{round(100 * s['yukari_ilk_tur'])} olmalı")
+            dil.t("kontrolü çalışan pilot işlerde ilk turda geçme oranı en az %{oran} olmalı", cfg,
+                  oran=round(100 * s["yukari_ilk_tur"])))
+    v = dict(proje=p, katman=t, yeni=to, eski=cur, effort=state["onerilen_effort"], kural=rule)
     if ok:
-        question = (f"Eşleme değişsin mi: {p} {t} → {to}? \"Evet\" yazarsan {p}'de bundan sonraki {t} işler "
-                    f"{to} / {state['onerilen_effort']} ile çalışır; başka bir şey yazarsan eşleme {cur} olarak kalır.")
-        advice = f"Pilot başarılı ({rule}). Eşlemenin {cur} → {to} olarak değişmesini öneriyorum."
-        then = (f"Onaylarsan sunucu `{names.CONFIG_FILE}`'da {p} için {t} katmanını {to} / {state['onerilen_effort']} "
-                f"yapar ve [[{names.NOTE_PREFIXES.MAPPING_CHANGES}]] notuna bir satır ekler. Çalışanı elle seçilen işler etkilenmez. Geri dönüş otomatik "
-                "değildir: karne kötüleşirse yeni bir öneri gelir.")
+        question = dil.t("Eşleme değişsin mi: {proje} {katman} → {yeni}? \"Evet\" yazarsan {proje}'de bundan sonraki "
+                         "{katman} işler {yeni} / {effort} ile çalışır; başka bir şey yazarsan eşleme {eski} olarak "
+                         "kalır.", cfg, **v)
+        advice = dil.t("Pilot başarılı ({kural}). Eşlemenin {eski} → {yeni} olarak değişmesini öneriyorum.", cfg, **v)
+        then = dil.t("Onaylarsan sunucu `{dosya}`'da {proje} için {katman} katmanını {yeni} / {effort} yapar ve "
+                     "[[{not_}]] notuna bir satır ekler. Çalışanı elle seçilen işler etkilenmez. Geri dönüş otomatik "
+                     "değildir: karne kötüleşirse yeni bir öneri gelir.", cfg, dosya=names.CONFIG_FILE,
+                     not_=names.NOTE_PREFIXES.MAPPING_CHANGES, **v)
     else:
-        question = (f"Pilot öneriyi kanıtlamadı; eşleme değişmeyecek ({p} {t} → {cur} kalır). Bu kartı kapatmak "
-                    "için \"tamam\" yazman yeterli; ne yazarsan yaz bir şey değişmez.")
-        advice = f"Pilot kanıtlamadı ({rule}). Eşleme değişmesin."
-        then = f"Hiçbir şey değişmez: {p}'de {t} işler {cur} ile çalışmaya devam eder."
-    body = (f"# {p} — Kadro denemesi sonucu: {t} işler ({cur} → {to})\n\n"
+        question = dil.t("Pilot öneriyi kanıtlamadı; eşleme değişmeyecek ({proje} {katman} → {eski} kalır). Bu kartı "
+                         "kapatmak için \"tamam\" yazman yeterli; ne yazarsan yaz bir şey değişmez.", cfg, **v)
+        advice = dil.t("Pilot kanıtlamadı ({kural}). Eşleme değişmesin.", cfg, **v)
+        then = dil.t("Hiçbir şey değişmez: {proje}'de {katman} işler {eski} ile çalışmaya devam eder.", cfg, **v)
+    body = ("# " + dil.t("{proje} — Kadro denemesi sonucu: {katman} işler ({eski} → {yeni})", cfg, **v) + "\n\n"
             f"## {names.HEADINGS.QUESTION}\n{question}\n\n"
-            f"## Karşılaştırma\nÖnceki: önerinin kanıtı ([[{state['oneri_notu'][:-3]}]]). Pilot: "
-            f"{_links([jobs.stem(n) for n in state.get('pilot_isler') or []])}.\n\n{table}\n\n"
-            f"## Öneri\n{advice}\n\n"
-            f"## Ne olur\n{then}\n\n" + related_pages(state['oneri_notu'][:-3]))
+            f"## {names.label('COMPARISON', lang)}\n" +
+            dil.t("Önceki: önerinin kanıtı ([[{kart}]]). Pilot: {isler}.", cfg, kart=state["oneri_notu"][:-3],
+                  isler=_links([jobs.stem(n) for n in state.get("pilot_isler") or []], cfg)) + f"\n\n{table}\n\n"
+            f"## {names.label('RECOMMENDATION', lang)}\n{advice}\n\n"
+            f"## {names.label('WHAT_HAPPENS', lang)}\n{then}\n\n" + related_pages(state['oneri_notu'][:-3]))
     return jobs.render(_frontmatter(p, RESULT, state, now,
                                     ((K.SUCCESS, names.YESNO.YES if ok else names.YESNO.NO),)), body)
 
@@ -734,7 +762,7 @@ class Advisor:
                 model, effort, _ = launch.tier_entry(cfg, project, names.canon(T, tier))
                 return model, effort
 
-            for c in candidates(rows, events, escalated, self._source, current, s, blocked):
+            for c in candidates(rows, events, escalated, self._source, current, s, blocked, self.cfg):
                 written["oneriler"].append(self._propose(c, s))
             self._repair_cards(s)
         self._notify(s)
@@ -795,7 +823,7 @@ class Advisor:
                      oneri_tarihi=_stamp(now), pilot_is=s["pilot_is"], pilot_isler=[], sonuc_notu="", sonuc={},
                      basari=False)
         save(self.durum_dir, state)  # the state first: a crash before the note never proposes twice
-        _write_note(self.vault, note, proposal_card(state, now, s))
+        _write_note(self.vault, note, proposal_card(state, now, s, self.cfg))
         self.log(f"model proposal {state['kimlik']}: {c['mevcut_model']} → {c['onerilen_model']} ({note})")
         return note
 
@@ -820,7 +848,7 @@ class Advisor:
         state["sonuc_tarihi"] = _stamp(now)
         state["durum"] = "sonuc"
         save(self.durum_dir, state)
-        _write_note(self.vault, state["sonuc_notu"], result_card(state, now, s))
+        _write_note(self.vault, state["sonuc_notu"], result_card(state, now, s, self.cfg))
         self.log(f"model pilot {state['kimlik']} finished ({'success' if state['basari'] else 'not proven'})")
         return state["sonuc_notu"]
 
