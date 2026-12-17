@@ -723,6 +723,22 @@ div.sema-kutu { border-style: dashed; background: transparent; }
 .hud-sol .greeting, .hud-sol .etiket-lejant { position: static; top: auto; left: auto; }
 @media (max-width: 600px) { .hud-sol { position: static; max-width: none; display: block; } }
 
+/* the language switch at the top of the left column: the same setting as Ayarlar › Dil, one click away */
+.dil-secim {
+  display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden;
+  background: rgba(255, 253, 249, .94); box-shadow: var(--shadow-1);
+}
+.dil-btn {
+  min-width: 40px; height: 30px; padding: 0 var(--s1); border: 0; background: none; font: inherit; font-size: 13px;
+  font-weight: 600; letter-spacing: .04em; color: var(--muted); cursor: pointer; transition: background var(--t);
+}
+.dil-btn + .dil-btn { border-left: 1px solid var(--line); }
+.dil-btn:hover { background: var(--surface-2); color: var(--text); }
+.dil-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.dil-btn:disabled { cursor: progress; opacity: .6; }
+.dil-btn:focus-visible { outline-offset: -3px; }
+@media (max-width: 600px) { .hud-sol .dil-secim { margin: var(--s2) var(--s2) 0; } }
+
 /* --- view controls of the 3D office (+ / − / ↺ / ↻ / ⟲): the scene's bottom-LEFT corner with a 16px gutter (the owner
    2026-11-13: bottom-right felt too central); a HUD layer (below the tab panels and popovers); hidden while a tab panel
    covers the scene, like the labels. The demo caption and the one-time hint sit right of them, the "Mesai dışı" line

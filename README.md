@@ -12,6 +12,19 @@ as a note in your Obsidian vault.
 
 It is a local Python server (standard library only) plus a single web page with a 3D view of the office.
 
+**Needs:** macOS · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 or newer, logged in (a Max plan is the
+realistic minimum) · a folder in an Obsidian vault. **Status: experimental** — one person's working tool, shared as it is.
+
+**See it first, without installing anything.** The page has a demo office with fake data; it needs no server, no
+Claude and no settings:
+
+```sh
+git clone https://github.com/denizaydogdu/office.git && cd office
+python3 -m http.server 8000 --directory web
+```
+
+Then open <http://127.0.0.1:8000/?demo=1&dil=en>. The **TR | EN** switch at the top left changes the language.
+
 > **Language:** the commands, settings keys, vault folders and job states are English. The office's display language is
 > `language` in `office.json`: `en` (the installer's default) or `tr` (Settings › General › Language). With `en`, the
 > **page**, the **CEO's replies**, the CEO's **job lifecycle notices** (finished, stuck, stopped, escalated, questions,
@@ -198,7 +211,8 @@ The built-in `arge` project ("Ar-Ge" is Turkish for R&D; the **R&D room** on the
   list of free OpenCode models, compared with the previous day.
 - Research jobs (a daily schedule, if you set one up) write an Ar-Ge report to `Office/Research/`; every claim must have a
   source link.
-- **Capture** (Yakala): write `yakala: <url>` in the chat, or use the Capture box on the Command desk for a link or a
+- **Capture** (Yakala): write `yakala: <url>` in the chat (Turkish for "capture"; the English word is not recognised
+  yet), or use the Capture box on the Command desk for a link or a
   small `.txt` / `.md` / `.pdf` file, and one research job reads it and recommends *kullan* (use), *fikir al* (take the
   idea) or *geç* (skip).
 
@@ -217,7 +231,7 @@ cannot be used outside the author's machine for now.
 - The engine spends **real money**, unlike Claude usage: caps of $2 per video and $20 per month by default, checked
   at request, approval and start, with the money reserved before every paid run; the page shows it apart from usage.
 - v1 never uploads anything; YouTube publishing (with a second approval) is planned.
-- `studio.fake: true` runs the whole flow with stub images and voice, for $0.
+- `studio.fake: true` runs the whole flow with stub images and voice, for $0 (it still needs the engine).
 
 ### The office page
 
@@ -242,9 +256,11 @@ robot at a desk. Around it:
   supported.
 - **Python 3.9 or newer**, standard library only: the office itself needs nothing from `pip`. The one exception is the
   optional API credit (below), which runs jobs through the Claude Agent SDK in a separate virtual environment.
-- **Claude Code CLI**, logged in, with a Claude subscription or API access. The `claude` command must be on `PATH`.
-- **An Obsidian vault.** The office writes into one folder of it (`Office/`). Obsidian itself only needs to be installed
-  if you want to read the notes there; the page opens notes with `obsidian://` links.
+- **Claude Code CLI 2.1.322 or newer**, logged in, with a Claude subscription or API access. The `claude` command must
+  be on `PATH`. The office uses its background sessions (`claude --bg`, `claude agents`).
+- **An Obsidian vault.** The office writes into one folder of it (`Office/`); the CEO also keeps a short `log.md` and
+  `index.md` at the vault's top level. Obsidian itself only needs to be installed if you want to read the notes there;
+  the page opens notes with `obsidian://` links.
 - Optional: the **`codex`** CLI (the default code reviewer; without it the review falls back to Claude), **`opencode`**
   and **`agy`** (free extra reviewers), and **`node`** (only for the JavaScript tests).
 
@@ -271,7 +287,14 @@ answered slowly or not at all, and there is no guarantee that it works on your m
 
 ## Install and first run
 
-One command does the steps below. It asks the language first (English by default, or Turkish), then the paths and
+Clone the repository first:
+
+```sh
+git clone https://github.com/denizaydogdu/office.git
+cd office
+```
+
+Then one command does steps 1–3 and 6 below. It asks the language first (English by default, or Turkish), then the paths and
 the two names (`Owner` and `Office` by default in English), creates the folders and offers to start the server; an
 existing `office.json` is personal and never overwritten:
 
@@ -279,13 +302,11 @@ existing `office.json` is personal and never overwritten:
 bash install.sh
 ```
 
-Or by hand:
+Steps 4 and 5 (trusting the folders and the permissions) are yours either way. Or by hand, inside the clone:
 
-1. Clone the repository and create your settings file:
+1. Create your settings file:
 
    ```sh
-   git clone https://github.com/denizaydogdu/office.git
-   cd office
    cp office.example.json office.json
    ```
 
@@ -306,7 +327,7 @@ Or by hand:
    (`projects.arge.path`, `~/ofis-arge` in the example):
 
    ```sh
-   mkdir -p "$HOME/Documents/Obsidian Vault/Office"
+   mkdir -p "$HOME/Documents/Obsidian Vault/Office"    # or the vault_folder you chose
    mkdir -p ~/ofis-arge
    ```
 
@@ -317,12 +338,26 @@ Or by hand:
    later every project folder you add.
 
    ```sh
-   cd ~/ofis-arge && claude    # accept the trust prompt, then exit
+   claude                       # in this repository: accept the trust prompt, then exit
+   cd ~/ofis-arge && claude     # the same in the Ar-Ge folder
    ```
 
    A job for an untrusted folder is not lost: it stays queued and starts by itself once you accept the prompt.
 
-5. Start the server:
+5. Let the sessions work without you at the keyboard. The CEO and the jobs are background sessions: nobody is there
+   to answer a permission prompt, so a session that hits one just waits (the page shows *waiting for permission*). The
+   author runs Claude Code in **auto mode**, set once in `~/.claude/settings.json`:
+
+   ```json
+   { "permissions": { "defaultMode": "auto" } }
+   ```
+
+   The office still gives every job session its own deny rules and runs its guard hook in this folder
+   ([Privacy and safety](#privacy-and-safety)). Without auto mode, allow at least `Bash(python3 bin/office.py:*)` and
+   Read/Edit/Write on your `vault_folder` in this folder's `.claude/settings.local.json`, and in each project what its
+   jobs need.
+
+6. Start the server:
 
    ```sh
    python3 bin/server.py
@@ -341,8 +376,11 @@ Or by hand:
    The autostarted server logs to `~/Library/Logs/office/server.log`. Run `install` again after `claude` or `codex` move
    or your `PATH` changes.
 
-6. Open `http://127.0.0.1:8800`, add a project on the **Settings** tab and say hello to the CEO in the chat. The first
-   message starts the CEO session.
+7. Open `http://127.0.0.1:8800`, add a project on the **Settings** tab and say hello to the CEO in the chat. The first
+   message starts the CEO session. A good first request: *"In project blog, list the TODO comments in src/ and tell me
+   what they say."* The CEO adds a small read-only job; you see it on the **Jobs** tab, and its result comes back in the
+   chat. A request for a new feature first gets three short questions: who needs it, how we will know it worked, and
+   what is out of scope.
 
 ### Optional: the API credit
 
@@ -394,7 +432,7 @@ each change.
 | Advanced → Sensitive paths | extra sensitive path globs that make a change high risk in review |
 | Advanced → When it must stop and ask / Things it must never do / How to deliver | where the project stops and asks, what it never does, how it delivers |
 | Advanced → Domains | host names (e.g. `blog.example.com`) that the Server room checks for HTTPS, certificate expiry and DNS |
-| Studio profile | the project's Video Studio profile: YouTube channel, content types (one per line: `ad \| bicim \| açıklama`), style, voice, language; empty = the project cannot ask for videos |
+| Studio profile | the project's Video Studio profile: YouTube channel, content types (one per line: `name \| format (shorts or long) \| description`), style, voice, language; empty = the project cannot ask for videos |
 
 **A folder is refused when it:**
 
@@ -470,7 +508,8 @@ through the page or the CEO.
   reviews, the page, the settings.
 - `private_folders` — private folders in your vault. The guard refuses paths inside them and protects them against
   destructive commands and recursive searches.
-- `forbidden_words` — words a file name or command must not contain. The example ships generic credential words.
+- `forbidden_words` — words a file name or command must not contain. The example ships generic credential words
+  (`sifre` / `şifre` and `parola` are Turkish for password).
 
 Matching ignores case and Turkish dotted/dotless `i`. A missing `privacy` key means the neutral defaults. A
 **malformed** value (a typo such as `forbiden_paths`, a string or `null` instead of a list, an unknown field) never
@@ -574,6 +613,10 @@ decisions and notes cannot be read. Check that `vault_folder` exists. If it does
 launchd, macOS privacy is blocking it: open System Settings → Privacy & Security → Full Disk Access, add the python
 binary the message names (its real path; press ⌘⇧G to type it), then run `python3 bin/autostart.py install` again.
 `python3 bin/autostart.py status` shows the error of the latest start.
+
+**The CEO never answers.** Trust this folder in Claude Code (run `claude` here once and accept), and check that the
+sessions may work unattended (Install, step 5). `claude agents` shows the `office-ceo` session and whether it waits
+for something.
 
 **The server does not start.**
 

@@ -2751,8 +2751,18 @@ class ReviewFixesPageRoundTest(unittest.TestCase):
 
     def test_5_the_greeting_and_the_legend_share_one_column(self):
         page = (WEB / "index.html").read_text(encoding="utf-8")
-        self.assertRegex(page, r'<div class="hud-sol">\s*<section class="card greeting"[\s\S]*?</section>\s*'
+        self.assertRegex(page, r'<div class="hud-sol">\s*<div class="dil-secim" id="dil-secim"[\s\S]*?</div>\s*'
+                               r'<section class="card greeting"[\s\S]*?</section>\s*'
                                r'<details class="etiket-lejant" id="etiket-lejant">')
+
+    def test_6_the_language_switch_sits_on_the_main_page(self):
+        page = (WEB / "index.html").read_text(encoding="utf-8")
+        for d in ("tr", "en"):
+            self.assertRegex(page, rf'<button class="dil-btn" type="button" data-dil="{d}"')
+        app = (WEB / "app.js").read_text(encoding="utf-8")
+        # the demo saves nothing: it switches the page and the address; a live office goes through the Ayarlar select
+        self.assertRegex(app, r"if \(demo\) \{\s*dilAyarla\(b\.dataset\.dil\);")
+        self.assertIn("sel.dispatchEvent(new Event('change'));", app)
         css = (WEB / "style.css").read_text(encoding="utf-8")
         self.assertRegex(css, r"\.hud-sol \{[^}]*display: flex; flex-direction: column;")
         self.assertRegex(css, r"\.hud-sol \.greeting, \.hud-sol \.etiket-lejant \{[^}]*position: static;")

@@ -559,6 +559,7 @@ function renderDil() {
 dilDinle(() => {
   ceviriUygula(document); // the static HTML and the once-built DOM marked by sabitMetin
   if ($('ayar-dil')) $('ayar-dil').value = aktifDil();
+  dilSecimGoster();
   ofisAdi = null; // the title and the sign are drawn again
   if (office) office.dilDegisti(); // the scene's room labels, door plates and hall screen: the floor is built again
   // the parts redrawn only when their key changes are drawn again by the renderAll that follows
@@ -2987,6 +2988,31 @@ $('ayar-npc-form').addEventListener('submit', async (e) => {
 // The language switch (bin/dil.py): saved at once on change (POST {islem: 'genel', dil}); the page switches at once,
 // the server asks for a fresh CEO session (its replies follow from then on).
 $('ayar-dil-form').addEventListener('submit', (e) => e.preventDefault());
+
+// The TR | EN switch at the top of the main page's left column: the same setting as the Ayarlar select. The demo
+// saves nothing, so there it switches only the page (and the address's ?dil=, so a copied link keeps it); a live office
+// saves it exactly like the Ayarlar select below (which also asks the server for a fresh CEO session).
+function dilSecimGoster() {
+  for (const b of document.querySelectorAll('#dil-secim [data-dil]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.dil === aktifDil()));
+    b.disabled = !demo && $('ayar-dil').disabled;
+  }
+}
+$('dil-secim').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dil]');
+  if (!b || b.dataset.dil === aktifDil()) return;
+  if (demo) {
+    dilAyarla(b.dataset.dil);
+    try { const u = new URL(location.href); u.searchParams.set('dil', b.dataset.dil); history.replaceState(null, '', u); } catch { /* no history */ }
+    if (state) renderAll();
+    return;
+  }
+  const sel = $('ayar-dil');
+  sel.value = b.dataset.dil;
+  sel.dispatchEvent(new Event('change'));
+  dilSecimGoster(); // disabled while it saves; a refusal keeps the old language (the Ayarlar tab shows why)
+});
+dilSecimGoster();
 $('ayar-dil').addEventListener('change', async () => {
   const sel = $('ayar-dil');
   const hata = $('ayar-dil-hata');
@@ -2996,6 +3022,7 @@ $('ayar-dil').addEventListener('change', async () => {
   sel.disabled = true;
   const r = await ayarGonder(g.govde);
   sel.disabled = false;
+  dilSecimGoster();
   if (r.status === 200) {
     if (r.data && r.data.ayarlar) ayarlar = r.data.ayarlar;
     if (state) state = { ...state, ofis: { ...(state.ofis || {}), dil: g.govde.dil } };

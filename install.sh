@@ -228,6 +228,9 @@ t "A job in a folder that is not trusted yet is not lost: it waits in the queue 
   "Güvenilmeyen bir klasörün işi kaybolmaz: sırada bekler, onay verince başlar."
 t "The same holds for every project folder you add later (the Settings tab shows the command)." \
   "Sonradan eklediğin her proje klasörü için de aynısı geçerli (Ayarlar sekmesi komutu gösterir)."
+echo
+t "Background sessions cannot answer a permission prompt; let them work unattended (README: Install, step 5)." \
+  "Arka plan oturumları izin sorusunu cevaplayamaz; gözetimsiz çalışabilmelerini sağla (README: Kurulum, 5. adım)."
 
 # --- server ---
 GUNLUK="$(python3 -c 'import sys; sys.path.insert(0, "bin"); import autostart, names; print(names.AUTOSTART_LOG_DIR + "/" + autostart.LOG_NAME)')"

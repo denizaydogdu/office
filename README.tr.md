@@ -12,6 +12,19 @@ kasandaki notlara yazar.
 
 Teknik olarak: yerel bir Python sunucusu (yalnız standart kütüphane) ve ofisi 3B olarak gösteren tek bir web sayfası.
 
+**Gerekenler:** macOS · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 ya da üstü, oturum açılmış (gerçekçi
+alt sınır Max planı) · bir Obsidian kasasında bir klasör. **Durum: deneysel** — tek kişinin iş aracı, olduğu gibi
+paylaşılıyor.
+
+**Önce bir bak, hiçbir şey kurmadan.** Sayfada sahte verili bir demo ofis var; sunucu, Claude ya da ayar gerektirmez:
+
+```sh
+git clone https://github.com/denizaydogdu/office.git && cd office
+python3 -m http.server 8000 --directory web
+```
+
+Sonra <http://127.0.0.1:8000/?demo=1> adresini aç. Sol üstteki **TR | EN** düğmesi dili değiştirir.
+
 > **Dil:** komutlar, ayar anahtarları, kasadaki klasörler ve iş durumları İngilizce. Ofisin dili `office.json`'daki
 > `language`: `tr` ya da `en` (kurulumun varsayılanı; Ayarlar › Genel › Dil). `tr` ile her şey Türkçedir. `en` ile
 > **sayfa**, **CEO'nun cevapları**, CEO'ya giden **iş bildirimleri** (bitti, takıldı, durduruldu, yükseltildi, sorular,
@@ -218,7 +231,7 @@ stüdyo şimdilik yazarın makinesi dışında kullanılamaz.
   istekte, onayda ve başlangıçta kontrol edilir, her ücretli çalışmadan önce para ayrılır; sayfa bunu kullanımdan ayrı
   gösterir.
 - 1. sürüm hiçbir şey yüklemez; YouTube'a yayın (ikinci bir onayla) planlandı.
-- `studio.fake: true` tüm akışı sahte görsel ve sesle, $0'a çalıştırır.
+- `studio.fake: true` tüm akışı sahte görsel ve sesle, $0'a çalıştırır (motor yine gerekir).
 
 ### Ofis sayfası
 
@@ -241,9 +254,10 @@ masada çalışan bir robottur. Çevresinde:
   sistemler desteklenmiyor.
 - **Python 3.9 ya da üstü**, yalnız standart kütüphane: ofisin kendisi `pip`'ten bir şey istemez. Tek istisna isteğe
   bağlı API kredisi (aşağıda); o, işleri ayrı bir sanal ortamdaki Claude Agent SDK ile çalıştırır.
-- **Claude Code komut satırı aracı**, oturum açılmış, bir Claude aboneliği ya da API erişimiyle. `claude` komutu
-  `PATH`'te olmalı.
-- **Bir Obsidian kasası.** Ofis onun bir klasörüne (`Office/`) yazar. Notları orada okumak istersen Obsidian kurulu
+- **Claude Code komut satırı aracı, 2.1.322 ya da üstü**, oturum açılmış, bir Claude aboneliği ya da API erişimiyle.
+  `claude` komutu `PATH`'te olmalı. Ofis onun arka plan oturumlarını kullanır (`claude --bg`, `claude agents`).
+- **Bir Obsidian kasası.** Ofis onun bir klasörüne (`Office/`) yazar; CEO ayrıca kasanın en üstünde kısa bir `log.md` ve
+  `index.md` tutar. Notları orada okumak istersen Obsidian kurulu
   olmalı; sayfa notları `obsidian://` bağlantılarıyla açar.
 - İsteğe bağlı: **`codex`** (varsayılan kod denetçisi; yoksa inceleme Claude'a düşer), **`opencode`** ve **`agy`**
   (ücretsiz ek denetçiler), **`node`** (yalnız JavaScript testleri için).
@@ -271,7 +285,14 @@ issue'lara geç cevap verilebilir ya da hiç verilmeyebilir, senin makinende ça
 
 ## Kurulum ve ilk çalıştırma
 
-Tek komut aşağıdaki adımları yapar. Önce dili sorar (varsayılan İngilizce; Türkçe için `tr`), sonra yolları ve iki
+Önce depoyu indir:
+
+```sh
+git clone https://github.com/denizaydogdu/office.git
+cd office
+```
+
+Sonra tek komut aşağıdaki 1–3 ve 6. adımları yapar. Önce dili sorar (varsayılan İngilizce; Türkçe için `tr`), sonra yolları ve iki
 adı (Türkçede varsayılanlar `Sahip` ve `Ofis`, İngilizcede `Owner` ve `Office`), klasörleri oluşturur ve sunucuyu
 başlatmayı önerir; var olan `office.json` kişiseldir, üzerine yazılmaz:
 
@@ -281,13 +302,11 @@ bash install.sh
 
 (`kurulum.sh`, eski adı, aynı betiği çalıştırır.)
 
-Ya da elle:
+4. ve 5. adımlar (klasörlere güven ve izinler) her iki yolda da senin. Ya da elle, indirdiğin klasörün içinde:
 
-1. Depoyu indir ve ayar dosyanı oluştur:
+1. Ayar dosyanı oluştur:
 
    ```sh
-   git clone https://github.com/denizaydogdu/office.git
-   cd office
    cp office.example.json office.json
    ```
 
@@ -308,7 +327,7 @@ Ya da elle:
    (`projects.arge.path`, örnekte `~/ofis-arge`):
 
    ```sh
-   mkdir -p "$HOME/Documents/Obsidian Vault/Office"
+   mkdir -p "$HOME/Documents/Obsidian Vault/Office"    # ya da seçtiğin vault_folder
    mkdir -p ~/ofis-arge
    ```
 
@@ -319,12 +338,26 @@ Ya da elle:
    klasörü ve sonradan eklediğin her proje klasörü.
 
    ```sh
-   cd ~/ofis-arge && claude    # güven sorusunu onayla, sonra çık
+   claude                       # bu depoda: güven sorusunu onayla, sonra çık
+   cd ~/ofis-arge && claude     # Ar-Ge klasöründe de aynısı
    ```
 
    Güvenilmeyen bir klasörün işi kaybolmaz: sırada bekler ve onayı verdiğin an kendiliğinden başlar.
 
-5. Sunucuyu başlat:
+5. Oturumların sen klavye başında değilken çalışabilmesini sağla. CEO ve işler arka plan oturumlarıdır: izin sorusunu
+   cevaplayacak kimse yoktur, soruya takılan oturum bekler (sayfada *izin bekliyor* görünür). Yazar Claude Code'u
+   **auto modunda** çalıştırıyor; `~/.claude/settings.json` içinde bir kez:
+
+   ```json
+   { "permissions": { "defaultMode": "auto" } }
+   ```
+
+   Ofis yine de her iş oturumuna kendi yasak kurallarını verir ve bu klasörde koruma kancasını çalıştırır
+   ([Gizlilik ve güvenlik](#gizlilik-ve-güvenlik)). Auto modu kullanmayacaksan bu klasörün
+   `.claude/settings.local.json` dosyasında en az `Bash(python3 bin/office.py:*)` ve `vault_folder` üzerinde
+   Read/Edit/Write izni ver; her projede de işlerinin ihtiyaç duyduklarını.
+
+6. Sunucuyu başlat:
 
    ```sh
    python3 bin/server.py
@@ -343,8 +376,11 @@ Ya da elle:
    Bu şekilde başlayan sunucunun günlüğü `~/Library/Logs/office/server.log`. `claude` ya da `codex` yer değiştirirse
    veya `PATH` değişirse `install`'u yeniden çalıştır.
 
-6. `http://127.0.0.1:8800` adresini aç, **Ayarlar** sekmesinden bir proje ekle ve sohbette CEO'ya merhaba de. İlk mesaj
-   CEO oturumunu başlatır.
+7. `http://127.0.0.1:8800` adresini aç, **Ayarlar** sekmesinden bir proje ekle ve sohbette CEO'ya merhaba de. İlk mesaj
+   CEO oturumunu başlatır. İyi bir ilk istek: *"blog projesinde src/ altındaki TODO yorumlarını listele ve ne
+   dediklerini anlat."* CEO küçük, salt okunur bir iş açar; onu **İşler** sekmesinde görürsün, sonucu sohbete gelir.
+   Yeni bir özellik isteğine CEO önce üç kısa soru sorar: kimin için, işe yaradığını nasıl anlayacağız, neler kapsam
+   dışı.
 
 ### API kredisi (isteğe bağlı)
 
@@ -576,6 +612,10 @@ olduğuna bak. Varsa ve sunucu launchd ile başladıysa macOS gizliliği engelli
 Güvenlik → Tam Disk Erişimi'ni aç, mesajın adını verdiği python dosyasını ekle (gerçek yolu; yazmak için ⌘⇧G), sonra
 `python3 bin/autostart.py install` komutunu yeniden çalıştır. `python3 bin/autostart.py status` son başlangıçtaki hatayı
 gösterir.
+
+**CEO hiç cevap vermiyor.** Bu klasörü Claude Code'a güvenilir tanıt (burada bir kez `claude` çalıştırıp onayla) ve
+oturumların gözetimsiz çalışabildiğini kontrol et (Kurulum, 5. adım). `claude agents`, `office-ceo` oturumunu ve bir
+şey bekleyip beklemediğini gösterir.
 
 **Sunucu başlamıyor.**
 
