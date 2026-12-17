@@ -212,6 +212,9 @@ done
 
 # --- Claude Code trust ---
 echo
+t "Log in to Claude Code if you have not: run claude, then /login (your Claude subscription, or an Anthropic Console account; README: Connecting Claude)." \
+  "Claude Code'a giriş yapmadıysan: claude çalıştır, sonra /login (Claude aboneliğin ya da bir Anthropic Console hesabı; README: Claude'u bağlamak)."
+echo
 t "One last manual step: tell Claude Code to trust the folders." \
   "Son bir elle yapılan adım: klasörleri Claude Code'a güvenilir tanıtmak."
 t "Claude Code does not start a session in a folder it does not trust; once per folder:" \

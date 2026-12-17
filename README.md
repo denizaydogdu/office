@@ -43,6 +43,7 @@ including the demo's projects, jobs, cards and chat.
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Your Claude account, usage and Anthropic's terms](#your-claude-account-usage-and-anthropics-terms)
+- [Connecting Claude: which way?](#connecting-claude-which-way)
 - [Setting up Obsidian](#setting-up-obsidian)
 - [Install and first run](#install-and-first-run)
 - [Adding projects (the Settings tab)](#adding-projects-the-settings-tab)
@@ -278,6 +279,25 @@ your own login; it never reads, stores or forwards your Claude login or its toke
 
 **Status: experimental.** Ofis is one person's working tool, shared as it is. It runs on macOS only, issues may be
 answered slowly or not at all, and there is no guarantee that it works on your machine.
+
+## Connecting Claude: which way?
+
+You do not pick an SDK or paste a key to start. The office runs the `claude` program you are logged in to, and never
+sees your login. So there is one required step and one optional one:
+
+1. **Required, once: log in to Claude Code.** Run `claude`, type `/login` and choose one:
+   - **Your Claude subscription** (Pro or Max; Max is the realistic minimum for a busy office). Recommended: nothing is
+     billed per job, the office counts usage against your plan's limits.
+   - **An Anthropic Console account** (API billing). Every session the office starts is billed to that account.
+2. **Optional, later: the office's API credit.** Keep the subscription for everyday work and run chosen jobs (or
+   everything) on prepaid API credit when the plan's limits are too tight. It uses the Claude Agent SDK and an API key
+   kept in the macOS Keychain; set it up only when you need it: [Optional: the API credit](#optional-the-api-credit).
+
+| You have | Do this |
+|---|---|
+| A Claude Pro or Max plan | Step 1 with your subscription. That is all. |
+| Only an Anthropic API account | Step 1 with your Console account. |
+| A plan, and API credit for heavy days | Step 1 with your subscription, then step 2. |
 
 ## Setting up Obsidian
 

@@ -44,6 +44,7 @@ işleri, kartları ve sohbeti de değişir.
 - [Nasıl çalışır](#nasıl-çalışır)
 - [Gereksinimler](#gereksinimler)
 - [Claude hesabın, kullanım ve Anthropic'in koşulları](#claude-hesabın-kullanım-ve-anthropicin-koşulları)
+- [Claude'u bağlamak: hangi yol?](#claudeu-bağlamak-hangi-yol)
 - [Obsidian kurulumu](#obsidian-kurulumu)
 - [Kurulum ve ilk çalıştırma](#kurulum-ve-ilk-çalıştırma)
 - [Proje eklemek (Ayarlar sekmesi)](#proje-eklemek-ayarlar-sekmesi)
@@ -278,6 +279,25 @@ oturumunla başlatır; Claude girişini ya da oturum anahtarlarını hiç okumaz
 
 **Durum: deneysel.** Ofis tek bir kişinin her gün kullandığı araç, olduğu gibi paylaşılıyor. Yalnız macOS'ta çalışır,
 issue'lara geç cevap verilebilir ya da hiç verilmeyebilir, senin makinende çalışacağının garantisi yok.
+
+## Claude'u bağlamak: hangi yol?
+
+Başlamak için bir SDK seçmen ya da anahtar yapıştırman gerekmez. Ofis, giriş yaptığın `claude` programını çalıştırır ve
+girişini hiç görmez. Yani bir zorunlu, bir de isteğe bağlı adım var:
+
+1. **Zorunlu, bir kez: Claude Code'a giriş yap.** `claude` çalıştır, `/login` yaz ve birini seç:
+   - **Claude aboneliğin** (Pro ya da Max; yoğun bir ofis için gerçekçi alt sınır Max). Önerilen yol: iş başına ücret
+     yoktur, ofis kullanımı planının sınırlarına göre sayar.
+   - **Bir Anthropic Console hesabı** (API faturası). Ofisin başlattığı her oturum bu hesaba faturalanır.
+2. **İsteğe bağlı, sonra: ofisin API kredisi.** Günlük işi abonelikte tut, planın sınırları yetmediğinde seçtiğin
+   işleri (ya da her şeyi) ön ödemeli API kredisiyle çalıştır. Claude Agent SDK'yı ve macOS Keychain'de saklanan bir
+   API anahtarını kullanır; yalnız ihtiyacın olunca kur: [API kredisi (isteğe bağlı)](#api-kredisi-isteğe-bağlı).
+
+| Elinde olan | Yapacağın |
+|---|---|
+| Claude Pro ya da Max planı | 1. adımı aboneliğinle yap. Bu kadar. |
+| Yalnız bir Anthropic API hesabı | 1. adımı Console hesabınla yap. |
+| Bir plan ve yoğun günler için API kredisi | 1. adımı aboneliğinle yap, sonra 2. adım. |
 
 ## Obsidian kurulumu
 
