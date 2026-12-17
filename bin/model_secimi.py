@@ -424,14 +424,14 @@ def set_override(config_path, project, tier, model, effort):
     return ayarlar.yaz(config_path, change)
 
 
-CHANGES_HEAD = ("Tarih", "Değişiklik (eski → yeni)", "Gerekçe", "Karar")
+CHANGES_HEAD = (dil.N_("Tarih"), dil.N_("Değişiklik (eski → yeni)"), dil.N_("Gerekçe"), dil.N_("Karar"))
 
 
-def changes_ready(vault):
+def changes_ready(vault, cfg="tr"):
     """Raises Refused/OSError unless OFIS/Karne/Degisiklikler.md exists (created when missing) as a plain, writable
     file: checked before ofis.json changes."""
     path = os.path.join(vault, karne.FOLDER, karne.CHANGES)
-    karne.ensure_changes_file(vault)
+    karne.ensure_changes_file(vault, cfg)
     if os.path.islink(path) or not os.path.isfile(path):
         raise Refused(f"{_changes_name()} is not a plain file; the mapping was not changed")
     if not os.access(path, os.W_OK):
@@ -442,11 +442,11 @@ def _changes_name():
     return f"{names.VAULT_DIRS.SCORECARD}/{names.NOTE_PREFIXES.MAPPING_CHANGES}.md"
 
 
-def record_change(vault, now, project, tier, old, new, reason, note):
+def record_change(vault, now, project, tier, old, new, reason, note, cfg="tr"):
     """Appends one row to OFIS/Karne/Degisiklikler.md (created with its header when missing; the header is appended
     when the file has none). Existing rows are never rewritten; a row for the same decision note is not added again."""
     path = os.path.join(vault, karne.FOLDER, karne.CHANGES)
-    karne.ensure_changes_file(vault)
+    karne.ensure_changes_file(vault, cfg)
     if os.path.islink(path) or not os.path.isfile(path):
         raise Refused(f"{_changes_name()} is not a plain file")
     with open(path, encoding="utf-8") as f:
@@ -454,8 +454,8 @@ def record_change(vault, now, project, tier, old, new, reason, note):
     link = f"[[{note[:-3] if note.endswith('.md') else note}]]"
     if link in text:
         return False
-    head = karne._table_head(CHANGES_HEAD)
-    if head.splitlines()[0] not in text:
+    head = karne._table_head(CHANGES_HEAD, cfg=cfg)
+    if not any(karne._table_head(CHANGES_HEAD, cfg=kod).splitlines()[0] in text for kod in dil.DILLER):
         text = (text if text.endswith("\n") else text + "\n") + "\n" + head
     text = text if text.endswith("\n") else text + "\n"
     cells = (f"{now:%Y-%m-%d}", f"{project} · {tier}: {old} → {new}", reason, link)
@@ -943,7 +943,7 @@ def answer(cfg, durum_dir, note, meta, text, now, approved, config_path=None):
     if approved and state.get("basari"):
         if not config_path:
             raise Refused(f"the {names.CONFIG_FILE} path is unknown; the mapping was not changed")
-        changes_ready(vault)  # before ofis.json: a Degisiklikler.md that cannot be written refuses the whole change
+        changes_ready(vault, cfg)  # before ofis.json: a Degisiklikler.md that cannot be written refuses the whole change
         set_override(config_path, project, tier, state["onerilen_model"], state["onerilen_effort"])
         entry = (cfg.get(C.PROJECTS) or {}).get(project)
         if isinstance(entry, dict):  # this process too
@@ -952,14 +952,15 @@ def answer(cfg, durum_dir, note, meta, text, now, approved, config_path=None):
                                       C.TIERS.EFFORT: state["onerilen_effort"]}, names.spellings(T, tier))
         base = state["kanit"]
         pilot = state["sonuc"]
-        reason = (f"Pilot {pilot['pilot_is']} iş: ilk turda geçme "
-                  f"{_pct(pilot['ilk_tur_gecen'], pilot['ilk_tur_olculen'])}, "
-                  f"yükseltme {pilot['yukseltme']}; önceki {base['is_sayisi']} iş: ilk turda geçme "
-                  f"{_pct(base['ilk_tur_gecen'], base['ilk_tur_olculen'])}, yükseltme {base['yukseltme']}")
+        reason = dil.t("Pilot {n} iş: ilk turda geçme {ilk}, yükseltme {yuk}; önceki {m} iş: ilk turda geçme {ilk2}, "
+                       "yükseltme {yuk2}", cfg, n=pilot["pilot_is"],
+                       ilk=_pct(pilot["ilk_tur_gecen"], pilot["ilk_tur_olculen"], cfg), yuk=pilot["yukseltme"],
+                       m=base["is_sayisi"], ilk2=_pct(base["ilk_tur_gecen"], base["ilk_tur_olculen"], cfg),
+                       yuk2=base["yukseltme"])
         changed = True
         try:  # the mapping changed: from here on a failure is a warning, never REFUSED
             record_change(vault, now, project, tier, f"{state['mevcut_model']}/{state.get('mevcut_effort') or '-'}",
-                          f"{state['onerilen_model']}/{state['onerilen_effort']}", reason, note)
+                          f"{state['onerilen_model']}/{state['onerilen_effort']}", reason, note, cfg)
         except (OSError, Refused) as e:
             out["uyari"] = (f"eşleme değişti ama {_changes_name()} satırı yazılamadı ({type(e).__name__}: {e}); "
                             "satır eksik")

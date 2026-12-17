@@ -185,7 +185,8 @@ list (line for line, same order; `profiller()` refuses a block with other keys o
 have no English copy (the keywords already match both languages). `sozlesme_bolumu()` quotes the `en` lines when
 `language` is `en` (cap `SOZLESME_SINIRI_EN`, 1400 characters: English runs longer) and the Turkish ones otherwise,
 byte for byte as before (`test/test_oturum_dili.py` pins them); a profile without `en` gives the Turkish lines in
-both. The vault's `Office/Staff/<specialty>.md` notes stay Turkish. Change a Turkish line and its English twin
+both. The vault's `Office/Staff/<specialty>.md` notes follow the
+office language (the `en` block in English, the Turkish lines unchanged otherwise). Change a Turkish line and its English twin
 together. The page's two title maps
 (`UZMANLIK_BASLIK` in `web/ofis-davranis.js`, `UZMANLIK_ADI` in `web/ofis-text.js`) and `karne.UZMANLIK_TITLES` repeat
 the `title` values; `test/test_web.py` keeps them equal.

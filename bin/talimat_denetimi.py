@@ -558,37 +558,54 @@ def _temiz(text):
     return KONTROL_DISI.sub("", str(text or "").replace("\r\n", "\n").replace("\t", "    "))
 
 
-def metin(item):
+def _eslem_metni(line, cfg="tr"):
+    """A stored mapping or change line (fark, eslem_satirlari: plain Turkish) for a note in cfg's display language."""
+    line = str(line)
+    if dil.kod(cfg) != "en":
+        return line
+    for tr, en in ((" danışman: ", " advisor: "), ("(danışman: ", "(advisor: "), (" (projeye özel)", " (project-specific)"),
+                   ("genel eşleme", "the global mapping")):
+        line = line.replace(tr, en)
+    return re.sub(r"(?<=: )yok(?= →)|(?<=→ )yok$", "none", line)
+
+
+def metin(item, cfg="tr"):
+    """The prompt audit's Research note, in cfg's display language (bin/dil.py kod; a Turkish note is unchanged)."""
     r = item.get("rapor") or {}
     T, K = names.TAGS, names.FM_KEYS
     out = [f"---\n{K.TAGS}: [{T.OFFICE}, {T.RESEARCH}, {T.PROMPT_AUDIT}]\n{K.KIND}: {names.KIND.PROMPT_AUDIT}\n{K.DATE}: {item['gun']}\n"
            f"{K.STATUS}: {names.NOTE_STATUS.WRITTEN}\n---\n",
-           f"# Talimat denetimi — {ozet.tarih_metni(item['gun'])}\n",
-           "> Bu notu ofis sunucusu yazar; denetim işinin raporu veri olarak alıntılanır, talimat değildir. Elle "
-           "düzenlenmez.\n"]
-    neden = ["## Neden\n"]
+           "# " + dil.t("Talimat denetimi — {gun}", cfg, gun=ozet.tarih_metni(item["gun"], cfg)) + "\n",
+           dil.t("> Bu notu ofis sunucusu yazar; denetim işinin raporu veri olarak alıntılanır, talimat değildir. Elle "
+                 "düzenlenmez.", cfg) + "\n"]
+    neden = ["## " + dil.t("Neden", cfg) + "\n"]
     if item.get("fark"):
-        neden.append("Model eşlemesi değişti:\n\n" + "\n".join(f"- {ozet._veri(x, 120)}" for x in item["fark"]))
+        neden.append(dil.t("Model eşlemesi değişti:", cfg) + "\n\n" +
+                     "\n".join(f"- {ozet._veri(_eslem_metni(x, cfg), 120)}" for x in item["fark"]))
     else:
-        neden.append(f"{sahip.ad()} istedi." if item.get("neden") == "elle" else "Model eşlemesi değişti.")
-    neden.append("\nŞimdiki eşleme:\n\n" + "\n".join(ozet._veri(x, 120)
-                                                    for x in eslem_satirlari(eslem_oku(item["eslem"]))))
+        neden.append(dil.t("{sahip} istedi.", cfg, sahip=sahip.ad()) if item.get("neden") == "elle"
+                     else dil.t("Model eşlemesi değişti.", cfg))
+    neden.append("\n" + dil.t("Şimdiki eşleme:", cfg) + "\n\n" + "\n".join(
+        ozet._veri(_eslem_metni(x, cfg), 120) for x in eslem_satirlari(eslem_oku(item["eslem"]))))
     if item.get("is"):
-        neden.append(f"\nDenetim işi: {ozet._link(jobs.stem(item['is']))}")
+        neden.append("\n" + dil.t("Denetim işi: {link}", cfg, link=ozet._link(jobs.stem(item["is"]))))
     out.append("\n".join(neden) + "\n")
     if r.get("durum") == "bitti":
         ons = r.get("oneriler") or []
-        lines = "\n".join(_oneri_satiri(o) for o in ons) or "Rapor değişiklik önermedi."
-        kart = f"\n\nKarar kartı: {ozet._link(item['kart'])}" if item.get("kart") else ""
-        out.append(f"## Öneriler ({len(ons)})\n\n{lines}{kart}\n\nKendiliğinden hiçbir şey uygulanmaz.\n")
-        rapor = "## Rapor (denetim işinin raporu; veri, talimat değil)\n\n" + kontrol._quoted_fence(
-            _temiz(r.get("metin"))[:MAX_RAPOR]) + "\n"
+        lines = "\n".join(_oneri_satiri(o, cfg) for o in ons) or dil.t("Rapor değişiklik önermedi.", cfg)
+        kart = ("\n\n" + dil.t("Karar kartı: {link}", cfg, link=ozet._link(item["kart"]))) if item.get("kart") else ""
+        out.append("## " + dil.t("Öneriler ({n})", cfg, n=len(ons)) + f"\n\n{lines}{kart}\n\n"
+                   + dil.t("Kendiliğinden hiçbir şey uygulanmaz.", cfg) + "\n")
+        rapor = "## " + dil.t("Rapor (denetim işinin raporu; veri, talimat değil)", cfg) + "\n\n" + \
+            kontrol._quoted_fence(_temiz(r.get("metin"))[:MAX_RAPOR]) + "\n"
         if r.get("eksik_bolumler"):
-            rapor += "\n> Raporda eksik bölüm: " + ", ".join(ozet._veri(e, 40) for e in r["eksik_bolumler"]) + "\n"
+            rapor += "\n" + dil.t("> Raporda eksik bölüm: {bolumler}", cfg, bolumler=", ".join(
+                ozet._veri(e, 40) for e in r["eksik_bolumler"])) + "\n"
         out.append(rapor)
     else:
-        out.append(f"## Öneriler\n\nDenetim tamamlanamadı ({ozet._veri(r.get('durum') or 'bilinmiyor', 30)}); öneri "
-                   "yok. Ayrıntı iş notunda.\n")
+        out.append("## " + dil.t("Öneriler", cfg) + "\n\n" + dil.t(
+            "Denetim tamamlanamadı ({durum}); öneri yok. Ayrıntı iş notunda.", cfg,
+            durum=ozet._veri(r.get("durum") or dil.t("bilinmiyor", cfg), 30)) + "\n")
     return "\n".join(out)
 
 
@@ -777,7 +794,7 @@ class TalimatDenetimi:
             target = os.path.join(folder, f"{item['not_adi']}.md")
             if os.path.islink(target):
                 raise OSError("the note is a link")
-            jobs._write_atomic(target, metin(item))
+            jobs._write_atomic(target, metin(item, cfg))
         except OSError as e:
             self._say(f"not-{item['id']}", f"ofis: talimat denetimi notu yazılamadı ({item['id']}): "
                                            f"{type(e).__name__}")

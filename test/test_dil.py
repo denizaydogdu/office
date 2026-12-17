@@ -63,7 +63,7 @@ PY_DOSYALARI = ("dil.py", "ayarlar.py", "sahip.py", "npc_sohbet.py", "server.py"
                 "ozet.py", "gunsonu.py", "model_secimi.py", "arge.py", "yakala.py", "hafiza_saglik.py", "zamanla.py",
                 "duyuru.py", "rapor.py", "sahipsiz.py", "talimat_denetimi.py", "model_durum.py", "dis_kodlayici.py",
                 # the vault notes the server writes (since 2026-12-17): job notes, cards, reports, ...
-                "launch.py", "ofis.py", "budget.py", "api_kredisi.py", "uzmanlik.py", "denetci.py", "risk.py", "karne.py", "sorumlu.py")
+                "launch.py", "ofis.py", "budget.py", "api_kredisi.py", "uzmanlik.py", "denetci.py", "risk.py", "karne.py", "sorumlu.py", "hafiza.py")
 
 _JS_LIT = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)"""
 JS_CAGRI = re.compile(r"(?<![\w.$])(?:T|N_)\(\s*" + _JS_LIT)

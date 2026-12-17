@@ -28,7 +28,8 @@
   usage popup (bin/kullanim.py), the limit pill (bin/limitler.py `sayfa`), the Sunucu odası, the Ayarlar errors
   (bin/dil.py `Metin`: the Turkish text with its template and form field — the answer carries `alanlar`, one field per
   error, so web/ayarlar.js `sunucuHatalari` no longer matches the text) and the NPC chat's answers. Codes, protocol
-  prefixes, notice titles the page matches, vault notes and most `office.py` output stay Turkish (its `--help` is English and `status` prints its head in the office language; bin/ofis.py) — the CEO notices of the
+  prefixes, notice titles the page matches and most `office.py` output stay Turkish (vault notes follow the language
+  since 2026-12-17, below) (its `--help` is English and `status` prints its head in the office language; bin/ofis.py) — the CEO notices of the
   job lifecycle (a job finished / stuck / stopped / escalated, a workflow stopped / waiting for approval, a manager
   answered, the dispatcher holding work back; bin/postoffice, kontrol, akis, mudur, dispatcher; the owner,
   2026-11-19) follow `language`, each at the place it is enqueued, and web/ofis-text.js `bildirimKarti` reads both
@@ -55,8 +56,11 @@
   translated where drawn); a comparison of a display text compares against `T(<the same key>)`. The advisor's reason
   on a job card (`danisman_nedeni`) is translated at its API field (bin/state.py, keys marked `dil.N_` in
   bin/danisman.py). The approval card's buttons send `T('Onaylıyorum')` / `T('Hayır')` ("I approve" / "No" in
-  English); bin/akis.py `is_approval` accepts a plain approval in both languages. **Stays Turkish**: vault notes (job
-  titles, decision cards and their section headings, reports), `office.py` output, the session contracts and role
+  English); bin/akis.py `is_approval` accepts a plain approval in both languages. **Vault notes** follow the language
+  (2026-12-17: job notes, decision cards and their section headings, reports, summaries, research, schedules,
+  announcements, the scorecard, staff, project lead, memory health, studio and server notes; frontmatter keys and codes
+  stay; every reader accepts both languages; test/test_not_dili.py pins the Turkish notes and round-trips the readers).
+  **Stays Turkish**: `office.py` output, the session contracts and role
   texts, every notice to the CEO and what code parses (`[Owner · …]`, `[Office · system]`, handoff markers, `VERDICT: …`,
   status codes, vault folder names, `report --kind`, "Öğrendiklerim"). test/test_dil.py checks that every `T('…')` /
   `N_('…')` / `data-t` literal of the translated files (phase 1 and 2) has an English entry, no entry is unused and

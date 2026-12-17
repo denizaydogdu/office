@@ -102,10 +102,10 @@ class KarneTest(unittest.TestCase):
         good = self.finished(project="kasa")
         real = karne.write_row
 
-        def flaky(vault, job, usage, now, record=None):
+        def flaky(vault, job, usage, now, record=None, **kw):
             if job.name == bad:
                 raise RuntimeError("boom")
-            return real(vault, job, usage, now, record=record)
+            return real(vault, job, usage, now, record=record, **kw)
         karne.write_row = flaky
         try:
             written = self.process()

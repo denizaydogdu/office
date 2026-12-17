@@ -1818,8 +1818,9 @@ def summary(rounds):
     return [stats[n] for n in order]
 
 
-def note_text(rounds):
-    """OFIS/Karne/Denetciler.md from the round files: one row per reviewer, the hakem's totals, the newest rounds."""
+def note_text(rounds, cfg="tr"):
+    """OFIS/Karne/Denetciler.md from the round files: one row per reviewer, the hakem's totals, the newest rounds; in
+    cfg's display language (bin/dil.py kod; a Turkish note is unchanged)."""
     stats, order = {}, []
     hakem = {"cagri": 0, "tamam": 0, "usd": 0.0, "gecerli": 0, "gecersiz": 0}
     fates = {}  # reviewer -> {outcome: n} of its serious findings (the noise measurement)
@@ -1874,73 +1875,79 @@ def note_text(rounds):
             hakem["gecerli"] += int(_num(h.get("gecerli")))
             hakem["gecersiz"] += int(_num(h.get("gecersiz")))
     cell = karne._cell
+    rate = lambda hits, total: karne._rate(hits, total, cfg)  # noqa: E731
     lines = ["---", f"{names.FM_KEYS.TAGS}: [{names.TAGS.OFFICE}, {names.TAGS.SCORECARD}]", "---", "",
-             "# Karne — dış denetçiler", "",
-             f"> Bu dosya Ofis sunucusu tarafından `durum/{FOLDER}` kayıtlarından üretilir; elle düzenlemeyin (her "
-             "incelemeden sonra baştan yazılır).", "",
-             "Tur: denetçinin çağrıldığı kod incelemesi turu. Yedek olarak: yeter sayıya (en az N karar) ulaşmak için "
-             "ya da yavaş bir denetçinin yerine (hedge) sonradan başlatıldığı tur. Durduruldu: hedge'de eşi önce karar "
-             "verdiği için durdurulduğu tur (hata sayılmaz). Ciddi bulgu: hakeme giden BLOCKER/MAJOR bulgu. İsabet: "
-             "hakemin (ya da hakem çalışmadığında yedek kuralın) geçerli saydığı ciddi bulguların oranı. Ücretsiz "
-             "denetçilerin ve Codex'in fiyatı ölçülmez; hakemin dolar tutarı API fiyatıyla karşılığıdır (abonelikte para ödenmez).", "",
-             f"| Denetçi | Çalışan | Tur | Karar verdi | {V.APPROVE} | {V.FIX} | Ciddi bulgu | Geçerli sayılan | İsabet | "
-             "Ort. süre (sn) | Hata | Kota | Zaman aşımı | Yedek olarak | Durduruldu |",
+             "# " + dil.t("Karne — dış denetçiler", cfg), "",
+             dil.t("> Bu dosya Ofis sunucusu tarafından `durum/{klasor}` kayıtlarından üretilir; elle düzenlemeyin (her "
+                   "incelemeden sonra baştan yazılır).", cfg, klasor=FOLDER), "",
+             dil.t("Tur: denetçinin çağrıldığı kod incelemesi turu. Yedek olarak: yeter sayıya (en az N karar) ulaşmak "
+                   "için ya da yavaş bir denetçinin yerine (hedge) sonradan başlatıldığı tur. Durduruldu: hedge'de eşi "
+                   "önce karar verdiği için durdurulduğu tur (hata sayılmaz). Ciddi bulgu: hakeme giden BLOCKER/MAJOR "
+                   "bulgu. İsabet: hakemin (ya da hakem çalışmadığında yedek kuralın) geçerli saydığı ciddi bulguların "
+                   "oranı. Ücretsiz denetçilerin ve Codex'in fiyatı ölçülmez; hakemin dolar tutarı API fiyatıyla "
+                   "karşılığıdır (abonelikte para ödenmez).", cfg), "",
+             dil.t("| Denetçi | Çalışan | Tur | Karar verdi | {onay} | {duzelt} | Ciddi bulgu | Geçerli sayılan | İsabet "
+                   "| Ort. süre (sn) | Hata | Kota | Zaman aşımı | Yedek olarak | Durduruldu |", cfg,
+                   onay=V.APPROVE, duzelt=V.FIX),
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in order:
         s = stats[name]
         values = (name, s["model"] or ("codex" if name == "codex" else ""), s["tur"], s["karar"], s["onay"],
-                  s["duzelt"], s["ciddi"], s["gecerli"], karne._rate(s["gecerli"], s["ciddi"]),
+                  s["duzelt"], s["ciddi"], s["gecerli"], rate(s["gecerli"], s["ciddi"]),
                   f"{s['sure'] / s['tur']:.0f}" if s["tur"] else "—", s["hata"], s["kota"], s["zaman"], s["yedek"],
                   s["durdu"])
         lines.append("| " + " | ".join(cell(v) for v in values) + " |")
-    lines += ["", "## Bulguların akıbeti (gürültü ölçümü)", "",
-              "Her ciddi bulgunun sonucu, onu bildiren her denetçiye sayılır. Düzeltildi: kod oturumu düzeltti (sonraki "
-              "turda hakem düzeldi dedi ya da kimse yeniden bulmadı). Etkisiz: düzeltme sonrası aynı sorun yine "
-              "bulundu (ya da hakem düzelmedi dedi). Reddedildi: hakem (ya da yedek kural) geçersiz saydı. Önceden "
-              "vardı: bu değişiklik getirmedi. Bekliyor: sonraki tur henüz yok.", "",
-              "| Denetçi | Ciddi bulgu | Düzeltildi | Etkisiz | Reddedildi | Önceden vardı | Bekliyor |",
+    lines += ["", "## " + dil.t("Bulguların akıbeti (gürültü ölçümü)", cfg), "",
+              dil.t("Her ciddi bulgunun sonucu, onu bildiren her denetçiye sayılır. Düzeltildi: kod oturumu düzeltti "
+                    "(sonraki turda hakem düzeldi dedi ya da kimse yeniden bulmadı). Etkisiz: düzeltme sonrası aynı "
+                    "sorun yine bulundu (ya da hakem düzelmedi dedi). Reddedildi: hakem (ya da yedek kural) geçersiz "
+                    "saydı. Önceden vardı: bu değişiklik getirmedi. Bekliyor: sonraki tur henüz yok.", cfg), "",
+              dil.t("| Denetçi | Ciddi bulgu | Düzeltildi | Etkisiz | Reddedildi | Önceden vardı | Bekliyor |", cfg),
               "|---|---|---|---|---|---|---|"]
     for name in order + sorted(n for n in fates if n not in order):
         counts = fates.get(name, {})
         total = sum(counts.values())
-        values = [name, total] + [karne._rate(counts.get(k, 0), total) for k in OUTCOMES]
+        values = [name, total] + [rate(counts.get(k, 0), total) for k in OUTCOMES]
         lines.append("| " + " | ".join(cell(v) for v in values) + " |")
-    lines += ["", "## Hakem", "", "| Çağrı | Cevap okundu | Geçerli | Geçersiz | Toplam kullanım (API karşılığı, USD) |",
+    lines += ["", "## " + dil.t("Hakem", cfg), "",
+              dil.t("| Çağrı | Cevap okundu | Geçerli | Geçersiz | Toplam kullanım (API karşılığı, USD) |", cfg),
               "|---|---|---|---|---|",
               "| " + " | ".join(cell(v) for v in (hakem["cagri"], hakem["tamam"], hakem["gecerli"], hakem["gecersiz"],
                                                    f"{hakem['usd']:.4f}")) + " |", ""]
     if kanit["cagri"]:
-        lines += [f"Kanıt değerlendiricisi (hakem çalışmayan turlarda Kontrol'ün neyi kanıtladığını yazan tek çağrı, "
-                  f"hakemin kullanım sınırıyla): {kanit['cagri']} çağrı, toplam kullanım API karşılığı ~{kanit['usd']:.4f} USD."
-                  "", ""]
+        lines += [dil.t("Kanıt değerlendiricisi (hakem çalışmayan turlarda Kontrol'ün neyi kanıtladığını yazan tek "
+                        "çağrı, hakemin kullanım sınırıyla): {n} çağrı, toplam kullanım API karşılığı ~{usd} USD.", cfg,
+                        n=kanit["cagri"], usd=f"{kanit['usd']:.4f}"), ""]
     if SECURITY in stats:
-        lines += [f"Güvenlik denetçisi (`{SECURITY}`, Claude): {stats[SECURITY]['tur']} çağrı, toplam kullanım "
-                  f"API karşılığı ~{security_usd:.4f} USD.", ""]
-    lines += ["## Son turlar", ""]
+        lines += [dil.t("Güvenlik denetçisi (`{ad}`, Claude): {n} çağrı, toplam kullanım API karşılığı ~{usd} USD.",
+                        cfg, ad=SECURITY, n=stats[SECURITY]["tur"], usd=f"{security_usd:.4f}"), ""]
+    lines += ["## " + dil.t("Son turlar", cfg), ""]
     recent = sorted((r for r in rounds if isinstance(r.get("is"), str)), key=lambda r: str(r.get("bitis", "")))[-20:]
     for r in reversed(recent):
         try:
             link = f"[[{jobs.stem(jobs.check_name(r['is']))}]]"
         except jobs.JobError:
             continue
-        who = ", ".join(status_text(d) for d in r.get("denetciler") or [] if isinstance(d, dict) and
+        who = ", ".join(status_text(d, cfg) for d in r.get("denetciler") or [] if isinstance(d, dict) and
                         isinstance(d.get("ad"), str) and NAME.fullmatch(d["ad"]))
-        outcome = {"onay": V.APPROVE, "duzelt": V.FIX, "claude": "Claude incelemesine düştü"}.get(r.get("sonuc"), "—")
+        outcome = {"onay": V.APPROVE, "duzelt": V.FIX,
+                   "claude": dil.t("Claude incelemesine düştü", cfg)}.get(r.get("sonuc"), "—")
         level = names.canon(R, r.get("risk")) if names.canon(R, r.get("risk")) in riskmod.LEVELS else ""
         need, got = r.get("yeter_sayi"), r.get("karar_sayisi")
-        quorum_text = f", yeter sayı: {int(_num(got))}/{int(_num(need))}" if isinstance(need, int) else ""
-        lines.append(f"- {cell(str(r.get('bitis', ''))[:16])} {link}: {cell(who)} → {outcome} "
-                     f"(kural: {cell(r.get('kural', '—'))}" + (f", risk: {risk_label(level)}" if level else "") +
-                     quorum_text + ")")
+        quorum_text = dil.t(", yeter sayı: {var}/{gerek}", cfg, var=int(_num(got)), gerek=int(_num(need))) \
+            if isinstance(need, int) else ""
+        lines.append(f"- {cell(str(r.get('bitis', ''))[:16])} {link}: {cell(who)} → {outcome} ("
+                     + dil.t("kural: {kural}", cfg, kural=cell(r.get("kural", "—")))
+                     + (f", risk: {riskmod.label(level, cfg)}" if level else "") + quorum_text + ")")
     if not recent:
-        lines.append("Henüz kayıt yok.")
+        lines.append(dil.t("Henüz kayıt yok.", cfg))
     return "\n".join(lines) + "\n"
 
 
-def write_note(vault, durum_dir):
-    """Rewrites OFIS/Karne/Denetciler.md (under the job lock, karne's atomic write)."""
+def write_note(vault, durum_dir, cfg="tr"):
+    """Rewrites OFIS/Karne/Denetciler.md (under the job lock, karne's atomic write), in cfg's display language."""
     with jobs.locked(vault):
-        karne._write(os.path.join(karne._folder(vault), NOTE), note_text(list_rounds(durum_dir)))
+        karne._write(os.path.join(karne._folder(vault), NOTE), note_text(list_rounds(durum_dir), cfg))
 
 
 def now_stamp(now=None):

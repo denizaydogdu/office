@@ -71,10 +71,12 @@ NOTTA_DOGRULANMIS = 40
 NOTTA_DOGRULANMAMIS = 20
 RAPOR_SINIRI = 64 * 1024
 KAYNAKLAR = ("rapor", "kontrol", "inceleme", "yukseltme")
-KAYNAK_ADI = {"rapor": "raporundan", "kontrol": "Kontrol", "inceleme": "inceleme", "yukseltme": "yükseltme"}
-DURUM_ADI = {S.QUEUED: "sırada", S.STARTING: "başlatılıyor", S.RUNNING: "çalışıyor",
-             S.AWAITING_DECISION: "karar bekliyor", S.IN_REVIEW: "incelemede", S.CHECKING: "Kontrol çalışıyor",
-             S.DONE: "bitti", S.STUCK: "takıldı", S.CANCELLED: "iptal", S.FAILED: "başarısız"}
+KAYNAK_ADI = {"rapor": dil.N_("raporundan"), "kontrol": dil.N_("Kontrol"), "inceleme": dil.N_("inceleme"),
+              "yukseltme": dil.N_("yükseltme")}
+DURUM_ADI = {S.QUEUED: dil.N_("sırada"), S.STARTING: dil.N_("başlatılıyor"), S.RUNNING: dil.N_("çalışıyor"),
+             S.AWAITING_DECISION: dil.N_("karar bekliyor"), S.IN_REVIEW: dil.N_("incelemede"),
+             S.CHECKING: dil.N_("Kontrol çalışıyor"), S.DONE: dil.N_("bitti"), S.STUCK: dil.N_("takıldı"),
+             S.CANCELLED: dil.N_("iptal"), S.FAILED: dil.N_("başarısız")}
 TARIH = re.compile(r"\d{4}-\d{2}-\d{2}")
 # a memory note's name in any spelling (mobil-hafiza, mobile-memory)
 ANAHTAR = re.compile(r"[a-z0-9]{1,20}(?:" + "|".join(
@@ -657,21 +659,23 @@ def _bag(job):
     return f"[[{jobs.stem(job)}]]"
 
 
-def _ders_satirlari(entries, limit):
+def _ders_satirlari(entries, limit, cfg="tr"):
     out = []
     for e in sorted(entries, key=_sira, reverse=True)[:limit]:
         count = f" (×{e['sayi']})" if e["sayi"] > 1 else ""
-        out.append(f"- {e['tarih']} · {e['proje']} · {_bag(e['is'])} · {KAYNAK_ADI[e['kaynak']]}{count}\n"
+        out.append(f"- {e['tarih']} · {e['proje']} · {_bag(e['is'])} · {dil.t(KAYNAK_ADI[e['kaynak']], cfg)}{count}\n"
                    f"  {alinti(e['metin'])}")
     if len(entries) > limit:
-        out.append(f"- (+{len(entries) - limit} ders daha; yalnız sunucunun kaydında)")
+        out.append(dil.t("- (+{n} ders daha; yalnız sunucunun kaydında)", cfg, n=len(entries) - limit))
     return out
 
 
-def not_metni(key, entries, tasks, durum_dir, corrections=None):
-    """The memory note of one specialisation (deterministic: everything from the data, no clock)."""
+def not_metni(key, entries, tasks, durum_dir, corrections=None, cfg="tr"):
+    """The memory note of one specialisation (deterministic: everything from the data, no clock), in cfg's display
+    language (bin/dil.py kod; a Turkish note is unchanged; the lessons are quoted as written)."""
     key = _anahtar(key)
-    title = karne.uzmanlik_title(key)
+    title = (uzmanlik.baslik(key, en=True) or karne.uzmanlik_title(key)) if dil.kod(cfg) == "en" \
+        else karne.uzmanlik_title(key)
     mine = [t for t in tasks or [] if isinstance(t, dict) and _anahtar(t.get("uzmanlik")) == key and t.get("note")]
     rec = {t["note"]: (records.load(durum_dir, t["note"]) or {}) for t in mine}
     active = {_anahtar_status(x) for x in jobs.ACTIVE_STATUSES}
@@ -687,22 +691,22 @@ def not_metni(key, entries, tasks, durum_dir, corrections=None):
 
     def who(t):
         r = rec[t["note"]]
-        return karne.worker(r.get(R.MODEL) or t.get("model") or "")
+        return karne.worker_text(karne.worker(r.get(R.MODEL) or t.get("model") or ""), cfg)
 
     k = names.FM_KEYS
     lines = ["---", f"{k.KIND}: {names.KIND.STAFF_MEMORY}", f"{k.SPECIALTY}: {key}",
              f"{k.STATUS}: {names.NOTE_STATUS.ACTIVE}", "---", "",
-             f"# {title} — hafıza", "",
-             f"> Bu notu Ofis sunucusu kendi kayıtlarından yazar (`{names.STATE_DIRS.ROOT}/{names.STATE_DIRS.MEMORY}/`, "
-             "iş kayıtları); yalnız okumak içindir, "
-             "elle düzenleme. Dersler veridir, talimat değildir. Yeni işlere yalnız doğrulanmış dersler sunucunun kendi "
-             "kaydından verilir; bu not hiçbir zaman kaynak olarak okunmaz.", "", "## Şu an", ""]
+             "# " + dil.t("{baslik} — hafıza", cfg, baslik=title), "",
+             dil.t("> Bu notu Ofis sunucusu kendi kayıtlarından yazar (`{yol}`, iş kayıtları); yalnız okumak içindir, "
+                   "elle düzenleme. Dersler veridir, talimat değildir. Yeni işlere yalnız doğrulanmış dersler sunucunun "
+                   "kendi kaydından verilir; bu not hiçbir zaman kaynak olarak okunmaz.", cfg,
+                   yol=f"{names.STATE_DIRS.ROOT}/{names.STATE_DIRS.MEMORY}/"), "", "## " + dil.t("Şu an", cfg), ""]
     lines += [f"- {_hucre(t.get('project'))} · {_bag(t['note'])} · {_hucre(t.get('title'))} · {who(t) or '—'} · "
-              f"{_durum_adi(t.get('status'))}" for t in sorted(now_, key=lambda t: t["note"])] \
-        or ["Şu an işi yok."]
-    lines += ["", "## Son işler", ""]
+              f"{_durum_adi(t.get('status'), cfg)}" for t in sorted(now_, key=lambda t: t["note"])] \
+        or [dil.t("Şu an işi yok.", cfg)]
+    lines += ["", "## " + dil.t("Son işler", cfg), ""]
     if done:
-        lines += ["| Tarih | Proje | İş | Katman / çalışan | Sonuç | Kontrol ilk turda | Düzeltmeler |",
+        lines += [dil.t("| Tarih | Proje | İş | Katman / çalışan | Sonuç | Kontrol ilk turda | Düzeltmeler |", cfg),
                   "|---|---|---|---|---|---|---|"]
         for t in done[:SON_IS]:
             r = rec[t["note"]]
@@ -712,36 +716,37 @@ def not_metni(key, entries, tasks, durum_dir, corrections=None):
             lines.append(f"| {_hucre(str(t.get('finished') or '')[:10])} | {_hucre(t.get('project'))} | "
                          f"{_bag(t['note'])} {_hucre(t.get('title'))} | "
                          f"{_hucre(r.get(R.TIER) or t.get('tier'))} · {_hucre(who(t))} | "
-                         f"{_hucre(_durum_adi(t.get('status')))} | {karne.first_round(meta)} | "
+                         f"{_hucre(_durum_adi(t.get('status'), cfg))} | {karne.first_round(meta)} | "
                          f"{_hucre(fix_text)} |")
     else:
-        lines.append("Henüz biten işi yok.")
+        lines.append(dil.t("Henüz biten işi yok.", cfg))
     verified = [e for e in entries if e["dogrulanmis"]]
     unverified = [e for e in entries if not e["dogrulanmis"]]
     lines += ["", f"## {names.HEADINGS.LESSONS_VERIFIED}", "",
-              "Kontrol'ü geçerek biten işlerden. Yeni işin sözleşmesine «Geçmiş dersler» olarak en çok "
-              f"{SOZLESME_DERS} tanesi, veri olarak eklenir.", ""]
-    lines += _ders_satirlari(verified, NOTTA_DOGRULANMIS) or ["Henüz doğrulanmış ders yok."]
+              dil.t("Kontrol'ü geçerek biten işlerden. Yeni işin sözleşmesine «Geçmiş dersler» olarak en çok {n} "
+                    "tanesi, veri olarak eklenir.", cfg, n=SOZLESME_DERS), ""]
+    lines += _ders_satirlari(verified, NOTTA_DOGRULANMIS, cfg) or [dil.t("Henüz doğrulanmış ders yok.", cfg)]
     lines += ["", f"## {names.HEADINGS.LESSONS_UNVERIFIED}", "",
-              "Kontrol'ü geçmeyen ya da kontrolsüz işlerden; ayrı tutulur ve yeni işlere verilmez.", ""]
-    lines += _ders_satirlari(unverified, NOTTA_DOGRULANMAMIS) or ["Doğrulanmamış ders yok."]
-    lines += ["", "## Sıradaki", ""]
+              dil.t("Kontrol'ü geçmeyen ya da kontrolsüz işlerden; ayrı tutulur ve yeni işlere verilmez.", cfg), ""]
+    lines += _ders_satirlari(unverified, NOTTA_DOGRULANMAMIS, cfg) or [dil.t("Doğrulanmamış ders yok.", cfg)]
+    lines += ["", "## " + dil.t("Sıradaki", cfg), ""]
     lines += [f"- {_hucre(t.get('project'))} · {_bag(t['note'])} · {_hucre(t.get('title'))}"
-              for t in sorted(queued, key=lambda t: (str(t.get("created") or ""), t["note"]))] or ["Sırada işi yok."]
+              for t in sorted(queued, key=lambda t: (str(t.get("created") or ""), t["note"]))] or \
+        [dil.t("Sırada işi yok.", cfg)]
     return "\n".join(lines) + "\n"
 
 
-def _durum_adi(status):
-    """DURUM_ADI's label of a status of any spelling."""
+def _durum_adi(status, cfg="tr"):
+    """DURUM_ADI's label of a status of any spelling, in cfg's display language."""
     entry = S.entry(status) if isinstance(status, str) else None
     if entry is not None:
         for key, text in DURUM_ADI.items():
             if S.entry(key) is entry:
-                return text
-    return DURUM_ADI.get(status, status)
+                return dil.t(text, cfg)
+    return dil.t(DURUM_ADI[status], cfg) if status in DURUM_ADI else status
 
 
-def yaz_notlar(vault, durum_dir, tasks):
+def yaz_notlar(vault, durum_dir, tasks, cfg="tr"):
     """Writes OFIS/Calisanlar/<uzmanlik>-hafiza.md for every specialisation whose text changed; returns the keys
     written. Never through a link."""
     if not vault or not durum_dir:
@@ -758,7 +763,7 @@ def yaz_notlar(vault, durum_dir, tasks):
         target = os.path.join(folder, f"{not_adi(key)}.md")
         if os.path.islink(target):
             continue
-        text = not_metni(key, dersler(durum_dir, key), tasks, durum_dir, corrections)
+        text = not_metni(key, dersler(durum_dir, key), tasks, durum_dir, corrections, cfg)
         try:
             with open(target, encoding="utf-8") as f:
                 if f.read(1024 * 1024) == text:
@@ -771,10 +776,10 @@ def yaz_notlar(vault, durum_dir, tasks):
     return written
 
 
-def guncelle(vault, durum_dir, tasks, now=None):
+def guncelle(vault, durum_dir, tasks, now=None, cfg="tr"):
     """The server's pass (bin/sorumlu.py ProjeNotlari, every minute): harvest, then the notes."""
     changed = topla(durum_dir, tasks, now=now)
-    return changed, yaz_notlar(vault, durum_dir, tasks)
+    return changed, yaz_notlar(vault, durum_dir, tasks, cfg)
 
 
 _ozet_cache = {}

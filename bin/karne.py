@@ -56,9 +56,11 @@ CHANGES = _N.MAPPING_CHANGES + ".md"
 # a month file of any spelling (Kayitlar-YYYY-MM, Records-YYYY-MM); new month files get the write form
 RECORDS = re.compile("(?:" + "|".join(re.escape(p) for p in names.spellings(_N, _N.RECORDS)) +
                      r")(\d{4})-(\d{2})\.md")
-COLUMNS = ("Tarih", "Proje", "İş", "Katman", "Model", "Effort", "Kontrol ilk turda", "Kontrol denemesi", "Yükseltme",
-           "Çağrı", "Maliyet ($)", "Doğrulanmış maliyet ($)", "Süre (dk)", "Sonuç", "Devam", "Akış", "Adım", "Token",
-           "Deneme", "Uzmanlık", "Dış token")
+COLUMNS = (dil.N_("Tarih"), dil.N_("Proje"), dil.N_("İş"), dil.N_("Katman"), dil.N_("Model"), dil.N_("Effort"),
+           dil.N_("Kontrol ilk turda"), dil.N_("Kontrol denemesi"), dil.N_("Yükseltme"), dil.N_("Çağrı"),
+           dil.N_("Maliyet ($)"), dil.N_("Doğrulanmış maliyet ($)"), dil.N_("Süre (dk)"), dil.N_("Sonuç"),
+           dil.N_("Devam"), dil.N_("Akış"), dil.N_("Adım"), dil.N_("Token"), dil.N_("Deneme"), dil.N_("Uzmanlık"),
+           dil.N_("Dış token"))
 OLD_COLUMNS = COLUMNS[:-7]  # before the Devam column (phase 2 review)
 # the headers other modules read a row by (bin/uyarilar.py); the headers are prose and move with phase 2
 COL_PROJECT, COL_TIER, COL_MODEL, COL_CALLS, COL_COST = (COLUMNS[i] for i in (1, 3, 4, 9, 10))
@@ -74,8 +76,9 @@ TRIAL_INDEX = COLUMNS.index("Deneme")
 ENUM_COLUMNS = {"Katman": names.TIER, "Kontrol ilk turda": names.YESNO, "Yükseltme": names.YESNO,
                 "Sonuç": names.STATUS, "Adım": names.STEP, "Deneme": names.YESNO, "Uzmanlık": names.SPECIALTY}
 YES = names.YESNO.YES  # (functions read names.YESNO.YES at call time: the write mode may flip in tests)
-UZMANLIK_COLUMNS = ("Uzmanlık", "İş sayısı", "Bitti oranı", "Kontrol ilk turda geçme", "Toplam API karşılığı ($)",
-                    "Yeniden iş oranı", "Doğrulanmış iş başına API karşılığı ($)", "Toplam token")
+UZMANLIK_COLUMNS = (dil.N_("Uzmanlık"), dil.N_("İş sayısı"), dil.N_("Bitti oranı"), dil.N_("Kontrol ilk turda geçme"),
+                    dil.N_("Toplam API karşılığı ($)"), dil.N_("Yeniden iş oranı"),
+                    dil.N_("Doğrulanmış iş başına API karşılığı ($)"), dil.N_("Toplam token"))
 _U = names.SPECIALTY
 UZMANLIK_TITLES = {_U.BACKEND: "Backend", _U.UI: "UI", _U.MOBILE: "Mobil", _U.DATABASE: "Veritabanı",
                    _U.DEVOPS: "DevOps", _U.TEST: "Tester", _U.ANALYSIS: "Analist", _U.DOCS: "Teknik yazar",
@@ -92,12 +95,15 @@ def uzmanlik_title(key):
 
 _TITLE_OF = {names.SPECIALTY.entry(k): v for k, v in UZMANLIK_TITLES.items()}  # N -> title, for every spelling
 TRIAL = names.YESNO.YES  # the Deneme cell of a self-test row
-SUMMARY_COLUMNS = ("Proje", "Katman", "Model", "İş sayısı", "Bitti oranı", "Kontrol ilk turda geçme",
-                   "Ort. API karşılığı ($)", "Ort. doğrulanmış API karşılığı ($)", "Toplam API karşılığı ($)",
-                   "Yeniden iş oranı", "Doğrulanmış iş başına API karşılığı ($)", "Ort. süre (dk)", "Toplam token",
-                   "Ort. token", "Doğrulanmış iş başına token")
-DIS_COLUMNS = ("Proje", "Katman", "Model", "İş sayısı", "Bitti oranı", "Kontrol ilk turda geçme", "Yeniden iş oranı",
-               "Dış token", "Doğrulanmış iş başına dış token")
+SUMMARY_COLUMNS = (dil.N_("Proje"), dil.N_("Katman"), dil.N_("Model"), dil.N_("İş sayısı"), dil.N_("Bitti oranı"),
+                   dil.N_("Kontrol ilk turda geçme"), dil.N_("Ort. API karşılığı ($)"),
+                   dil.N_("Ort. doğrulanmış API karşılığı ($)"), dil.N_("Toplam API karşılığı ($)"),
+                   dil.N_("Yeniden iş oranı"), dil.N_("Doğrulanmış iş başına API karşılığı ($)"),
+                   dil.N_("Ort. süre (dk)"), dil.N_("Toplam token"), dil.N_("Ort. token"),
+                   dil.N_("Doğrulanmış iş başına token"))
+DIS_COLUMNS = (dil.N_("Proje"), dil.N_("Katman"), dil.N_("Model"), dil.N_("İş sayısı"), dil.N_("Bitti oranı"),
+               dil.N_("Kontrol ilk turda geçme"), dil.N_("Yeniden iş oranı"), dil.N_("Dış token"),
+               dil.N_("Doğrulanmış iş başına dış token"))
 # Phase 5: the correction log (ADR §7 "aynı düzeltme iki kez"), one file per project
 CORRECTIONS = _N.CORRECTIONS + "{}.md"  # write form; readers take every spelling (Duzeltmeler-, Corrections-)
 CORRECTION_KINDS = tuple(names.CORRECTION)
@@ -108,7 +114,7 @@ def _rework_kinds():
     """REWORK_KINDS in the current write form."""
     c = names.CORRECTION
     return (c.CHECK_FAILED, c.REVIEW_FIX, c.ESCALATION, c.RESUME)
-CORRECTION_COLUMNS = ("Tarih", "İş", "Tür", "Alıntı", "Kimlik")
+CORRECTION_COLUMNS = (dil.N_("Tarih"), dil.N_("İş"), dil.N_("Tür"), dil.N_("Alıntı"), dil.N_("Kimlik"))
 EXCERPT_MAX = 300
 PROJECT = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KEY = re.compile(r"[\w.-]{1,160}")
@@ -119,6 +125,7 @@ KEY = re.compile(r"[\w.-]{1,160}")
 # are read by their cell count, and a "Kıdemli (opus)" cell is read back as "opus" (model_of).
 ROLES = {"haiku": "Stajyer", "sonnet": "Uzman", "opus": "Kıdemli", "fable": "Genel Müdür", "codex": "Dış denetçi"}
 HEADER_SHOWN = {"Model": "Çalışan"}
+WORKER_HEAD_EN = "Worker"  # "Çalışan" is "Running" elsewhere (a status): the column's English name is fixed here
 WORKER_CELL = re.compile(r"^[^()|]+ \(([A-Za-z0-9][\w.:/-]{0,80})\)$")
 
 
@@ -169,8 +176,11 @@ def model_of(cell):
     return m.group(1) if m else str(cell or "").strip()
 
 
-def _table_head(columns, shown=True):
-    names = [HEADER_SHOWN.get(c, c) if shown else c for c in columns]
+def _table_head(columns, shown=True, cfg="tr"):
+    """A table's header and rule; the column names in cfg's display language (the rows are read by position)."""
+    en = dil.kod(cfg) == "en"
+    names = [WORKER_HEAD_EN if en and shown and c in HEADER_SHOWN
+             else dil.t(HEADER_SHOWN.get(c, c) if shown else c, cfg) for c in columns]
     return "| " + " | ".join(names) + " |\n|" + "---|" * len(names) + "\n"
 
 
@@ -360,10 +370,15 @@ def _upgrade(text):
     return text
 
 
-def write_row(vault, job, usage, now, record=None):
+def write_row(vault, job, usage, now, record=None, cfg="tr"):
     """Writes the job's row: replaces its existing row in place (any month file), else appends it to its month's
-    file (created with its header). Returns "replaced" or "added"."""
+    file (created with its header in cfg's display language). Returns "replaced" or "added". The worker cell is
+    written in that language too (model_of reads either)."""
     line = row(job, usage, now, record)
+    if dil.kod(cfg) == "en":
+        cells = line[2:-2].split(" | ")
+        cells[4] = worker_text(cells[4], cfg)
+        line = "| " + " | ".join(cells) + " |"
     link = f"| [[{jobs.stem(job.name)}]] |"
     for path in _record_files(vault):
         text = _read(path)
@@ -379,9 +394,10 @@ def write_row(vault, job, usage, now, record=None):
         text = _upgrade(_read(path))
         text = text if text.endswith("\n") else text + "\n"
     else:
-        text = (f"---\ntags: [{_tags()}]\nay: {month}\n---\n\n# Karne kayıtları — {month}\n\n"
-                "Bu dosyayı Ofis sunucusu yazar: her biten iş bir satır. Elle düzenleme; özet için "
-                f"[[{names.NOTE_PREFIXES.SCORECARD_SUMMARY}]] notuna bak.\n\n" + _table_head(COLUMNS))
+        text = (f"---\ntags: [{_tags()}]\nay: {month}\n---\n\n# " + dil.t("Karne kayıtları — {ay}", cfg, ay=month) +
+                "\n\n" + dil.t("Bu dosyayı Ofis sunucusu yazar: her biten iş bir satır. Elle düzenleme; özet için "
+                               "[[{ozet}]] notuna bak.", cfg, ozet=names.NOTE_PREFIXES.SCORECARD_SUMMARY) + "\n\n" +
+                _table_head(COLUMNS, cfg=cfg))
     _write(path, text + line + "\n")
     return "added"
 
@@ -470,8 +486,11 @@ def _money(values):
     return numbers
 
 
-def _rate(hits, total):
-    return f"%{round(100 * hits / total)} ({hits}/{total})" if total else "—"
+def _rate(hits, total, cfg="tr"):
+    if not total:
+        return "—"
+    pct = round(100 * hits / total)
+    return (f"{pct}% ({hits}/{total})" if dil.kod(cfg) == "en" else f"%{pct} ({hits}/{total})")
 
 
 def _four(value):
@@ -528,7 +547,7 @@ def correction_projects(vault):
     return sorted(found)
 
 
-def record_correction(vault, project, job_name, kind, text, key, now):
+def record_correction(vault, project, job_name, kind, text, key, now, cfg="tr"):
     """Appends one correction event to OFIS/Karne/Duzeltmeler-<project>.md (created with its header): date, job
     link, kind, a short quoted excerpt and the event key. A key already in the file is not written again (a retry
     after a crash). Returns True when a row was added. Under the job lock (writers: the server's threads and
@@ -552,12 +571,15 @@ def record_correction(vault, project, job_name, kind, text, key, now):
                 return False
             current = current if current.endswith("\n") else current + "\n"
         else:
-            current = (f"---\ntags: [{_tags()}]\n{K.PROJECT}: {project}\n---\n\n# Düzeltmeler — {project}\n\n"
-                       "Bu dosyayı Ofis sunucusu yazar: bir işte gereken her düzeltme bir satır (kontrol geçmedi, "
-                       "inceleme düzeltme istedi, iş bir üst katmana taşındı, iş devam ettirildi, onay kartına düz "
-                       "onay dışında bir cevap verildi). Alıntılar veri olarak okunur. Elle düzenleme; aynı düzeltme "
-                       f"iki kez geçiyorsa CEO projenin CLAUDE.md'si için bir satır önerir, onay {sahip.de()}.\n\n"
-                       + _table_head(CORRECTION_COLUMNS))
+            current = (f"---\ntags: [{_tags()}]\n{K.PROJECT}: {project}\n---\n\n# "
+                       + dil.t("Düzeltmeler — {proje}", cfg, proje=project) + "\n\n"
+                       + dil.t("Bu dosyayı Ofis sunucusu yazar: bir işte gereken her düzeltme bir satır (kontrol "
+                               "geçmedi, inceleme düzeltme istedi, iş bir üst katmana taşındı, iş devam ettirildi, onay "
+                               "kartına düz onay dışında bir cevap verildi). Alıntılar veri olarak okunur. Elle "
+                               "düzenleme; aynı düzeltme iki kez geçiyorsa CEO projenin CLAUDE.md'si için bir satır "
+                               "önerir, onay {sahip_de}.", cfg, sahip_de=sahip.de() if dil.kod(cfg) != "en"
+                               else sahip.dilde("in", cfg)) + "\n\n"
+                       + _table_head(CORRECTION_COLUMNS, cfg=cfg))
         values = (f"{now:%Y-%m-%d %H:%M}", f"[[{stem}]]", kind, excerpt(text), key)
         _write(path, current + "| " + " | ".join(values) + " |\n")
     return True
@@ -689,7 +711,8 @@ def quality(vault):
             "is_sayisi": len(rows), "deneme_sayisi": len(every) - len(rows), "deneme_isler": trials(every)}
 
 
-def summary_text(vault):
+def summary_text(vault, cfg="tr"):
+    """The Scorecard-Summary note, in cfg's display language (bin/dil.py kod; a Turkish note is unchanged)."""
     every = _rows(vault)
     rows = counted(every)
     events = _rework_events(vault)
@@ -697,54 +720,59 @@ def summary_text(vault):
     groups = {}
     for r in rows:
         groups.setdefault((r["Proje"], r["Katman"], r["Model"]), []).append(r)
-    sources = " · ".join(f"[[{os.path.basename(p)[:-3]}]]" for p in _record_files(vault)) or "(henüz kayıt yok)"
-    lines = ["---", f"tags: [{_tags()}]", "---", "", "# Karne — özet", "",
-             "> Bu dosya Ofis sunucusu tarafından `Kayitlar-*.md` dosyalarından üretilir; elle düzenlemeyin "
-             "(her yeni kayıtta baştan yazılır).", "",
-             f"Kaynak: {sources} · toplam {len(rows)} iş.", ""]
+    sources = " · ".join(f"[[{os.path.basename(p)[:-3]}]]" for p in _record_files(vault)) or \
+        dil.t("(henüz kayıt yok)", cfg)
+    rate = lambda hits, total: _rate(hits, total, cfg)  # noqa: E731
+    who = lambda model: worker_text(worker(model), cfg)  # noqa: E731
+    lines = ["---", f"tags: [{_tags()}]", "---", "", "# " + dil.t("Karne — özet", cfg), "",
+             dil.t("> Bu dosya Ofis sunucusu tarafından `Kayitlar-*.md` dosyalarından üretilir; elle düzenlemeyin "
+                   "(her yeni kayıtta baştan yazılır).", cfg), "",
+             dil.t("Kaynak: {kaynak} · toplam {n} iş.", cfg, kaynak=sources, n=len(rows)), ""]
     if left_out:
-        lines += [f"Deneme işleri (sayılmadı): {len(left_out)} — " + ", ".join(f"[[{s}]]" for s in left_out) +
-                  ". Ofisin kendini sınadığı işler; kayıtlarda Deneme sütununda «evet» yazar, buradaki sayılara "
-                  "katılmaz.", ""]
+        lines += [dil.t("Deneme işleri (sayılmadı): {n} — {liste}. Ofisin kendini sınadığı işler; kayıtlarda Deneme "
+                        "sütununda «evet» yazar, buradaki sayılara katılmaz.", cfg, n=len(left_out),
+                        liste=", ".join(f"[[{s}]]" for s in left_out)), ""]
     lines += [
-             "Kontrol ilk turda geçme: sunucunun çalıştırdığı kontrolün ilk denemede geçtiği işlerin, kontrolü "
-             "çalışan işlere oranı. Doğrulanmış maliyet: kontrolü geçerek biten işlerin kullanımı (API fiyatıyla "
-             "karşılığı, USD; abonelikte para ödenmez). Yeniden iş oranı: en az bir düzeltme gereken işlerin oranı (kontrol geçmedi, inceleme "
-             "düzeltme istedi, bir üst katmana taşındı ya da devam ettirildi; Duzeltmeler-<proje> notlarından). "
-             "**Doğrulanmış iş başına kullanım** (ana ölçüt; dolar sütunları API karşılığıdır): o satırdaki işlerin bütün kullanımı / kontrolü geçerek "
-             "biten iş sayısı. Token sütunları aynı ölçütlerin token karşılığıdır (yalnız token sayısı kayıtlı "
-             "işler; kayıtsız iş sayısı Toplam token hücresinde yazar, bilinmeyen değer — olarak gösterilir).", "",
-             _table_head(SUMMARY_COLUMNS).rstrip("\n")]
+             dil.t("Kontrol ilk turda geçme: sunucunun çalıştırdığı kontrolün ilk denemede geçtiği işlerin, kontrolü "
+                   "çalışan işlere oranı. Doğrulanmış maliyet: kontrolü geçerek biten işlerin kullanımı (API fiyatıyla "
+                   "karşılığı, USD; abonelikte para ödenmez). Yeniden iş oranı: en az bir düzeltme gereken işlerin "
+                   "oranı (kontrol geçmedi, inceleme düzeltme istedi, bir üst katmana taşındı ya da devam ettirildi; "
+                   "Duzeltmeler-<proje> notlarından). **Doğrulanmış iş başına kullanım** (ana ölçüt; dolar sütunları "
+                   "API karşılığıdır): o satırdaki işlerin bütün kullanımı / kontrolü geçerek biten iş sayısı. Token "
+                   "sütunları aynı ölçütlerin token karşılığıdır (yalnız token sayısı kayıtlı işler; kayıtsız iş sayısı "
+                   "Toplam token hücresinde yazar, bilinmeyen değer — olarak gösterilir).", cfg), "",
+             _table_head(SUMMARY_COLUMNS, cfg=cfg).rstrip("\n")]
     for (project, tier, model), items in sorted(groups.items()):
         m = _measure(items, events)
-        values = (project, tier, worker(model), m["is_sayisi"], _rate(m["bitti"], m["is_sayisi"]),
-                  _rate(m["ilk_tur_gecen"], m["ilk_tur_olculen"]), _four(m["ort_usd"]), _four(m["ort_dogrulanmis_usd"]),
-                  f"{m['toplam_usd']:.4f}", _rate(m["yeniden_is"], m["is_sayisi"]),
+        values = (project, tier, who(model), m["is_sayisi"], rate(m["bitti"], m["is_sayisi"]),
+                  rate(m["ilk_tur_gecen"], m["ilk_tur_olculen"]), _four(m["ort_usd"]), _four(m["ort_dogrulanmis_usd"]),
+                  f"{m['toplam_usd']:.4f}", rate(m["yeniden_is"], m["is_sayisi"]),
                   _four(m["dogrulanmis_is_basina_usd"]), "—" if m["ort_sure_dk"] is None else str(m["ort_sure_dk"]),
-                  _token_total(m), "—" if m["ort_token"] is None else str(m["ort_token"]),
+                  _token_total(m, cfg), "—" if m["ort_token"] is None else str(m["ort_token"]),
                   "—" if m["dogrulanmis_is_basina_token"] is None else str(m["dogrulanmis_is_basina_token"]))
         lines.append("| " + " | ".join(_cell(v) for v in values) + " |")
-    lines += ["", "## Uzmanlığa göre", "",
-              "Aynı ölçütler işin uzmanlığına göre (iş eklenirken yönlendirmenin seçtiği uzmanlık; kayıtlı değil = "
-              "uzmanlıktan önceki işler).", "", _table_head(UZMANLIK_COLUMNS).rstrip("\n")]
+    lines += ["", "## " + dil.t("Uzmanlığa göre", cfg), "",
+              dil.t("Aynı ölçütler işin uzmanlığına göre (iş eklenirken yönlendirmenin seçtiği uzmanlık; kayıtlı değil "
+                    "= uzmanlıktan önceki işler).", cfg), "", _table_head(UZMANLIK_COLUMNS, cfg=cfg).rstrip("\n")]
     for key, items in _by_uzmanlik([r for r in rows if not is_external_row(r)]):
         m = _measure(items, events)
-        values = (uzmanlik_title(key) if key else "— (kayıtlı değil)", m["is_sayisi"],
-                  _rate(m["bitti"], m["is_sayisi"]), _rate(m["ilk_tur_gecen"], m["ilk_tur_olculen"]),
-                  f"{m['toplam_usd']:.4f}", _rate(m["yeniden_is"], m["is_sayisi"]),
-                  _four(m["dogrulanmis_is_basina_usd"]), _token_total(m))
+        values = (_uzmanlik_text(key, cfg) if key else dil.t("— (kayıtlı değil)", cfg), m["is_sayisi"],
+                  rate(m["bitti"], m["is_sayisi"]), rate(m["ilk_tur_gecen"], m["ilk_tur_olculen"]),
+                  f"{m['toplam_usd']:.4f}", rate(m["yeniden_is"], m["is_sayisi"]),
+                  _four(m["dogrulanmis_is_basina_usd"]), _token_total(m, cfg))
         lines.append("| " + " | ".join(_cell(v) for v in values) + " |")
     external = sorted((k, v) for k, v in groups.items() if "/" in k[2])
     if external:
-        lines += ["", "## Dış kodlayıcı", "",
-                  "OpenCode modellerinin yaptığı işler (deneme: yalnız izin verilen projelerde). Claude kullanımı yoktur; "
-                  "Dış token, OpenCode Go aboneliğinin (gerçek para) kendi token sayısıdır ve Claude tokenlarıyla "
-                  "toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda karşılaştırılır.", "",
-                  _table_head(DIS_COLUMNS).rstrip("\n")]
+        lines += ["", "## " + dil.t("Dış kodlayıcı", cfg), "",
+                  dil.t("OpenCode modellerinin yaptığı işler (deneme: yalnız izin verilen projelerde). Claude kullanımı "
+                        "yoktur; Dış token, OpenCode Go aboneliğinin (gerçek para) kendi token sayısıdır ve Claude "
+                        "tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda "
+                        "karşılaştırılır.", cfg), "",
+                  _table_head(DIS_COLUMNS, cfg=cfg).rstrip("\n")]
         for (project, tier, model), items in external:
             m = _measure(items, events)
-            values = (project, tier, worker(model), m["is_sayisi"], _rate(m["bitti"], m["is_sayisi"]),
-                      _rate(m["ilk_tur_gecen"], m["ilk_tur_olculen"]), _rate(m["yeniden_is"], m["is_sayisi"]),
+            values = (project, tier, who(model), m["is_sayisi"], rate(m["bitti"], m["is_sayisi"]),
+                      rate(m["ilk_tur_gecen"], m["ilk_tur_olculen"]), rate(m["yeniden_is"], m["is_sayisi"]),
                       "—" if m.get("dis_toplam_token") is None else str(m["dis_toplam_token"]),
                       "—" if m.get("dis_dogrulanmis_is_basina_token") is None
                       else str(m["dis_dogrulanmis_is_basina_token"]))
@@ -752,35 +780,44 @@ def summary_text(vault):
     return "\n".join(lines) + "\n"
 
 
-def _token_total(m):
+def _uzmanlik_text(key, cfg="tr"):
+    """A specialisation's title for a note: its profile's English title in an English office."""
+    if dil.kod(cfg) == "en":
+        import uzmanlik  # lazy: uzmanlik reads the role profiles
+        return uzmanlik.baslik(key, en=True) or uzmanlik_title(key)
+    return uzmanlik_title(key)
+
+
+def _token_total(m, cfg="tr"):
     """Ozet's Toplam token cell: the known sum, with how many rows have no count; "—" when none is known (never 0)."""
     if m["toplam_token"] is None:
         return "—"
     missing = m.get("token_bilinmeyen") or 0
-    return str(m["toplam_token"]) + (f" ({missing} işte kayıtlı değil)" if missing else "")
+    return str(m["toplam_token"]) + (dil.t(" ({n} işte kayıtlı değil)", cfg, n=missing) if missing else "")
 
 
-def regenerate_summary(vault):
-    _write(os.path.join(_folder(vault), names.NOTE_PREFIXES.SCORECARD_SUMMARY + ".md"), summary_text(vault))
+def regenerate_summary(vault, cfg="tr"):
+    _write(os.path.join(_folder(vault), names.NOTE_PREFIXES.SCORECARD_SUMMARY + ".md"), summary_text(vault, cfg))
 
 
-def ensure_changes_file(vault):
+def ensure_changes_file(vault, cfg="tr"):
     """Creates the write-form changes note (bin/model_secimi.py appends to exactly that path) when it is missing."""
     path = os.path.join(_folder(vault), names.NOTE_PREFIXES.MAPPING_CHANGES + ".md")
     if os.path.lexists(path):
         return
-    _write(path, f"---\ntags: [{_tags()}]\n---\n\n# Karne — katman değişiklikleri\n\n"
-                 "Katman eşlemesindeki (`ofis.json` → `tiers`, projeye özel `projects.<proje>.tiers`) her değişiklik "
-                 "buraya bir satır olarak eklenir: tarih, eski → yeni, gerekçe (pilotun ve karnenin kanıtı) ve karar "
-                 f"notunun linki. Değişikliği {sahip.ad()} onaylar; onayından sonra satırı Ofis sunucusu ekler (eski satırlar "
-                 "hiç değiştirilmez).\n\n" + _table_head(("Tarih", "Değişiklik (eski → yeni)", "Gerekçe",
-                                                                  "Karar")))
+    _write(path, f"---\ntags: [{_tags()}]\n---\n\n# " + dil.t("Karne — katman değişiklikleri", cfg) + "\n\n"
+           + dil.t("Katman eşlemesindeki (`ofis.json` → `tiers`, projeye özel `projects.<proje>.tiers`) her değişiklik "
+                   "buraya bir satır olarak eklenir: tarih, eski → yeni, gerekçe (pilotun ve karnenin kanıtı) ve karar "
+                   "notunun linki. Değişikliği {sahip} onaylar; onayından sonra satırı Ofis sunucusu ekler (eski "
+                   "satırlar hiç değiştirilmez).", cfg, sahip=sahip.ad()) + "\n\n"
+           + _table_head((dil.N_("Tarih"), dil.N_("Değişiklik (eski → yeni)"), dil.N_("Gerekçe"), dil.N_("Karar")),
+                         cfg=cfg))
 
 
 _FAILED = set()  # job names whose row failed (logged once)
 
 
-def process_pending(vault, usage_of, now=datetime.now, on_final=None, record_of=None):
+def process_pending(vault, usage_of, now=datetime.now, on_final=None, record_of=None, cfg="tr"):
     """Writes the row of every finished job marked `karne: bekliyor`. usage_of(job) -> budget.Usage or None;
     on_final(job name, {harcanan_usd, cagri}) records the final spending elsewhere too (the server record);
     record_of(job) -> the server record (or None): its tier, model and Kontrol fields win over the note's.
@@ -799,7 +836,7 @@ def process_pending(vault, usage_of, now=datetime.now, on_final=None, record_of=
                     job = jobs.update(vault, job.name, fields=final)
                     if on_final:
                         on_final(job.name, final)
-                write_row(vault, job, usage, now(), record=record_of(job) if record_of else None)
+                write_row(vault, job, usage, now(), record=record_of(job) if record_of else None, cfg=cfg)
                 jobs.update(vault, job.name, fields={K.SCORECARD: names.NOTE_STATUS.WRITTEN})  # a crash before this leaves the job due
             except Exception as e:  # one bad note never blocks the others; it stays due and is logged once
                 if job.name not in _FAILED:
@@ -808,6 +845,6 @@ def process_pending(vault, usage_of, now=datetime.now, on_final=None, record_of=
                 continue
             done.append(job.name)
         if done:
-            ensure_changes_file(vault)
-            regenerate_summary(vault)
+            ensure_changes_file(vault, cfg)
+            regenerate_summary(vault, cfg)
     return done

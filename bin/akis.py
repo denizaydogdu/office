@@ -1955,7 +1955,7 @@ def answer_approval(cfg, durum_dir, note, meta, answer, now):
         # an approval answer that was not a plain approval is a correction (ADR §7); never stops the answer
         try:
             karne.record_correction(vault, state["proje"], job_name, names.CORRECTION.NOT_APPROVAL, answer, re.sub(r"[^\w.-]", "-", f"onay-{note[:-3]}")[:160],
-                                    now)
+                                    now, cfg=cfg)
         except (OSError, ValueError, jobs.JobError):
             pass
     save_state(durum_dir, state)
@@ -2169,7 +2169,7 @@ class Engine:
                                                        if parse_verdict(text) is None else kontrol._tail(text, 280))
         try:
             karne.record_correction(self.vault, state["proje"], reviewed, names.CORRECTION.REVIEW_FIX, excerpt,
-                                    f"inceleme-{jobs.stem(review_name)}", self.now())
+                                    f"inceleme-{jobs.stem(review_name)}", self.now(), cfg=self.cfg)
         except (OSError, ValueError, jobs.JobError) as e:
             self.log(f"correction event of {review_name} not written: {e}")
 
@@ -3105,7 +3105,7 @@ class DenetciHeyeti:
         writes = [("round", lambda: denetci.save_round(self.durum_dir, job_name, data))]
         if grup and adim:
             writes += [(n, lambda n=n, t=t: save_output(self.durum_dir, grup, n, t)) for n, t in texts]
-        writes.append(("Denetciler.md", lambda: denetci.write_note(self.vault, self.durum_dir)))
+        writes.append(("Denetciler.md", lambda: denetci.write_note(self.vault, self.durum_dir, self.cfg)))
         for what, write in writes:  # each on its own: one failure never skips the rest
             try:
                 write()

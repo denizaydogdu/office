@@ -620,6 +620,30 @@ class EnglishNamesTest(Base):
         self.assertEqual(gunsonu._kontrol_metni({"kontrol_deneme": 1, "kontrol_sonuc": "passed", "ilk_tur": "yes"}),
                          "ilk denemede geçti")
 
+    def test_an_english_office_asks_in_english_and_both_report_languages_are_read(self):
+        cfg = dict(self.cfg, language="en")
+        brief = gunsonu.brief(cfg, "2026-11-13", [], 2)
+        goal = brief[names.BRIEF_KEYS.GOAL]
+        for need in ('"What went wrong"', "## Root causes", "## Code fixes", "## Rule suggestions", "SUGGESTION-CODE:",
+                     "SUGGESTION-CLAUDE-MD:", "SUGGESTION-REVIEW-MD:", "13 November 2026"):
+            self.assertIn(need, goal)
+        self.assertNotIn("Kötü gidenler", goal)
+        self.assertEqual(gunsonu.is_basligi("2026-11-13", cfg), "End-of-day review — 13 November 2026")
+        self.assertEqual(gunsonu.is_basligi("2026-11-13"), "Gün sonu değerlendirmesi — 13 Kasım 2026")
+        english = ("## Root causes\n- x\n## Code fixes\nSUGGESTION-CODE: blog | fix the cache\n"
+                   "## Rule suggestions\n- **SUGGESTION-CLAUDE-MD:** blog | Run tests first.\n"
+                   "SUGGESTION-REVIEW-MD: blog | Check the budget.\n")
+        turkish = ("## Kök nedenler\n- x\n## Kod düzeltmeleri\nÖNERİ-KOD: blog | fix the cache\n"
+                   "## Kural önerileri\n- **ÖNERİ-CLAUDE-MD:** blog | Run tests first.\n"
+                   "ÖNERİ-REVIEW-MD: blog | Check the budget.\n")
+        self.assertEqual(gunsonu.oneriler(english, {"blog"}), gunsonu.oneriler(turkish, {"blog"}))
+        self.assertEqual([o["tur"] for o in gunsonu.oneriler(english, {"blog"})], ["kod", "claude-md", "review-md"])
+        for text in (english, turkish):
+            for kod in ("tr", "en"):
+                self.assertEqual(gunsonu.eksik_bolumler(text, kod), [])
+        self.assertEqual(gunsonu.eksik_bolumler("## Root causes\n", "en"), ["Code fixes", "Rule suggestions"])
+        self.assertEqual(gunsonu.eksik_bolumler("## Kök nedenler\n"), ["Kod düzeltmeleri", "Kural önerileri"])
+
     def test_a_day_state_in_the_english_state_folder_is_found(self):
         os.makedirs(os.path.join(self.durum, "end_of_day", "gunler"))
         kontrol._write_json(os.path.join(self.durum, "end_of_day", "gunler", "2026-11-12.json"),

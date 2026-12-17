@@ -585,31 +585,36 @@ def _madde(items, bos="—"):
     return "\n".join(f"- {x}" for x in items) if items else bos
 
 
-def not_metni(prof):
-    """The note of one profile (deterministic, no clock)."""
+def not_metni(prof, cfg="tr"):
+    """The note of one profile (deterministic, no clock), in cfg's display language (bin/dil.py kod): an English
+    office uses the profile's `en` block (else its Turkish fields as written); a Turkish note is unchanged."""
     prof = names.canon_role(prof)
     key = prof[RK.NAME]
-    kidem = " · ".join(f"{k} {prof[RK.TITLE]}" if key != GENEL else k for f, k in KIDEM.items() if f not in EKSIZ)
+    en = dil.kod(cfg) == "en"
+    title = metin(prof, RK.TITLE, en)
+    kidem = " · ".join(f"{k} {title}" if key != GENEL else k for f, k in (KIDEM_EN if en else KIDEM).items()
+                       if f not in EKSIZ)
     words = [w.replace("*", "…") for w in prof[RK.KEYWORDS]]
     weak = [w.replace("*", "…") for w in prof[RK.WEAK_KEYWORDS]]
     K, H = names.FM_KEYS, names.HEADINGS
     return (f"---\n{K.KIND}: {names.KIND.ROLE_PROFILE}\n{K.SPECIALTY}: {key}\n{K.STATUS}: {names.NOTE_STATUS.ACTIVE}"
-            f"\n---\n\n# {prof[RK.TITLE]}\n\n"
-            f"> Bu notu Ofis sunucusu `{names.REPO_DIRS.ROLES}/{key}.json` dosyasından yazar; yalnız okumak içindir, "
-            "elle düzenleme. Profil değişince not da değişir.\n\n"
-            f"Kıdemler: {kidem} (kıdemi model belirler: Stajyer = Haiku, Uzman = Sonnet, Kıdemli = Opus).\n\n"
-            f"## Yetkinlik\n\n{_madde(prof[RK.SKILLS])}\n\n"
-            f"## Önce okuduğu\n\n{_madde(prof[RK.KNOWLEDGE])}\n\n"
-            f"## {H.DELIVERY}\n\n{_madde(prof[RK.DELIVERY])}\n\n"
-            f"## {H.STOP_AND_ASK}\n\n{_madde(prof[RK.STOP_AND_ASK])}\n\n"
-            f"## {H.NEVER}\n\n{_madde(prof[RK.NEVER])}\n\n"
-            "## Yönlendirme\n\n"
-            f"- Dosya desenleri: {', '.join(f'`{g}`' for g in prof[RK.FILE_PATTERNS]) or '—'}\n"
-            f"- Anahtar kelimeler: {', '.join(words) or '—'}\n"
-            + (f"- Zayıf anahtar kelimeler: {', '.join(weak)}\n" if weak else ""))
+            f"\n---\n\n# {title}\n\n"
+            + dil.t("> Bu notu Ofis sunucusu `{yol}` dosyasından yazar; yalnız okumak içindir, elle düzenleme. Profil "
+                    "değişince not da değişir.", cfg, yol=f"{names.REPO_DIRS.ROLES}/{key}.json") + "\n\n"
+            + dil.t("Kıdemler: {kidem} (kıdemi model belirler: Stajyer = Haiku, Uzman = Sonnet, Kıdemli = Opus).", cfg,
+                    kidem=kidem) + "\n\n"
+            f"## {dil.t('Yetkinlik', cfg)}\n\n{_madde(metin(prof, RK.SKILLS, en))}\n\n"
+            f"## {dil.t('Önce okuduğu', cfg)}\n\n{_madde(metin(prof, RK.KNOWLEDGE, en))}\n\n"
+            f"## {H.DELIVERY}\n\n{_madde(metin(prof, RK.DELIVERY, en))}\n\n"
+            f"## {H.STOP_AND_ASK}\n\n{_madde(metin(prof, RK.STOP_AND_ASK, en))}\n\n"
+            f"## {H.NEVER}\n\n{_madde(metin(prof, RK.NEVER, en))}\n\n"
+            f"## {dil.t('Yönlendirme', cfg)}\n\n"
+            + dil.t("- Dosya desenleri: {liste}", cfg, liste=", ".join(f"`{g}`" for g in prof[RK.FILE_PATTERNS]) or "—")
+            + "\n" + dil.t("- Anahtar kelimeler: {liste}", cfg, liste=", ".join(words) or "—") + "\n"
+            + (dil.t("- Zayıf anahtar kelimeler: {liste}", cfg, liste=", ".join(weak)) + "\n" if weak else ""))
 
 
-def yaz_notlar(vault, profs=None):
+def yaz_notlar(vault, profs=None, cfg="tr"):
     """Writes OFIS/Calisanlar/<uzmanlik>.md for every profile whose text changed. Returns the keys written. Never
     through a link (the folder or a note); unreadable profiles write nothing."""
     import jobs  # lazy: keeps this module light for the routing tests
@@ -622,7 +627,7 @@ def yaz_notlar(vault, profs=None):
     written = []
     for key in sorted(profs):
         target = os.path.join(folder, f"{key}.md")
-        text = not_metni(profs[key])
+        text = not_metni(profs[key], cfg)
         if os.path.islink(target):
             continue
         try:

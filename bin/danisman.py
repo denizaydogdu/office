@@ -793,17 +793,18 @@ def answer(cfg, durum_dir, note, meta, text, now, approved, config_path=None):
     if approved and state.get("basari"):
         if not config_path:
             raise Refused(f"the {names.CONFIG_FILE} path is unknown; the mapping was not changed")
-        model_secimi.changes_ready(vault)  # before ofis.json: a Degisiklikler.md that cannot be written refuses
-        old = mapped(cfg, state["katman"]) or "yok"
+        model_secimi.changes_ready(vault, cfg)  # before ofis.json: a Degisiklikler.md that cannot be written refuses
+        old = mapped(cfg, state["katman"]) or dil.t("yok", cfg)
         set_mapping(config_path, cfg, state["katman"], state["model"])
         changed = True
         a, b = state["sonuc"]["A"], state["sonuc"]["B"]
-        reason = (f"Danışman denemesi: ilk turda geçme A {_pct(a)}, B {_pct(b)}; doğrulanmış iş başına kullanım "
-                  f"A {model_secimi._usd(a.get('dogrulanmis_is_basina_usd'))}, "
-                  f"B {model_secimi._usd(b.get('dogrulanmis_is_basina_usd'))}")
+        reason = dil.t("Danışman denemesi: ilk turda geçme A {a}, B {b}; doğrulanmış iş başına kullanım A {ua}, B {ub}",
+                       cfg, a=_pct(a, cfg), b=_pct(b, cfg), ua=model_secimi._usd(a.get("dogrulanmis_is_basina_usd")),
+                       ub=model_secimi._usd(b.get("dogrulanmis_is_basina_usd")))
         try:
-            model_secimi.record_change(vault, now, "tüm projeler", state["katman"], f"danışman {old}",
-                                       f"danışman {state['model']}", reason, note)
+            model_secimi.record_change(vault, now, dil.t("tüm projeler", cfg), state["katman"],
+                                       dil.t("danışman {model}", cfg, model=old),
+                                       dil.t("danışman {model}", cfg, model=state["model"]), reason, note, cfg)
         except (OSError, model_secimi.Refused) as e:
             out["uyari"] = (f"eşleme değişti ama {model_secimi._changes_name()} satırı yazılamadı "
                             f"({type(e).__name__}: {e}); satır eksik")

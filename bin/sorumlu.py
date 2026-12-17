@@ -447,7 +447,7 @@ class ProjeNotlari:
             # For the owner to read; written only when a profile's text changed
             import uzmanlik  # lazy: launch imports this module and uzmanlik
             try:
-                uzmanlik.yaz_notlar(_vault(cfg))
+                uzmanlik.yaz_notlar(_vault(cfg), cfg=cfg)
             except OSError as e:
                 self.log(f"ofis: çalışan profilleri yazılamadı: {type(e).__name__}")
             # plan "Sonraki iş (9)" step 3: the worker memory — lessons harvested from the server's own files into
@@ -455,7 +455,7 @@ class ProjeNotlari:
             import hafiza  # lazy: hafiza imports kontrol, which imports launch and this module
             try:
                 hafiza.guncelle(_vault(cfg), self.durum_dir, veri["tasks"],
-                                now=self.now() if self.now else None)
+                                now=self.now() if self.now else None, cfg=cfg)
             except (OSError, ValueError) as e:
                 self.log(f"ofis: çalışan hafızası yazılamadı: {type(e).__name__}")
             return written

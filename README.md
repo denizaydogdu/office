@@ -32,8 +32,9 @@ including the demo's projects, jobs, cards and chat.
 > summary, the end-of-day review, model cards, Ar-Ge, Yakala, schedules, the server room, the Video Studio, ...), the
 > **prompts of the project sessions and reviewers**, the role instructions in [`roles/`](roles) and the CEO's own rules
 > are English. The demo office (`?demo=1`) shows all its data in the page's language.
-> **Still Turkish for now:** the notes and reports the server writes into Obsidian.
-> Most code identifiers are Turkish; code comments and the developer docs
+> The **notes and reports the server writes into Obsidian** follow the language too (a Turkish office's notes are
+> unchanged); quoted project text, frontmatter keys and status codes stay as written.
+> **Still Turkish for now:** most code identifiers; code comments and the developer docs
 > are English.
 
 ## Contents

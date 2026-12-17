@@ -23,7 +23,9 @@ import akis  # noqa: E402
 import arge  # noqa: E402
 import budget  # noqa: E402
 import danisman  # noqa: E402
+import denetci  # noqa: E402
 import gunsonu  # noqa: E402
+import hafiza  # noqa: E402
 import hafiza_saglik  # noqa: E402
 import jobs  # noqa: E402
 import karne  # noqa: E402
@@ -305,7 +307,19 @@ def research(kod, tmp):
             "arge.fark_metni.none": _c(arge.fark_metni, None, cfg=cfg),
             "yakala.metin.url": _c(yakala.metin, url, cfg=cfg),
             "yakala.metin.url.unclear": _c(yakala.metin, dict(url, rapor={"durum": "bitti", "metin": ""}), cfg=cfg),
-            "yakala.metin.file": _c(yakala.metin, dosya, cfg=cfg)}
+            "yakala.metin.file": _c(yakala.metin, dosya, cfg=cfg),
+            "talimat_denetimi.metin": _c(talimat_denetimi.metin, AUDIT, cfg=cfg),
+            "talimat_denetimi.metin.manual": _c(talimat_denetimi.metin, dict(AUDIT, fark=[], neden="elle",
+                                                                            rapor={"durum": "iptal"}), cfg=cfg)}
+
+
+# a prompt audit after a mapping change (bin/talimat_denetimi.py: fark lines as stored, plain Turkish)
+AUDIT = {"gun": "2026-12-17", "is": "2026-12-17-093000-arge.md", "kart": "2026-12-17-office-talimat-denetimi-x.md",
+         "fark": ["code: opus → fable", "code danışman: yok → fable", "blog · general: genel eşleme → sonnet"],
+         "eslem": {"katmanlar": {"code": {"model": "fable", "danisman": "fable"}, "general": {"model": "sonnet"}},
+                   "projeler": {"blog": {"general": "sonnet"}}},
+         "rapor": {"durum": "bitti", "metin": "## Findings\n- shorter", "eksik_bolumler": [],
+                   "oneriler": [{"tur": "proje", "proje": "blog", "dosya": "CLAUDE.md", "ozet": "Shorter."}]}}
 
 
 def _announcement(kod, tmp, rec):
@@ -367,7 +381,26 @@ def rest(kod, tmp):
             "zamanla.note_text.paused": _c(zamanla.note_text, paused, NOW, cfg=cfg),
             "duyuru.write_note": _announcement(kod, tmp, ann),
             "duyuru.write_note.nobody": _announcement(kod, tmp, dict(ann, teslim={}, bitis="", bildirildi="")),
-            **_with_tmp(_health, kod), **_project_notes(cfg)}
+            **_with_tmp(_health, kod), **_project_notes(cfg), **_staff_notes(cfg, tmp)}
+
+
+def _staff_notes(cfg, tmp):
+    lesson = {"dogrulanmis": True, "tarih": "2026-12-16", "proje": "blog", "is": "2026-12-16-1-blog", "kaynak": "rapor",
+              "metin": "Run the migrations first.", "sayi": 2}
+    entries = [lesson, dict(lesson, dogrulanmis=False, kaynak="inceleme", metin="Check the cache.", sayi=1)]
+    tasks = [{"note": "2026-12-17-1-blog.md", "project": "blog", "title": "Login", "uzmanlik": "backend",
+              "status": names.STATUS.RUNNING, "model": "claude-opus-4"},
+             {"note": "2026-12-16-1-blog.md", "project": "blog", "title": "List", "uzmanlik": "backend",
+              "status": names.STATUS.DONE, "finished": "2026-12-16T18:00:00", "tier": names.TIER.CODE,
+              "model": "claude-sonnet-4"},
+             {"note": "2026-12-17-2-blog.md", "project": "blog", "title": "Menu", "uzmanlik": "backend",
+              "status": names.STATUS.QUEUED}]
+    corrections = [{"is": "2026-12-16-1-blog", "tur": names.CORRECTION.CHECK_FAILED}]
+    profs = uzmanlik.profiller(cache=False)
+    return {"hafiza.not_metni": _c(hafiza.not_metni, "backend", entries, tasks, tmp, corrections, cfg=cfg),
+            "hafiza.not_metni.empty": _c(hafiza.not_metni, "mobile", [], [], tmp, cfg=cfg),
+            "uzmanlik.not_metni": _c(uzmanlik.not_metni, profs[names.SPECIALTY.BACKEND], cfg=cfg),
+            "uzmanlik.not_metni.general": _c(uzmanlik.not_metni, profs[names.SPECIALTY.GENERAL], cfg=cfg)}
 
 
 def _project_notes(cfg):
@@ -386,6 +419,55 @@ def _project_notes(cfg):
             "raporlar": [{"proje": "blog", "grup": "g1", "baslik": "Login", "bitis": "2026-12-16T18:00:00"}]}
     return {"sorumlu.not_metni": sorumlu.not_metni(full, "blog", veri),
             "sorumlu.not_metni.bare": sorumlu.not_metni(full, "bare", {})}
+
+
+REVIEW_ROUND = {"is": "2026-12-17-1-blog.md", "bitis": "2026-12-17T09:00:00", "sonuc": "onay", "kural": "2/3",
+         "risk": "high", "yeter_sayi": 2, "karar_sayisi": 2,
+         "denetciler": [{"ad": "codex", "durum": "karar", "karar": "APPROVE", "sure": 30, "ciddi": 2, "gecerli": 1},
+                        {"ad": "kimi", "model": "kimi-k2", "durum": "kota", "sure": 5, "yedek": True},
+                        {"ad": "guvenlik", "model": "opus", "durum": "karar", "karar": "FIX", "usd": 0.2, "sure": 60}],
+         "hakem": {"durum": "tamam", "usd": 0.1, "gecerli": 1, "gecersiz": 1},
+         "kanit": {"kaynak": "kanit", "usd": 0.02},
+         "sonuclar": [{"durum": "duzeltildi", "denetciler": ["codex"]}, {"durum": "reddedildi", "denetciler": ["codex"]}]}
+
+
+def scorecard(kod, tmp):
+    """The Scorecard notes: a month's records, the summary, a project's corrections, the mapping changes and the
+    reviewers' note."""
+    cfg = _cfg(kod)
+    vault = os.path.join(tmp, "Office")
+    os.makedirs(vault)
+    os.environ[jobs.LOCK_ENV] = os.path.join(tmp, "jobs.lock")
+    K = names.FM_KEYS
+    try:
+        made = []
+        for project, model, cost in (("blog", "opus", 0.5), ("shop", "claude-haiku-4-5", 0.02)):
+            job = jobs.create(vault, project, "Login", brief={"hedef": "Fix."}, now=NOW,
+                              fields={K.TIER: names.TIER.CODE, K.MODEL: model, K.EFFORT: "high"})
+            jobs.update(vault, job.name, status=names.STATUS.RUNNING)
+            job = jobs.update(vault, job.name, status=names.STATUS.DONE,
+                              fields={K.STARTED: "2026-12-17T09:00:00", K.FINISHED: "2026-12-17T09:30:00",
+                                      K.CHECK_RESULT: names.CHECK_RESULT.PASSED, K.CHECK_ATTEMPT: "1"})
+            _c(karne.write_row, vault, job, _usage(cost, 3), NOW, cfg=cfg)
+            made.append(job.name)
+        _c(karne.record_correction, vault, "blog", made[0], names.CORRECTION.CHECK_FAILED, "1 failed", "k-1", NOW,
+           cfg=cfg)
+        _c(model_secimi.record_change, vault, NOW, "blog", names.TIER.CODE, "opus/high", "sonnet/medium",
+           "Pilot 3", "2026-12-17-blog-model.md", cfg=cfg)
+        folder = karne._folder(vault)
+
+        def read(name):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                return f.read()
+        return {"karne.records": read(names.NOTE_PREFIXES.RECORDS + "2026-12.md"),
+                "karne.summary_text": _c(karne.summary_text, vault, cfg=cfg),
+                "karne.summary_text.empty": _c(karne.summary_text, tmp, cfg=cfg),
+                "karne.corrections": read(names.NOTE_PREFIXES.CORRECTIONS + "blog.md"),
+                "karne.changes": read(karne.CHANGES),
+                "denetci.note_text": _c(denetci.note_text, [REVIEW_ROUND], cfg=cfg),
+                "denetci.note_text.empty": _c(denetci.note_text, [], cfg=cfg)}
+    finally:
+        os.environ.pop(jobs.LOCK_ENV, None)
 
 
 def reports(kod, tmp):
@@ -420,7 +502,8 @@ def texts(kod):
         "ofis.question_card": _c(ofis.question_card, "", "Hangisi?", "blog", [], [], NOW, cfg=cfg),
         **_with_tmp(cards, kod),
     }, "reports": _with_tmp(reports, kod), "summaries": _with_tmp(summaries, kod),
-            "research": _with_tmp(research, kod), "rest": _with_tmp(rest, kod)}
+            "research": _with_tmp(research, kod), "rest": _with_tmp(rest, kod),
+            "scorecard": _with_tmp(scorecard, kod)}
 
 
 def _with_tmp(fn, kod):
@@ -492,6 +575,8 @@ PINNED = {
         "yakala.metin.url": "7e3bead2f9d7f105",
         "yakala.metin.url.unclear": "3abf94d91405880d",
         "yakala.metin.file": "f9daf6cb352d708b",
+        "talimat_denetimi.metin": "80d5ef8436e7fb7f",
+        "talimat_denetimi.metin.manual": "6bb56f6d32da767e",
     },
     "rest": {
         "zamanla.note_text": "43bd9e4359618fe0",
@@ -502,13 +587,28 @@ PINNED = {
         "hafiza_saglik.metin.clean": "7cede04b6a2d93f7",
         "sorumlu.not_metni": "6a83ed1c09a12b09",
         "sorumlu.not_metni.bare": "2800c1fc5669b8e9",
+        "hafiza.not_metni": "b4c384f0393ae87a",
+        "hafiza.not_metni.empty": "32f27ca67fbbaf42",
+        "uzmanlik.not_metni": "ff5a31c6a68e1831",
+        "uzmanlik.not_metni.general": "62f29d919e055c4a",
+    },
+    "scorecard": {
+        "karne.records": "8bb97a909db15079",
+        "karne.summary_text": "0ba8c9a8fc40b108",
+        "karne.summary_text.empty": "c44bdfa5af99db81",
+        "karne.corrections": "d7ba42469e1e407c",
+        "karne.changes": "a22ecfb6731d791b",
+        "denetci.note_text": "26d92b616db38936",
+        "denetci.note_text.empty": "0e8c61b5d6683965",
     },
 }
 
 
 def english_lines(text):
     """The lines of an English note that hold a Turkish-only letter, leaving out the quoted project text."""
-    return [line for line in text.splitlines() if not line.lstrip().startswith(">") and TR_HARF.search(line)]
+    # a role profile's routing keywords match the briefs in both languages (data of the router, roles/*.json)
+    return [line for line in text.splitlines() if not line.lstrip().startswith((">", "- Keywords:", "- Weak keywords:"))
+            and TR_HARF.search(line)]
 
 
 class TurkishStaysTest(unittest.TestCase):
@@ -635,6 +735,37 @@ class JobNoteReadersTest(unittest.TestCase):
                 body = f"## {names.HEADINGS.RESULT}\n\n{label}: claude did not print the expected launch line\n\n" \
                        "```\nWorkspace not trusted. Run claude once.\n```\n"
                 self.assertEqual(gunsonu._baslatma_nedeni(body), "Workspace not trusted. Run claude once.")
+
+
+
+class ScorecardReadersTest(unittest.TestCase):
+    """The Scorecard notes written in English read back to the same rows, corrections and numbers as the Turkish ones."""
+
+    def read_back(self, kod):
+        with tempfile.TemporaryDirectory() as tmp:
+            scorecard(kod, tmp)
+            vault = os.path.join(tmp, "Office")
+            rows = [{k: (karne.model_of(v) if k == "Model" else v) for k, v in r.items()} for r in karne._rows(vault)]
+            events = [{k: v for k, v in e.items() if k != "alinti"} for e in karne.corrections(vault, "blog")]
+            with open(os.path.join(karne._folder(vault), karne.CHANGES), encoding="utf-8") as f:
+                changes = [line for line in f.read().splitlines() if line.startswith("| 2026")]
+            # a second change in the other language's file is added under the existing header, never a second one
+            other = "tr" if kod == "en" else "en"
+            model_secimi.record_change(vault, NOW, "shop", names.TIER.CODE, "a", "b", "r", "2026-12-17-x.md",
+                                       _cfg(other))
+            with open(os.path.join(karne._folder(vault), karne.CHANGES), encoding="utf-8") as f:
+                heads = f.read().count("|---|---|---|---|")
+            return rows, events, changes, heads
+
+    def test_both_languages_read_the_same(self):
+        tr, en = self.read_back("tr"), self.read_back("en")
+        self.assertEqual(len(tr[0]), 2)
+        self.assertEqual([r["Model"] for r in en[0]], ["opus", "claude-haiku-4-5"])
+        self.assertEqual(tr[0], en[0])
+        self.assertEqual(tr[1], en[1])
+        self.assertEqual(len(tr[1]), 1)
+        self.assertEqual(tr[2], en[2])
+        self.assertEqual((tr[3], en[3]), (1, 1))
 
 
 if __name__ == "__main__":

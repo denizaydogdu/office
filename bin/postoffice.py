@@ -1793,7 +1793,8 @@ class PostOffice:
         try:
             done = karne.process_pending(self.vault, self._final_usage, now=self.now,
                                          on_final=self._record,
-                                         record_of=lambda job: records.load(self.durum_dir, job.name))
+                                         record_of=lambda job: records.load(self.durum_dir, job.name),
+                                         cfg=self.cfg)
         except (OSError, jobs.JobError) as e:
             self._karne_due = True
             self.last_error = f"karne: {type(e).__name__}: {e}"

@@ -695,7 +695,8 @@ class KontrolWorker:
     def _correction(self, job, kind, text, key):
         """One correction event (OFIS/Karne/Duzeltmeler-<proje>.md); never stops the Kontrol flow."""
         try:
-            karne.record_correction(self.vault, job.meta.get(names.FM_KEYS.PROJECT, ""), job.name, kind, text, key, self.now())
+            karne.record_correction(self.vault, job.meta.get(names.FM_KEYS.PROJECT, ""), job.name, kind, text, key, self.now(),
+                                  cfg=self.cfg)
         except (OSError, ValueError, jobs.JobError) as e:
             self.log(f"correction event of {job.name} not written: {e}")
 

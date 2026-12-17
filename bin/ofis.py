@@ -1391,7 +1391,7 @@ def cmd_devam(cfg, args, durum_dir, now, cwd, log=None):
             if on_quota:
                 raise _NoCorrection
             karne.record_correction(vault, job.meta.get(K.PROJECT, ""), job.name, names.CORRECTION.RESUME, text, msg_id,
-                                    now)
+                                    now, cfg=cfg)
         except _NoCorrection:
             pass
         except (OSError, ValueError, jobs.JobError) as e:
@@ -1439,7 +1439,7 @@ def cmd_deneme_isaretle(cfg, args, durum_dir):
                 jobs.update(vault, job.name, fields={K.SELFTEST: YES})
             done.append({O.JOB: job.name, "kayit": kayit, "karne": karne.mark_trial(vault, job.name)})
         if any(d["karne"] == "isaretlendi" for d in done):
-            karne.regenerate_summary(vault)
+            karne.regenerate_summary(vault, cfg)
     return {"isaretlenen": done}
 
 

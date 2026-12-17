@@ -32,7 +32,9 @@ işleri, kartları ve sohbeti de değişir.
 > özeti, gün sonu değerlendirmesi, kadro kartları, Ar-Ge, Yakala, zamanlanmış işler, sunucu odası, Video Stüdyosu, ...),
 > **proje oturumlarına ve denetçilere giden talimatlar**, [`roles/`](roles) altındaki rol talimatları ve CEO'nun
 > kuralları İngilizce olur. Demo ofis (`?demo=1`) bütün verilerini sayfanın dilinde gösterir.
-> **Şimdilik Türkçe kalanlar:** sunucunun Obsidian'a yazdığı notlar ve raporlar. Koddaki adların çoğu hâlâ Türkçe; kod
+> **Sunucunun Obsidian notlarına yazdığı notlar ve raporlar** da bu dili izler (Türkçe bir ofisin notları değişmez);
+> alıntılanan proje metni, frontmatter anahtarları ve durum kodları yazıldığı gibi kalır.
+> **Şimdilik Türkçe kalanlar:** koddaki adların çoğu; kod
 > yorumları ve geliştirici
 > belgeleri İngilizce.
 
