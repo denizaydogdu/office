@@ -97,8 +97,8 @@ elif real == home or parent in (home, os.path.join(home, "Documents")) or real =
     print(("Its parent folder is treated as your Obsidian vault, so it cannot be directly in your home folder or in "
            "~/Documents: every project under that folder would count as inside the vault. Use a folder inside a "
            "vault, e.g. ~/Documents/Obsidian Vault/Office.") if dil == "en" else
-          ("Bu klasörün üstü Obsidian kasası sayılır; bu yüzden doğrudan ev klasöründe ya da ~/Documents içinde "
-           "olamaz: oradaki her proje kasanın içinde sayılırdı. Bir kasanın içinde bir klasör seç, ör. "
+          ("Bu klasörün üstü Obsidian klasörü sayılır; bu yüzden doğrudan ev klasöründe ya da ~/Documents içinde "
+           "olamaz: oradaki her proje Obsidian klasörünün içinde sayılırdı. Obsidian klasörünün içinde bir klasör seç, ör. "
            "~/Documents/Obsidian Vault/Office."))
 PY
 }
@@ -126,7 +126,7 @@ else
   if [ "$DIL" = "tr" ]; then VARS_SAHIP="Sahip"; VARS_AD="Ofis"; else VARS_SAHIP="Owner"; VARS_AD="Office"; fi
   while :; do
     KASA="$(sor "$(t 'The office folder in your Obsidian vault (~/Documents/Obsidian Vault/Office): ' \
-                     'Obsidian kasandaki ofis klasörü (~/Documents/Obsidian Vault/Office): ')" \
+                     'Obsidian klasöründeki ofis klasörü (~/Documents/Obsidian Vault/Office): ')" \
                 "$HOME/Documents/Obsidian Vault/Office")"
     KASA="$(ac "$KASA")"
     hata="$(kasa_hatasi "$KASA")"

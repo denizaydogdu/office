@@ -1178,7 +1178,7 @@ def run_scene(expr, prelude="", tz=None):
 # The scripted demo (web/demo.js) through the engine: P = its plan, stateAt(t) = the state at loop second t (NOW + t s),
 # sahne(t, prev, opts, niyetOpts) = the actors.
 DEMO_JS = r"""
-const PROJ = ['ornek-uygulama', 'atolye', 'blog', 'kasa'].map((name) => ({ name }));
+const PROJ = ['ornek-uygulama', 'atolye', 'blog', 'butce'].map((name) => ({ name }));
 const P = d.ofisPlani(PROJ, { max_running_per_project: 1,
   denetciler: d.denetciListesi(demo.demoDurumu(0, NOW).modeller) });
 const stateAt = (t, o = {}) => { const now = NOW + t * 1000; const x = demo.demoDurumu(t, now, o);
@@ -1749,6 +1749,129 @@ class RoomyFloorTest(unittest.TestCase):
             self.assertLessEqual(dx, -1.1)
             self.assertGreaterEqual(dz, -0.4)
         self.assertGreaterEqual(out["helperGap"], 0.55)
+
+
+def run_demo_dil(expr, dil):
+    """Evaluates `expr` (may await) with web/demo.js as `demo` and web/i18n.js as `i18n` under OFIS_DIL=dil."""
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+        for name in ("ofis-sahne.js", "ofis-davranis.js", "demo.js", "ofis-text.js"):
+            shutil.copyfile(WEB / name, Path(tmp) / name)
+        webkopya.i18n_ekle(tmp)
+        uri = lambda n: json.dumps((Path(tmp) / n).as_uri())  # noqa: E731
+        code = (f"import * as demo from {uri('demo.js')};\nimport * as i18n from {uri('i18n.js')};\n"
+                f"const out = await ({expr});\nprocess.stdout.write(JSON.stringify(out), () => process.exit(0));")
+        proc = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60,
+                              cwd=tmp, env=dict(os.environ, OFIS_DIL=dil))
+    if proc.returncode != 0:
+        raise AssertionError(proc.stderr)
+    return json.loads(proc.stdout)
+
+
+# Everything the demo shows: demoDurumu over the whole loop (the decision answered once), the live state, the chat
+# (with a typed message, its reply and a card answer's reply), the captions and every GET. Codes the page compares or
+# translates itself are left out: unvan / rol (Stajyer, Dış denetçi …) and the approval card's section titles.
+DEMO_HEPSI = r"""(async () => {
+  const strings = [];
+  const walk = (x, path) => {
+    if (typeof x === 'string') { strings.push([path, x]); return; }
+    if (Array.isArray(x)) { x.forEach((v) => walk(v, path)); return; }
+    if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) {
+      if (k === 'unvan' || k === 'rol' || (k === 'title' && path.endsWith('.evidence'))) continue;
+      walk(v, `${path}.${k}`);
+    }
+  };
+  const NOW = 1794430800000;
+  for (let t = 0; t < demo.DEMO_SURE; t++) walk(demo.demoDurumu(t, NOW + t * 1000, { cevap: { t: 95 } }), 'durum');
+  let st = null, ch = null; const captions = [];
+  const d = demo.createDemo({ onState: (s) => { st = s; }, onChat: (c) => { ch = c; }, onSahne: (m) => captions.push(m),
+    baslangic: 95 });
+  await new Promise((r) => setTimeout(r, 20));
+  const karar = st.decisions[0];
+  await d.post('/api/chat', { text: 'x' });
+  await d.post('/api/answer', { note: karar.note, answer: 'x' });
+  await new Promise((r) => setTimeout(r, 2800));
+  walk(st, 'state'); walk(ch, 'chat'); walk(captions, 'caption');
+  walk(demo.DEMO_SAHNELERI.map((x) => i18n.t(x.metin)), 'caption');
+  const raporlar = (await d.get('/api/raporlar')).data;
+  walk(raporlar, '/api/raporlar');
+  for (const p of ['/api/kalite', '/api/muhasebe', '/api/sistem', '/api/kullanim', '/api/studyo', '/api/ayarlar',
+    '/api/idari', '/api/ceo/adimlar', '/api/ceo/turlar', ...raporlar.raporlar.map((r) => `/api/rapor?grup=${r.grup}`)]) {
+    const r = await d.get(p);
+    if (r.status !== 200) strings.push([p, 'status ' + r.status]);
+    walk(r.data, p);
+  }
+  return { strings, projects: st.projects.map((p) => [p.name, p.description]), chat: ch.map((x) => x.text),
+    karar: karar.title, rapor: (await d.get(`/api/rapor?grup=${raporlar.raporlar[0].grup}`)).data.metin.split('\n')[0] };
+})()"""
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class DemoLanguageTest(unittest.TestCase):
+    """The demo office's data follows the page's language (OFIS_DIL / the TR | EN switch); Turkish is unchanged."""
+
+    def test_the_english_demo_shows_no_turkish_letters(self):
+        out = run_demo_dil(DEMO_HEPSI, "en")
+        bad = sorted({f"{p}: {x[:90]}" for p, x in out["strings"]
+                      if re.search("[ğüşıöçİĞÜŞÖÇ]", x) or x.startswith("status ")})
+        self.assertEqual(bad, [])
+        self.assertEqual(out["projects"], [["sample-app", "Sample mobile app"], ["workshop", "Workshop website"],
+                                           ["blog", "Personal blog"], ["ledger", "Income and expense tracker"]])
+        self.assertEqual(out["chat"][:2], ["Good morning. Please start the sample-app and ledger jobs today.",
+                                           "Good morning, Owner. Both are running: sample-app is on the onboarding copy, "
+                                           "ledger on the CSV export."])
+        # the inline notice is the English notice the page reads (web/ofis-text.js), naming the card's note
+        self.assertRegex(out["chat"][2], r"^ledger workflow is waiting for approval: .+ \(flow-demo-ledger\)\. "
+                                         r"The decision note was written: \d{4}-\d\d-\d\d-flow-ledger-approval\.")
+        self.assertEqual(out["chat"][-1],
+                         "I passed your answer to the workshop session as is; the agent goes back to its desk.")
+        self.assertEqual(out["karar"], "workshop — Main colour palette")
+        self.assertEqual(out["rapor"], "# sample-app — Login screen fixes (login-fixes)")
+
+    def test_the_turkish_demo_is_unchanged(self):
+        out = run_demo_dil(DEMO_HEPSI, "tr")
+        self.assertEqual(out["projects"], [["ornek-uygulama", "Örnek mobil uygulama"], ["atolye", "Atölye sitesi"],
+                                           ["blog", "Kişisel blog"], ["butce", "Gelir gider takibi"]])
+        self.assertEqual(out["chat"][:2], ["Günaydın. Bugün ornek-uygulama ve butce işlerini başlat.",
+                                           "Günaydın Sahip. İkisini de başlattım; ornek-uygulama onboarding metinlerinde, "
+                                           "butce CSV dışa aktarımında."])
+        self.assertRegex(out["chat"][2], r"^butce akışı onay bekliyor: CSV dışa aktarımında tarih biçimi \(akis-demo-butce\)\. "
+                                         r"Kararlar notu yazıldı: \d{4}-\d\d-\d\d-akis-butce-onay\. Kartta kanıt var\.$")
+        self.assertEqual(out["chat"][-1], "Cevabını atolye oturumuna olduğu gibi ilettim; ajan masasına dönüyor.")
+        self.assertEqual(out["karar"], "atolye — Ana renk paleti")
+        self.assertEqual(out["rapor"], "# ornek-uygulama — Giriş ekranı düzeltmeleri (giris-duzeltmeleri)")
+        texts = {x for _, x in out["strings"]}
+        for want in ("Onboarding ekranındaki metinleri düzelt", "RSS beslemesindeki tarih biçimi",
+                     "Kod incelemesi: İletişim formu", "Plan incelemesi: Profil fotoğrafı yükleme", "Sabah test koşusu",
+                     "her gün 08:30", "iki koşu takıldı", "Onboarding metinleri (ornek-uygulama)",
+                     "Ar-Ge odasının çalışma klasörü", "kota doldu (provider.quota)"):
+            self.assertIn(want, texts)
+        self.assertNotIn("sample-app", json.dumps(out, ensure_ascii=False))
+
+    def test_switching_the_language_re_emits_the_same_moment(self):
+        out = run_demo_dil(r"""(async () => {
+          let st = null, ch = null, nState = 0, nChat = 0; const captions = [];
+          demo.createDemo({ onState: (s) => { st = s; nState++; }, onChat: (c) => { ch = c; nChat++; },
+            onSahne: (m, id) => captions.push([id, m]), baslangic: 92 });
+          await new Promise((r) => setTimeout(r, 20));
+          const snap = () => ({ projects: st.projects.map((p) => p.name), chat: ch[0].text,
+            karar: st.decisions.map((x) => x.title), tasks: st.tasks.length, caption: captions[captions.length - 1] });
+          const once = snap(); const n = [nState, nChat];
+          i18n.dilAyarla('en');
+          const en = snap(); const n2 = [nState, nChat];
+          i18n.dilAyarla('tr');
+          return { once, en, back: snap(), n, n2 };
+        })()""", "tr")
+        self.assertEqual(out["n2"], [out["n"][0] + 1, out["n"][1] + 1])  # one state and one chat, at once
+        self.assertEqual(out["once"]["projects"], ["ornek-uygulama", "atolye", "blog", "butce"])
+        self.assertEqual(out["en"]["projects"], ["sample-app", "workshop", "blog", "ledger"])
+        self.assertEqual(out["en"]["chat"], "Good morning. Please start the sample-app and ledger jobs today.")
+        self.assertEqual(out["en"]["karar"], ["workshop — Main colour palette"])
+        # the same loop second: the same scene, the same number of jobs, the caption in the new language
+        self.assertEqual(out["en"]["caption"][0], "karar")
+        self.assertEqual(out["en"]["tasks"], out["once"]["tasks"])
+        self.assertTrue(out["en"]["caption"][1].startswith("A decision waits"))
+        self.assertEqual(out["back"], out["once"])
 
 
 class DemoAndBoardWiringTest(unittest.TestCase):

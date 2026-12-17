@@ -40,6 +40,7 @@ import os
 import re
 from datetime import datetime, time, timedelta
 
+import dil
 import jobs
 import kontrol
 import launch
@@ -66,8 +67,8 @@ MONTH_TR = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "A
 ACTIVE, PAUSED, REMOVED = nm.SCHEDULE_STATUS.ACTIVE, nm.SCHEDULE_STATUS.PAUSED, nm.SCHEDULE_STATUS.REMOVED
 STATUS_TR = {ACTIVE: "etkin", PAUSED: "duraklatıldı", REMOVED: "kaldırıldı"}
 MISSING = "yok"  # a run whose job note is gone (store-internal value, not a job status)
-RESULT_TR = {S.DONE: "bitti", S.STUCK: "takıldı", S.FAILED: "başlatılamadı", S.CANCELLED: "iptal edildi",
-             MISSING: "not bulunamadı", "": "sürüyor"}
+RESULT_TR = {S.DONE: dil.N_("bitti"), S.STUCK: dil.N_("takıldı"), S.FAILED: dil.N_("başlatılamadı"),
+             S.CANCELLED: dil.N_("iptal edildi"), MISSING: dil.N_("not bulunamadı"), "": dil.N_("sürüyor")}
 SLOT = "%Y-%m-%dT%H:%M"
 CATCH_UP = timedelta(hours=24)
 MAX_FAILURES = 2
@@ -275,13 +276,54 @@ def when_text(defn):
     return f"{head} {defn[B.TIME]}"
 
 
-def date_text(when):
+MONTH_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+            "November", "December")
+DAY_EN = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def date_text(when, cfg="tr"):
+    """"17 Aralık 2026 Perşembe 09:00"; cfg in English (bin/dil.py kod, the CEO notices): "Thursday 17 December 2026
+    09:00". The default stays Turkish (the schedule notes)."""
+    if dil.kod(cfg) == "en":
+        return f"{DAY_EN[when.weekday()]} {when.day} {MONTH_EN[when.month - 1]} {when.year} {when:%H:%M}"
     return f"{when.day} {MONTH_TR[when.month - 1]} {when.year} {DAY_TR[when.weekday()]} {when:%H:%M}"
 
 
-def slot_text(slot):
+def slot_text(slot, cfg="tr"):
     when = _parse(slot)
-    return date_text(when) if when else str(slot)
+    return date_text(when, cfg) if when else str(slot)
+
+
+# --- the CEO notices (the text after the system prefix; the display language of cfg, bin/dil.py) ---
+
+def notice_paused(defn, count, final, sonuc, cfg=None):
+    """A schedule paused after `count` failed runs in a row (`final`: the last run's job, `sonuc`: its result)."""
+    ad = defn[B.NAME]
+    result = RESULT_TR.get(sonuc)
+    return dil.t(
+        "{proje} zamanlanmış işi duraklatıldı: {baslik} ({ad}). Art arda {n} koşu başarısız oldu (son koşu: "
+        "[[{kosu}]] {sonuc}). Sunucu yeni koşu eklemeyecek. {sahip_e} sor: sorun giderilip yeniden başlasın mı "
+        "(`{devam}`), yoksa kaldırılsın mı (`{kaldir}`)?", cfg, proje=defn[B.PROJECT], baslik=defn.get(B.TITLE),
+        ad=ad, n=count, kosu=jobs.stem(final), sonuc=dil.t(result, cfg) if result is not None else sonuc,
+        sahip_e=sahip.dilde("e", cfg), devam=_command(nm.COMMANDS.SCHEDULE.RESUME, ad),
+        kaldir=_command(nm.COMMANDS.SCHEDULE.REMOVE, ad))
+
+
+def notice_check_changed(defn, cfg=None):
+    """A schedule paused because its stored Check no longer matches the approved one."""
+    return dil.t(
+        "{proje} zamanlanmış işi duraklatıldı: {baslik} ({ad}). Kontrol kaydı onaylanan hâlinden farklı; iş "
+        "çalıştırılmadı. {sahip_e} bildir; zamanlanmış iş yeniden eklenmeli.", cfg, proje=defn[B.PROJECT],
+        baslik=defn.get(B.TITLE), ad=defn[B.NAME], sahip_e=sahip.dilde("e", cfg))
+
+
+def notice_add_failed(defn, slot, error, cfg=None):
+    """A run of a schedule that could not be added (retried; skipped after 24 hours)."""
+    return dil.t(
+        "{proje} zamanlanmış işi eklenemedi: {baslik} ({ad}), {slot} koşusu. Neden: {neden}. Sunucu yeniden "
+        "deneyecek; 24 saat içinde eklenemezse bu koşu atlanır. {sahip_e} bildir.", cfg, proje=defn[B.PROJECT],
+        baslik=defn.get(B.TITLE), ad=defn[B.NAME], slot=slot_text(slot, cfg), neden=error,
+        sahip_e=sahip.dilde("e", cfg))
 
 
 def group_key(ad, slot):
@@ -651,12 +693,7 @@ class Scheduler:
             final = latest.get("son_is") or latest["is"]
             ad = defn[B.NAME]
             self.log(f"schedule {ad} paused after {count} failed runs")
-            self._notify_once(defn, f"{defn[B.PROJECT]} zamanlanmış işi duraklatıldı: {defn.get(B.TITLE)} "
-                                    f"({ad}). Art arda {count} koşu başarısız oldu (son koşu: "
-                                    f"[[{jobs.stem(final)}]] {RESULT_TR.get(latest['sonuc'], latest['sonuc'])}). Sunucu "
-                                    f"yeni koşu eklemeyecek. {sahip.e()} sor: sorun giderilip yeniden başlasın mı "
-                                    f"(`{_command(nm.COMMANDS.SCHEDULE.RESUME, ad)}`), yoksa kaldırılsın mı "
-                                    f"(`{_command(nm.COMMANDS.SCHEDULE.REMOVE, ad)}`)?",
+            self._notify_once(defn, notice_paused(defn, count, final, latest["sonuc"], self.cfg),
                               f"zamanla-durdu-{ad}-{latest['slot']}")
             changed = True
         return changed, open_runs
@@ -734,11 +771,7 @@ class Scheduler:
         if (jobs.kontrol_digest(check) if check else "") != (defn.get("kontrol_ozet") or ""):
             defn.update({"durum": PAUSED, "durduruldu": _stamp(now), "durdurma_nedeni": "Kontrol kaydı değişmiş"})
             self.log(f"schedule {defn[B.NAME]}: the Kontrol does not match its digest; paused, nothing added")
-            self._notify_once(defn, f"{defn[B.PROJECT]} zamanlanmış işi duraklatıldı: {defn.get(B.TITLE)} "
-                                    f"({defn[B.NAME]}). Kontrol kaydı onaylanan hâlinden farklı; iş "
-                                    "çalıştırılmadı. "
-                                    f"{sahip.e()} bildir; zamanlanmış iş yeniden eklenmeli.",
-                              f"zamanla-kontrol-{defn[B.NAME]}-{key}")
+            self._notify_once(defn, notice_check_changed(defn, self.cfg), f"zamanla-kontrol-{defn[B.NAME]}-{key}")
             return True, None
         defn["acik_slot"] = key
         _save(self.durum_dir, defn)  # the intent first: a crash after the add is adopted, never added twice
@@ -764,9 +797,7 @@ class Scheduler:
                 defn["son_hata"] = error
                 self.log(f"schedule {defn[B.NAME]}: slot {key} not added ({error}); retried every pass")
             digest = hashlib.sha256(error.encode()).hexdigest()[:8]
-            self._notify_once(defn, f"{defn[B.PROJECT]} zamanlanmış işi eklenemedi: {defn.get(B.TITLE)} "
-                                    f"({defn[B.NAME]}), {slot_text(key)} koşusu. Neden: {error}. Sunucu yeniden "
-                                    f"deneyecek; 24 saat içinde eklenemezse bu koşu atlanır. {sahip.e()} bildir.",
+            self._notify_once(defn, notice_add_failed(defn, key, error, self.cfg),
                               f"zamanla-hata-{defn[B.NAME]}-{key}-{digest}")
             return True, None
         if warning:

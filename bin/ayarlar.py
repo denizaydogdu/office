@@ -394,7 +394,7 @@ def _yol_hatalari(cfg, path, mevcut):
         return [M("Proje klasörü Ofis'in kendi klasörü olamaz, onun içinde ya da üstünde olamaz.", "path")]
     vault = _vault_koku(cfg)
     if vault and (_icinde(real, vault) or _icinde(vault, real)):
-        return [M("Proje klasörü Obsidian kasası olamaz, onun içinde ya da üstünde olamaz.", "path")]
+        return [M("Proje klasörü Obsidian klasörü olamaz, onun içinde ya da üstünde olamaz.", "path")]
     if _kisisel_klasor(real):
         return [M("Bu klasör bilgisayarın kişisel ayar klasörlerinden biri (Library ya da ev klasöründeki gizli "
                   "klasörler, ör. .ssh, .claude); proje olarak eklenemez.", "path")]
@@ -1057,7 +1057,9 @@ def ozet(cfg, durum_dir=None):
         "studyo_aciklama_siniri": STUDYO_ACIKLAMA_SINIRI, "studyo_stil_siniri": STUDYO_STIL_SINIRI}}
 
 
-ISLEM_METNI = {"proje-ekle": "eklendi", "proje-guncelle": "güncellendi", "proje-sil": "silindi"}
+ISLEM_METNI = {"proje-ekle": dil.N_("Ayarlar sayfasından proje eklendi: {ad}."),
+               "proje-guncelle": dil.N_("Ayarlar sayfasından proje güncellendi: {ad}."),
+               "proje-sil": dil.N_("Ayarlar sayfasından proje silindi: {ad}.")}
 
 
 def bildirim(sonuc, cfg=None):
@@ -1068,19 +1070,20 @@ def bildirim(sonuc, cfg=None):
     if not what:
         return None
     ad = sonuc.get("ad")
-    text = f"{names.PREFIXES.SYSTEM}Ayarlar sayfasından proje {what}: {ad}."
+    e = sahip.dilde("e", cfg)
+    text = names.PREFIXES.SYSTEM + dil.t(what, cfg, ad=ad)
     if sonuc["islem"] == "proje-sil":
-        return text + (" Bu projeye artık iş eklenemez; Obsidian'daki notları olduğu gibi duruyor. "
-                       f"{sahip.e()} tek satırla söyle.")
+        return text + " " + dil.t("Bu projeye artık iş eklenemez; Obsidian'daki notları olduğu gibi duruyor. {sahip_e} "
+                                  "tek satırla söyle.", cfg, sahip_e=e)
     if sonuc.get("ucretsiz_denetci_kaldirildi"):
-        text += (f" Klasörü değiştiği için bu projede ücretsiz dış denetçiler kapatıldı; yeniden açmak {sahip.in_()} "
-                 "kararı.")
+        text += " " + dil.t("Klasörü değiştiği için bu projede ücretsiz dış denetçiler kapatıldı; yeniden açmak "
+                            "{sahip_in} kararı.", cfg, sahip_in=sahip.dilde("in", cfg))
     vault = (cfg or {}).get(C.VAULT_FOLDER)
     folder = os.path.basename(os.path.normpath(vault.strip())) if isinstance(vault, str) and vault.strip() else ""
     folder = folder or names.VAULT_FOLDER  # the office folder's real name (addendum: never a hard-coded OFIS)
-    return (text + f" Bu projeye iş eklemeden önce {names.CONFIG_FILE}'daki kaydını ve "
-            f"{folder}/{names.VAULT_DIRS.PROJECTS}/{ad}.md notunu oku. "
-            f"{sahip.e()} tek satırla söyle.")
+    return text + " " + dil.t("Bu projeye iş eklemeden önce {dosya}'daki kaydını ve {not_} notunu oku. {sahip_e} tek "
+                              "satırla söyle.", cfg, dosya=names.CONFIG_FILE,
+                              not_=f"{folder}/{names.VAULT_DIRS.PROJECTS}/{ad}.md", sahip_e=e)
 
 
 # --- the live refresh ---

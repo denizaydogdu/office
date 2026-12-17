@@ -23,6 +23,7 @@ import os
 import tempfile
 from datetime import datetime
 
+import dil
 import jobs
 import launch
 import limitler
@@ -93,12 +94,16 @@ def referenced_sessions(vault_ofis, durum_dir):
     return {n for n in found if isinstance(n, str) and n}
 
 
-def notice(name, project, short_id, started, hours, tz):
+def notice(name, project, short_id, started, hours, tz, cfg=None):
+    """The orphan session notice in the display language of cfg (bin/dil.py; None: the office's file)."""
     t = started.astimezone(tz)
-    since = f"{t.day} {limitler.AYLAR[t.month - 1]} {t:%H:%M}"
-    return (f"{SYSTEM_PREFIX}Sahipsiz oturum: {name} ({project}) {int(hours)} saattir açık (başlangıç {since}) ve "
-            f"hiçbir işe bağlı değil. Ofis onu durdurmaz: {sahip.e()} sor ({names.COMMANDS.ASK} kartı); yalnız onun "
-            f"onayıyla `claude stop {short_id}` ile durdur, `claude rm` asla.")
+    en = dil.kod(cfg) == "en"
+    since = f"{t.day} {(limitler.AYLAR_EN if en else limitler.AYLAR)[t.month - 1]} {t:%H:%M}"
+    return SYSTEM_PREFIX + dil.t(
+        "Sahipsiz oturum: {ad} ({proje}) {n} saattir açık (başlangıç {baslangic}) ve hiçbir işe bağlı değil. Ofis onu "
+        "durdurmaz: {sahip_e} sor ({sor} kartı); yalnız onun onayıyla `claude stop {kisa}` ile durdur, `claude rm` "
+        "asla.", cfg, ad=name, proje=project, n=int(hours), baslangic=since, sahip_e=sahip.dilde("e", cfg),
+        sor=names.COMMANDS.ASK, kisa=short_id)
 
 
 class Sahipsiz:
@@ -195,7 +200,7 @@ class Sahipsiz:
             sid, name = a["sessionId"], a["name"]
             if sid in told:
                 continue
-            text = notice(name, project_of(self.cfg, a["cwd"]), sid[:8], started, age, tz)
+            text = notice(name, project_of(self.cfg, a["cwd"]), sid[:8], started, age, tz, self.cfg)
             self.ceo.enqueue(text, f"sahipsiz-{sid}")
             told[sid] = {"ad": name, "bildirildi": f"{self.now():%Y-%m-%dT%H:%M:%S}"}
             changed = True

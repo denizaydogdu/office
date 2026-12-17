@@ -3,6 +3,7 @@
 reminder line and system text, and a few renderers under English. node runs the JavaScript (no browser); the node
 parts are skipped without it."""
 import ast
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +29,23 @@ import dil  # noqa: E402
 import names  # noqa: E402
 import npc_sohbet  # noqa: E402
 import sahip  # noqa: E402
+import akis  # noqa: E402
+import arge  # noqa: E402
+import danisman  # noqa: E402
+import dis_kodlayici  # noqa: E402
+import duyuru  # noqa: E402
+import gunsonu  # noqa: E402
+import hafiza_saglik  # noqa: E402
+import kontrol  # noqa: E402
+import limitler  # noqa: E402
+import model_secimi  # noqa: E402
+import ozet  # noqa: E402
+import rapor  # noqa: E402
+import sahipsiz  # noqa: E402
+import sistem  # noqa: E402
+import talimat_denetimi  # noqa: E402
+import yakala  # noqa: E402
+import zamanla  # noqa: E402
 
 NODE = shutil.which("node")
 
@@ -36,10 +55,13 @@ JS_DOSYALARI = ("app.js", "ofis-text.js", "komuta.js", "ayarlar.js", "is-akisi.j
 HTML = "index.html"
 # The server's display texts: bin/dil.py t("…") / Metin("…") / N_("…") (and ayarlar.py's M = dil.Metin). The CEO
 # notices of the job lifecycle (postoffice, kontrol, akis, mudur, dispatcher) follow ofis.json `dil` too since
-# 2026-11-19, so they are checked here as well.
+# 2026-11-19, and every other CEO notice since 2026-12-17, so they are checked here as well.
 PY_DOSYALARI = ("dil.py", "ayarlar.py", "sahip.py", "npc_sohbet.py", "server.py", "state.py", "kullanim.py", "danisman.py",
                 "limitler.py", "sistem.py", "postoffice.py", "kontrol.py", "akis.py", "mudur.py", "dispatcher.py",
-                "studyo.py", "paralel.py")
+                "studyo.py", "paralel.py",
+                # the rest of the CEO notices (since 2026-12-17): summaries, cards, reminders, Ar-Ge, Yakala, ...
+                "ozet.py", "gunsonu.py", "model_secimi.py", "arge.py", "yakala.py", "hafiza_saglik.py", "zamanla.py",
+                "duyuru.py", "rapor.py", "sahipsiz.py", "talimat_denetimi.py", "model_durum.py", "dis_kodlayici.py")
 
 _JS_LIT = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)"""
 JS_CAGRI = re.compile(r"(?<![\w.$])(?:T|N_)\(\s*" + _JS_LIT)
@@ -626,6 +648,181 @@ class BildirimKartiTest(unittest.TestCase):
         for (_, en_text), en in self.kartlar["en"]:
             with self.subTest(en=en_text[:70]):
                 self.assertNotIn("office.py", en["ham"])
+                self.assertNotRegex(en["ham"], r"\bSelin\b")
+
+
+def diger_bildirimleri(kod):
+    """[(card kind, notice text without the system prefix)] of every other CEO notice (morning summary, end of day,
+    model cards and reminders, the advisor pilot, Ar-Ge, Yakala, memory health, schedules, announcements, group
+    reports, orphan sessions, prompt audits, usage limits, the server room, settings) in language kod, built by the
+    functions the server calls. The data is plain ASCII, so any Turkish letter in an English notice is the office's."""
+    S = names.STATUS
+    cfg = {"dil": kod, names.CONFIG.VAULT_FOLDER: "/tmp/v/OFIS"}
+    v = {"biten": [{"_kayit": True, "kontrol_sonuc": names.CHECK_RESULT.PASSED}, {"_kayit": False}],
+         "harcama": {"usd": 0.41, "token": 182000}, "kararlar": [1, 2], "mudur": [{"degisti": True}, {}],
+         "mudur_deniz": [1], "takilan": [{"status": S.FAILED, "title": "Daily scan"}, {"status": S.STUCK}],
+         "sirada": [1], "zamanlanmis": [1, 2], "oneriler": [1], "domain": [],
+         "limitler": "Claude kullanım sınırı: x", "limitler_en": "Claude usage limit: x"}
+    st = {"gun": "2026-12-16", "olcum": {"sayilar": {"bitti": 4, "tikandi": 1, "basarisiz": 0, "kontrol_ilk": 3,
+                                                       "kontrol": 4, "harcama_is": 4, "usd": 1.2, "token": 250000},
+                                         "kotu": [1, 2]},
+          "is": "2026-12-16-210000-arge.md", "butce": 1.5, "atlananlar": ["2026-12-14"],
+          "limitler": "Claude kullanım sınırı: x", "limitler_en": "Claude usage limit: x",
+          "rapor": {"oneriler": [{"tur": "kod"}, {"tur": "claude-md"}, {"gelistirici": True}], "metin": "Two fixes."}}
+    ms = {"proje": "blog", "katman": "code", "mevcut_model": "opus", "onerilen_model": "sonnet",
+          "oneri_notu": "2026-12-16-blog-model.md", "basari": True, "pilot_isler": [1, 2, 3],
+          "sonuc_notu": "2026-12-16-blog-result.md"}
+    entry = {"is": "2026-12-16-090000-arge.md", "baslik": "New models", "gun": "2026-12-16", "metin": "Found two.",
+             "kartlar": [{"kart": "2026-12-16-arge-card.md"}]}
+    item = {"tur": "url", "host": "example.com", "not_adi": "Capture-2026-12-16-ab", "is": "2026-12-16-100000-arge.md",
+            "rapor": {"oneri": "fikir al", "metin": "Nice."}}
+    rec = {"teslim": {"a": {"durum": duyuru.ILETILDI}, "b": {"durum": duyuru.ILETILEMEDI}}, "not": "Duyuru-x.md",
+           "metin": "No release this week.", "bitis": "2026-12-20"}
+    group = {"projects": ["blog"], "statuses": {S.DONE: 2, S.STUCK: 1}, "per_verified": 0.2,
+             "tokens_per_verified": 40000, "rows": [{"status": S.DONE, "moved": False, "step": ""}] * 3,
+             "state": {"baslik": "Login fix"}, "group": "akis-2612-101500-blog", "tokens": 120000, "total": 0.61,
+             "rework": {"x": 1}, "events": [], "trial_count": 1, "trial_total": 0.05}
+    audit = {"rapor": {"oneriler": [1, 2], "metin": "## Özet\nTwo lines."}, "not_adi": "PromptAudit-2026-12-16",
+             "kart": "2026-12-16-audit-card.md", "is": "2026-12-16-110000-arge.md"}
+    defn = {zamanla.B.PROJECT: "blog", zamanla.B.TITLE: "Daily scan", zamanla.B.NAME: "daily-scan"}
+    now = datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc).timestamp()
+    domain = sistem.DomainKontrol._metin
+    sp = names.PREFIXES.SYSTEM
+    out = [
+        ("sabah", ozet.bildirim("2026-12-16", v, cfg)),
+        ("gunsonu", gunsonu.bildirim(st, cfg)),
+        ("gunsonu", gunsonu.bildirim(dict(st, olcum={"sayilar": st["olcum"]["sayilar"], "kotu": []}), cfg)),
+        ("gunsonu", gunsonu.bildirim(dict(st, **{"is": "", "is_hatasi": "queue full"}), cfg)),
+        ("gunsonu-oneri", gunsonu.oneri_bildirimi(st, cfg)),
+        ("kadro", model_secimi.proposal_notice(ms, {"pilot_is": 3}, cfg)),
+        ("kadro-sonuc", model_secimi.result_notice(ms, cfg)),
+        ("kadro-sonuc", model_secimi.result_notice(dict(ms, basari=False), cfg)),
+        ("hatirlatma", model_secimi.card_reminder(ms, "2026-12-16-blog-model.md", 4, cfg)),
+        ("hatirlatma", model_secimi.job_reminder(ms, "2026-12-16-090000-blog.md", 3, cfg)),
+        ("diger", danisman.result_notice({"basari": True, "katman": "code", "model": "fable", "isler": [1, 2],
+                                          "sonuc_notu": "2026-12-16-advisor.md"}, cfg)),
+        ("arge", arge.bildirim(entry, None, cfg)),
+        ("yakala", yakala.bildirim(item, cfg)),
+        ("yakala", yakala.bildirim(dict(item, tur="dosya", dosya_adi="notes.pdf", rapor={"metin": ""}), cfg)),
+        ("diger", hafiza_saglik.bildirim("2026-12-16", [{"grup": "baglanti"}, {"grup": "eski"}, {"grup": "eski"}], 2,
+                                         cfg)),
+        ("zamanlama", sp + zamanla.notice_paused(defn, 2, "2026-12-16-090000-blog.md", S.STUCK, cfg)),
+        ("zamanlama", sp + zamanla.notice_check_changed(defn, cfg)),
+        ("zamanlama", sp + zamanla.notice_add_failed(defn, "2026-12-17T09:00", "queue full", cfg)),
+        ("duyuru", duyuru.notice(rec, cfg)),
+        ("duyuru", duyuru.notice({"teslim": {}, "not": "Duyuru-y.md", "metin": "Hi."}, cfg)),
+        ("grup", rapor.notice_text(group, 2, cfg)),
+        ("grup", rapor.notice_text(dict(group, per_verified=None, trial_count=0, tokens=0), 1, cfg)),
+        ("diger", sahipsiz.notice("office-blog-1", "blog", "1a2b3c4d", datetime(2026, 12, 16, 9, 30, tzinfo=timezone.utc),
+                                  5.5, timezone.utc, cfg)),
+        ("diger", talimat_denetimi.bildirim(audit, cfg)),
+        ("diger", talimat_denetimi.bildirim(dict(audit, kart="", rapor={"oneriler": [], "metin": ""}), cfg)),
+        ("diger", limitler.bildirim("Haftalık", 80, {"yuzde": 83, "sifirlanma": now + 3 * 86400}, now, timezone.utc,
+                                    cfg)),
+        ("diger", limitler.bildirim("5 saatlik", 95, {"yuzde": 95, "sifirlanma": now + 3600}, now, timezone.utc, cfg)),
+        ("sunucu", domain("blog", "blog.example.com", "acilmiyor", "timeout", [], cfg)),
+        ("sunucu", domain("blog", "blog.example.com", "acilmiyor", "", [], cfg)),
+        ("sunucu", domain("blog", "blog.example.com", "sertifika", 5, [], cfg)),
+        ("sunucu", domain("blog", "blog.example.com", "sertifika", -1, [], cfg)),
+        ("sunucu", domain("blog", "blog.example.com", "dns", "1.2.3.4", ["9.9.9.9"], cfg)),
+        ("diger", ayarlar.bildirim({"islem": "proje-ekle", "ad": "blog"}, cfg)),
+        ("diger", ayarlar.bildirim({"islem": "proje-guncelle", "ad": "blog", "ucretsiz_denetci_kaldirildi": True}, cfg)),
+        ("diger", ayarlar.bildirim({"islem": "proje-sil", "ad": "blog"}, cfg)),
+    ]
+    for _, text in out:
+        assert text.startswith(sp), text[:60]
+    return [(tur, text[len(sp):]) for tur, text in out]
+
+
+# sha256 of every Turkish notice of diger_bildirimleri, taken from the code before these notices followed the language
+# (2026-12-17): a Turkish office's notices must stay byte for byte what they were.
+DIGER_TR = "21c48ffc85c515f5a828e22552071436e8c4fc63d455af8201099670ac5f0093"
+
+
+class DigerBildirimlerTest(unittest.TestCase):
+    """The CEO notices outside the job lifecycle follow ofis.json `language`: English in an English office, byte for
+    byte the same in a Turkish one."""
+
+    def test_turkish_stays_byte_for_byte(self):
+        texts = "\n\x00".join(text for _, text in diger_bildirimleri("tr"))
+        self.assertEqual(hashlib.sha256(texts.encode("utf-8")).hexdigest(), DIGER_TR)
+
+    def test_english_has_no_turkish_word_outside_the_quotes(self):
+        for tur, text in diger_bildirimleri("en"):
+            with self.subTest(text=text[:70]):
+                own = [line for line in text.splitlines() if not line.startswith(">")]
+                self.assertEqual([line for line in own if TR_HARF.search(line)], [])
+                self.assertNotRegex(text, r"\bKontrol\b|\bSelin['’](e|in)\b|\b(?:işi|iş|kartı|notu)\b")
+
+    def test_english_differs_and_names_the_owner_bare(self):
+        for (_, tr), (_, en) in zip(diger_bildirimleri("tr"), diger_bildirimleri("en")):
+            with self.subTest(en=en[:70]):
+                self.assertNotEqual(tr, en)
+                if "Selin'e" in tr:
+                    self.assertRegex(en, r"\bSelin\b")
+
+    def test_the_parts_in_english(self):
+        en = {"dil": "en"}
+        self.assertEqual(model_secimi.who("sonnet", en), "Specialist (Sonnet)")
+        self.assertEqual(model_secimi.who("claude-opus-5", en), "Senior (Claude-opus-5)")
+        self.assertEqual(model_secimi.who("sonnet"), "Uzman (Sonnet)")
+        self.assertEqual(dis_kodlayici.unvan("opencode-go/glm-5", en), "External coder (opencode-go/glm-5)")
+        self.assertEqual(dis_kodlayici.unvan("opencode-go/glm-5"), "Dış kodlayıcı (opencode-go/glm-5)")
+        self.assertEqual(ozet.tarih_metni("2026-12-17", en), "17 December 2026")
+        self.assertEqual(ozet.tarih_metni("2026-12-17"), "17 Aralık 2026")
+        self.assertEqual(zamanla.slot_text("2026-12-17T09:00", en), "Thursday 17 December 2026 09:00")
+        self.assertEqual(zamanla.slot_text("2026-12-17T09:00"), "17 Aralık 2026 Perşembe 09:00")
+        self.assertEqual(kontrol._quote("", cfg=en), "> (no text)")
+        self.assertEqual(kontrol._quote(""), "> (metin yok)")
+        self.assertEqual(akis._quote("x" * 20, 5, en).splitlines()[-1], "> (… shortened)")
+        self.assertEqual(akis._quote("x" * 20, 5).splitlines()[-1], "> (… kısaltıldı)")
+        self.assertEqual(limitler.satir({}, dil_kodu="en"), None)  # off without data: no line in either language
+
+    def test_the_morning_and_end_of_day_lines_use_the_language_line_they_were_given(self):
+        [(_, sabah)] = [x for x in diger_bildirimleri("en") if x[0] == "sabah"]
+        self.assertIn("- Claude usage limit: x", sabah)
+        [(_, sabah_tr)] = [x for x in diger_bildirimleri("tr") if x[0] == "sabah"]
+        self.assertIn("- Claude kullanım sınırı: x", sabah_tr)
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class DigerBildirimKartiTest(unittest.TestCase):
+    """The chat card of every other CEO notice: an English notice on an English page gets the same card as its
+    Turkish twin on a Turkish page (kind, tone, links, the table's labels translated), and the parts written for the
+    CEO stay hidden in English too."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.kartlar = {}
+        for kod in ("tr", "en"):
+            notices = diger_bildirimleri(kod)
+            cls.kartlar[kod] = list(zip(notices, run_js(
+                f"{json.dumps([n for _, n in notices])}.map((x) => ofis_text.bildirimKarti(x))", kod,
+                ("ofis-text.js",))))
+        cls.en = en_sozluk()
+
+    def test_the_english_card_matches_the_turkish_one(self):
+        for ((tur, tr_text), tr), ((_, en_text), en) in zip(self.kartlar["tr"], self.kartlar["en"]):
+            with self.subTest(tur=tur, en=en_text[:70]):
+                self.assertEqual(tr["tur"], tur, tr_text[:120])
+                self.assertEqual(en["tur"], tur, en_text[:120])
+                for key in ("tone", "ikon", "is", "karar", "not", "klasor"):
+                    self.assertEqual(en[key], tr[key], key)
+                self.assertEqual([lbl for lbl, _ in en["satirlar"]],
+                                 [self.en.get(lbl, lbl) for lbl, _ in tr["satirlar"]])
+                self.assertEqual(en["etiket"], self.en.get(tr["etiket"], tr["etiket"]))
+                for (lbl, tr_val), (_, en_val) in zip(tr["satirlar"], en["satirlar"]):
+                    if lbl in ("Proje", "Not", "Rapor", "Rapor notu", "Kart sayısı", "Bağlantı", "Dosya", "Açık kalan",
+                               "Kod düzeltmesi", "Kural önerisi", "Kontrol geçen"):
+                        self.assertEqual(en_val, tr_val, lbl)
+                shown = [en["etiket"], en["baslik"]] + [x for row in en["satirlar"] for x in row]
+                self.assertEqual([s for s in shown if TR_HARF.search(str(s)) or "Kontrol" in str(s)], [])
+
+    def test_the_ceo_only_parts_are_hidden_in_english_too(self):
+        for (_, en_text), en in self.kartlar["en"]:
+            with self.subTest(en=en_text[:70]):
+                self.assertNotIn("office.py", en["ham"])
+                self.assertNotIn("log.md", en["ham"])
                 self.assertNotRegex(en["ham"], r"\bSelin\b")
 
 

@@ -47,6 +47,7 @@ from datetime import datetime, timedelta
 
 import ayarlar
 import budget
+import dil
 import jobs
 import karne
 import launch
@@ -551,11 +552,12 @@ def related_pages(*links):
     return f"## {names.HEADINGS.RELATED_PAGES}\n" + "\n".join(items) + "\n"
 
 
-def who(model):
-    """Office vocabulary for the owner (2026-11-11): "sonnet" -> "Uzman (Sonnet)"; an unknown id as it is."""
+def who(model, cfg="tr"):
+    """Office vocabulary for the owner (2026-11-11): "sonnet" -> "Uzman (Sonnet)"; an unknown id as it is. cfg in
+    English (bin/dil.py kod, the CEO notices): "Specialist (Sonnet)"; the default stays Turkish (the cards)."""
     model = str(model or "")
     fam = next((f for f in karne.ROLES if f in model.lower()), "")
-    return f"{karne.ROLES[fam]} ({model[:1].upper()}{model[1:]})" if fam else model
+    return f"{dil.t(karne.ROLES[fam], cfg)} ({model[:1].upper()}{model[1:]})" if fam else model
 
 
 def proposal_card(state, now, s):
@@ -617,19 +619,44 @@ def result_card(state, now, s):
                                     ((K.SUCCESS, names.YESNO.YES if ok else names.YESNO.NO),)), body)
 
 
-def proposal_notice(state, s):
-    return (f"{SYSTEM_PREFIX}{state['proje']} kadro önerisi: {state['katman']} işler için sonraki {s['pilot_is']} iş "
-            f"{who(state['mevcut_model'])} yerine {who(state['onerilen_model'])} ile denensin mi? Karar kartı: "
-            f"[[{state['oneri_notu'][:-3]}]] (kanıt kartta). {sahip.e()} tek satırla sor; cevabını `{answer_cmd()}` ile "
-            "ilet.")
+def proposal_notice(state, s, cfg=None):
+    """The proposal card's CEO notice in the display language of cfg (bin/dil.py; None: the office's file)."""
+    return SYSTEM_PREFIX + dil.t(
+        "{proje} kadro önerisi: {katman} işler için sonraki {n} iş {eski} yerine {yeni} ile denensin mi? Karar kartı: "
+        "[[{kart}]] (kanıt kartta). {sahip_e} tek satırla sor; cevabını `{cevapla}` ile ilet.", cfg,
+        proje=state["proje"], katman=state["katman"], n=s["pilot_is"], eski=who(state["mevcut_model"], cfg),
+        yeni=who(state["onerilen_model"], cfg), kart=state["oneri_notu"][:-3], sahip_e=sahip.dilde("e", cfg),
+        cevapla=answer_cmd())
 
 
-def result_notice(state):
-    outcome = ("Pilot başarılı; eşleme değişikliği soruluyor" if state["basari"] else
-               "Pilot kanıtlamadı; eşleme değişmeyecek, kart yalnızca kapatılacak")
-    return (f"{SYSTEM_PREFIX}{state['proje']} kadro denemesi bitti: {state['katman']} işler {who(state['onerilen_model'])} "
-            f"ile ({len(state.get('pilot_isler') or [])} iş). {outcome}. Karar kartı: "
-            f"[[{state['sonuc_notu'][:-3]}]]. {sahip.e()} tek satırla bildir; cevabını `{answer_cmd()}` ile ilet.")
+def result_notice(state, cfg=None):
+    """The pilot result card's CEO notice in the display language of cfg."""
+    outcome = (dil.t("Pilot başarılı; eşleme değişikliği soruluyor", cfg) if state["basari"] else
+               dil.t("Pilot kanıtlamadı; eşleme değişmeyecek, kart yalnızca kapatılacak", cfg))
+    return SYSTEM_PREFIX + dil.t(
+        "{proje} kadro denemesi bitti: {katman} işler {yeni} ile ({n} iş). {sonuc}. Karar kartı: [[{kart}]]. "
+        "{sahip_e} tek satırla bildir; cevabını `{cevapla}` ile ilet.", cfg,
+        proje=state["proje"], katman=state["katman"], yeni=who(state["onerilen_model"], cfg),
+        n=len(state.get("pilot_isler") or []), sonuc=outcome, kart=state["sonuc_notu"][:-3],
+        sahip_e=sahip.dilde("e", cfg), cevapla=answer_cmd())
+
+
+def card_reminder(state, note, days, cfg=None):
+    """The reminder of a model card still waiting `days` days (Advisor._remind), in the display language of cfg."""
+    return SYSTEM_PREFIX + dil.t(
+        "{proje} kadro kararı {n} gündür cevap bekliyor: [[{kart}]] ({katman} · {eski} → {yeni}). {sahip_e} tek satırla "
+        "hatırlat; kart kendiliğinden kapanmaz.", cfg, proje=state["proje"], n=days, kart=note[:-3],
+        katman=state["katman"], eski=who(state["mevcut_model"], cfg), yeni=who(state["onerilen_model"], cfg),
+        sahip_e=sahip.dilde("e", cfg))
+
+
+def job_reminder(state, name, days, cfg=None):
+    """The reminder of a pilot job still queued `days` days (Advisor._remind), in the display language of cfg."""
+    return SYSTEM_PREFIX + dil.t(
+        "{proje} model denemesinin işi {n} gündür başlamadı: [[{is_}]] (sırada; bekletiliyor ya da bir bağımlılığa "
+        "takılı). Deneme ({katman} · {model}) bu iş bitmeden sonuçlanmaz; {sahip_e} tek satırla bildir.", cfg,
+        proje=state["proje"], n=days, is_=jobs.stem(name), katman=state["katman"], model=state["onerilen_model"],
+        sahip_e=sahip.dilde("e", cfg))
 
 
 # --- the server pass ---
@@ -803,9 +830,9 @@ class Advisor:
             if card and not os.path.isfile(self._card_path(card[0])):
                 continue  # never a notice that links a missing card; the next pass writes it again
             if state.get("durum") == "oneri":
-                key, text = f"model-onerisi-{state['kimlik']}", proposal_notice(state, s)
+                key, text = f"model-onerisi-{state['kimlik']}", proposal_notice(state, s, self.cfg)
             elif state.get("durum") == "sonuc":
-                key, text = f"model-pilot-sonucu-{state['kimlik']}", result_notice(state)
+                key, text = f"model-pilot-sonucu-{state['kimlik']}", result_notice(state, self.cfg)
             else:
                 continue
             if key in (state.get("bildirilen") or []):
@@ -828,20 +855,14 @@ class Advisor:
             card = self._card(state)
             if card and os.path.isfile(self._card_path(card[0])):
                 note, _, asked = card
-                due.append((note, _parse(asked), lambda days, note=note: (
-                    f"{SYSTEM_PREFIX}{state['proje']} kadro kararı {days} gündür cevap bekliyor: [[{note[:-3]}]] "
-                    f"({state['katman']} · {who(state['mevcut_model'])} → {who(state['onerilen_model'])}). {sahip.e()} tek satırla "
-                    "hatırlat; kart kendiliğinden kapanmaz.")))
+                due.append((note, _parse(asked), lambda days, note=note: card_reminder(state, note, days, self.cfg)))
             if state.get("durum") == "pilot":
                 for name in state.get("pilot_isler") or []:
                     job = jobs.find(self.vault, name)
                     if job is None or job.meta.get(K.STATUS) != S.QUEUED:
                         continue
-                    due.append((name, _parse(job.meta.get(K.CREATED)), lambda days, name=name: (
-                        f"{SYSTEM_PREFIX}{state['proje']} model denemesinin işi {days} gündür başlamadı: "
-                        f"[[{jobs.stem(name)}]] (sırada; bekletiliyor ya da bir bağımlılığa takılı). Deneme "
-                        f"({state['katman']} · {state['onerilen_model']}) bu iş bitmeden sonuçlanmaz; {sahip.e()} tek "
-                        "satırla bildir.")))
+                    due.append((name, _parse(job.meta.get(K.CREATED)),
+                                lambda days, name=name: job_reminder(state, name, days, self.cfg)))
             for ref, since, text in due:
                 if since is None or now - since < REMIND_AFTER:
                     continue

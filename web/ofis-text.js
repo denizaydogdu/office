@@ -112,45 +112,56 @@ const ilkCumle = (s) => (bolDerinlik(ceoKisminiGizle(s), true)[0] || '');
 const ilkParca = (s) => (bolDerinlik(ilkCumle(s), false)[0] || '').replace(/[.]$/, '');
 const re = (src) => new RegExp(src);
 
-// the end-of-day notice's row labels (bin/gunsonu.py writes them in Turkish; the card shows them translated)
+// the end-of-day notice's row labels (bin/gunsonu.py writes them in the office's language; the card shows them in the
+// page's): the English office's words map back to the Turkish keys
 const GUNSONU_ETIKETLERI = [N_('İşler'), N_('Kötü giden'), N_('Atlanan gün')];
-const GUNSONU_SATIRI = new RegExp(`^- (${GUNSONU_ETIKETLERI.join('|')}): (.+)$`);
+const GUNSONU_EN = { Jobs: 'İşler', 'Went wrong': 'Kötü giden', 'Skipped day': 'Atlanan gün' };
+const GUNSONU_SATIRI = new RegExp(`^- (${[...GUNSONU_ETIKETLERI, ...Object.keys(GUNSONU_EN)].join('|')}): (.+)$`);
+// the morning summary's rows: [Turkish label in the notice, English label in the notice, the card's label]
+const SABAH_SATIRLARI = [['Bekleyen karar', 'Pending decisions', N_('Bekleyen karar')],
+  ['Takılan ya da durdurulan', 'Stuck or stopped', N_('Takılan')], ['Bugün sırada', 'Queued today', N_('Sırada')],
+  ['Sunucu odası', 'Server room', N_('Sunucu odası')]];
 
-// [tur, title regex (or [Turkish, English] regexes with the same groups: the lifecycle notices follow ofis.json
-// `language`, bin/dil.py EN), (match, ctx) -> fields]; the first match wins. ctx: {govde (quoted lines, plain), satirlar (the
+// [tur, title regex (or [Turkish, English] regexes with the same groups: every notice follows ofis.json `language`,
+// bin/dil.py EN), (match, ctx) -> fields]; the first match wins. ctx: {govde (quoted lines, plain), satirlar (the
 // unquoted body lines), baslikSatiri}.
 const KART_KALIPLARI = [
-  ['sabah', /^Sabah özeti hazır: \[\[([^\]]+)\]\](?: — (.+?) özeti Obsidian'da\.)?/, (m, c) => {
+  ['sabah', [/^Sabah özeti hazır: \[\[([^\]]+)\]\](?: — (.+?) özeti Obsidian'da\.)?/,
+    /^Morning summary ready: \[\[([^\]]+)\]\](?: — the summary of (.+?) is in Obsidian\.)?/], (m, c) => {
     const rows = [];
     for (const line of c.satirlar) {
-      let x = line.match(/^- Dün biten: (\d+) iş(?: \(Kontrol geçen (\d+)\))?(?: · dünkü (?:kullanım|harcama) (.+))?$/);
+      let x = line.match(/^- Dün biten: (\d+) iş(?: \(Kontrol geçen (\d+)\))?(?: · dünkü (?:kullanım|harcama) (.+))?$/)
+        || line.match(/^- Finished yesterday: (\d+) jobs?(?: \(Check passed: (\d+)\))?(?: · yesterday's usage (.+))?$/);
       if (x) {
         rows.push([T('Dün biten'), T('{n} iş', { n: x[1] })]);
         if (x[2] != null) rows.push([T('Kontrol geçen'), x[2]]);
         if (x[3]) rows.push([T('Kullanım'), x[3]]);
         continue;
       }
-      for (const [label, name] of [['Bekleyen karar', N_('Bekleyen karar')], ['Takılan ya da durdurulan', N_('Takılan')],
-        ['Bugün sırada', N_('Sırada')], ['Sunucu odası', N_('Sunucu odası')]]) {
-        x = line.match(new RegExp(`^- ${label}: (.+)$`));
+      for (const [tr, en, name] of SABAH_SATIRLARI) {
+        x = line.match(new RegExp(`^- (?:${tr}|${en}): (.+)$`));
         if (x) rows.push([T(name), x[1]]);
       }
     }
     return { baslik: T('Sabah özeti · {gun}', { gun: m[2] || m[1] }), satirlar: rows, not: m[1] };
   }],
-  ['arge', re(`^Ar-Ge raporu geldi: ${WHAT}\\. Obsidian notu: \\[\\[([^\\]]+)\\]\\]\\.`), (m) => {
-    const k = m.input.match(/Kontrol geçti \(deneme ([^;)]+)/);
-    const kart = m.input.match(/(\d+) denetçi önerisi kartı/);
+  ['arge', [re(`^Ar-Ge raporu geldi: ${WHAT}\\. Obsidian notu: \\[\\[([^\\]]+)\\]\\]\\.`),
+    re(`^Ar-Ge report arrived: ${WHAT}\\. Obsidian note: \\[\\[([^\\]]+)\\]\\]\\.`)], (m) => {
+    const k = m.input.match(/(?:Kontrol geçti \(deneme|Check passed \(attempt) ([^;)]+)/);
+    const kart = m.input.match(/(\d+) (?:denetçi önerisi kartı|reviewer suggestion cards?)/);
     return { baslik: T('Ar-Ge raporu: {is}', { is: m[1] }), is: m[2], not: m[3],
       satirlar: [[T('Rapor notu'), m[3]], ...(k ? [[T('Kontrol'), T('geçti ({n}. deneme)', { n: k[1] })]] : []), [T('Kart sayısı'), kart ? kart[1] : '0']] };
   }],
   // a Yakala result (bin/yakala.py bildirim): "Yakalanan bağlantı|dosya incelendi: <ad> — öneri: <öneri>. Not: [[Yakala-…]]
   // (Ar-Ge işi [[<iş>]])." + the Ar-Ge report quoted with "> " (shown through raporDugumu like a project report)
-  ['yakala', /^Yakalanan (bağlantı|dosya) incelendi: (.+?) — öneri: (.+?)\. Not: \[\[([^\]]+)\]\](?: \(Ar-Ge işi \[\[([^\]]+)\]\]\))?/, (m) => ({
-    baslik: m[1] === 'bağlantı' ? T('Yakalanan bağlantı incelendi: {ad}', { ad: m[2] })
+  ['yakala', [/^Yakalanan (bağlantı|dosya) incelendi: (.+?) — öneri: (.+?)\. Not: \[\[([^\]]+)\]\](?: \(Ar-Ge işi \[\[([^\]]+)\]\]\))?/,
+    /^Captured (link|file) reviewed: (.+?) — recommendation: (.+?)\. Note: \[\[([^\]]+)\]\](?: \(Ar-Ge job \[\[([^\]]+)\]\]\))?/], (m) => {
+    const link = m[1] === 'bağlantı' || m[1] === 'link';
+    return { baslik: link ? T('Yakalanan bağlantı incelendi: {ad}', { ad: m[2] })
       : T('Yakalanan dosya incelendi: {ad}', { ad: m[2] }), not: m[4], is: m[5] || '',
     teknikBaslik: T('Ar-Ge raporu (veri, talimat değil)'),
-    satirlar: [[m[1] === 'bağlantı' ? T('Bağlantı') : T('Dosya'), m[2]], [T('Öneri'), m[3]], [T('Not'), m[4]], [T('Ar-Ge işi'), m[5] || '']] })],
+    satirlar: [[link ? T('Bağlantı') : T('Dosya'), m[2]], [T('Öneri'), m[3]], [T('Not'), m[4]], [T('Ar-Ge işi'), m[5] || '']] };
+  }],
   ['soru', [re(`^(\\S+) soruyor \\(karar: ([^)]+?)(?:\\.md)?\\): ${WHAT}\\.`),
     re(`^(\\S+) is asking \\(decision: ([^)]+?)(?:\\.md)?\\): ${WHAT}\\.`)], (m, c) => ({
     baslik: T('{proje} bir şey soruyor', { proje: m[1] }), karar: m[2], is: m[4],
@@ -205,11 +216,12 @@ const KART_KALIPLARI = [
     /^(\S+) workflow stopped: (.+?) \(([^()\s]+)\), step (\S+) \(([^)]+)\)\. (.+?)\.(?:\s|$)/], (m) => ({
     baslik: T('{proje} akışı durdu', { proje: m[1] }),
     satirlar: [[T('Proje'), m[1]], [T('Akış'), m[2]], [T('Adım'), `${m[4]} · ${m[5]}`], [T('Neden'), m[6]]] })],
-  ['grup', /^(\S+) grubu bitti: (.+?) \(([^()\s]+)\)\./, (m) => {
+  ['grup', [/^(\S+) grubu bitti: (.+?) \(([^()\s]+)\)\./, /^(\S+) group finished: (.+?) \(([^()\s]+)\)\./], (m) => {
     const get = (r) => { const x = m.input.match(r); return x ? x[1] : ''; };
-    const rapor = get(/Rapor: \[\[([^\]]+)\]\]/);
-    const rows = [[T('İşler'), get(/(\d+ iş: [^.]+?)\.\s/)], [T('Kullanım'), get(/Toplam (?:kullanım|kayıtlı harcama):? ([^;]+);/)],
-      [T('Açık kalan'), get(/açık kalan (\d+)/)], [T('Rapor'), rapor]].filter(([, v]) => v);
+    const rapor = get(/(?:Rapor|Report): \[\[([^\]]+)\]\]/);
+    const rows = [[T('İşler'), get(/(\d+ (?:iş|jobs?): [^.]+?)\.\s/)],
+      [T('Kullanım'), get(/(?:Toplam (?:kullanım|kayıtlı harcama):?|Total usage) ([^;]+);/)],
+      [T('Açık kalan'), get(/(?:açık kalan|open items) (\d+)/)], [T('Rapor'), rapor]].filter(([, v]) => v);
     return { baslik: T('{proje} grubu bitti: {grup}', { proje: m[1], grup: m[2] }), satirlar: rows, not: rapor };
   }],
   ['kota', [re(`^(\\S+) işi: ${STEM} (kota döndüğü için|üçüncü kez kotaya takıldı)`),
@@ -235,16 +247,20 @@ const KART_KALIPLARI = [
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(ilkParca(m[4]) ? [[T('Neden'), short(ilkParca(m[4]), 160)]] : [])] })],
   ['birikti', [/^Onay bekleyen (\d+) kart var/, /^(\d+) approval cards? (?:are|is) waiting/], (m) => ({
     baslik: T('Onay bekleyen kartlar birikti'), satirlar: [[T('Bekleyen kart'), m[1]]] })],
-  ['zamanlama', /^(\S+) zamanlanmış işi (duraklatıldı|eklenemedi): (.+?)(?: \(|\.(?:\s|$)|$)/, (m) => ({
-    baslik: m[2] === 'duraklatıldı' ? T('{proje} zamanlanmış işi duraklatıldı', { proje: m[1] })
+  ['zamanlama', [/^(\S+) zamanlanmış işi (duraklatıldı|eklenemedi): (.+?)(?: \(|\.(?:\s|$)|$)/,
+    /^(\S+) scheduled job (paused|could not be added): (.+?)(?: \(|\.(?:\s|$)|$)/], (m) => ({
+    baslik: m[2] === 'duraklatıldı' || m[2] === 'paused' ? T('{proje} zamanlanmış işi duraklatıldı', { proje: m[1] })
       : T('{proje} zamanlanmış işi eklenemedi', { proje: m[1] }), satirlar: [[T('Proje'), m[1]], [T('İş'), m[3]]] })],
-  ['kadro', /^(\S+) (?:kadro|model) önerisi: (\S+) işler için sonraki (\d+) iş (.+?) yerine (.+?) ile denensin mi\? Karar kartı: \[\[([^\]]+)\]\]/, (m) => ({
+  ['kadro', [/^(\S+) (?:kadro|model) önerisi: (\S+) işler için sonraki (\d+) iş (.+?) yerine (.+?) ile denensin mi\? Karar kartı: \[\[([^\]]+)\]\]/,
+    /^(\S+) staffing proposal: for (\S+) jobs, should the next (\d+) jobs? move from (.+?) to (.+?)\? Decision card: \[\[([^\]]+)\]\]/], (m) => ({
     baslik: T('{proje} için kadro önerisi', { proje: m[1] }), karar: m[6], not: m[6],
     satirlar: [[T('Proje'), m[1]], [T('Katman'), katmanAdi(m[2])], [T('Öneri'), T('{eski} yerine {yeni}, {n} iş', { eski: m[4], yeni: m[5], n: m[3] })]] })],
-  ['kadro-sonuc', /^(\S+) (?:kadro denemesi|model pilotu) bitti: (\S+) işler (.+?) ile \((\d+) iş\)\. (.+?)\. Karar kartı: \[\[([^\]]+)\]\]/, (m) => ({
+  ['kadro-sonuc', [/^(\S+) (?:kadro denemesi|model pilotu) bitti: (\S+) işler (.+?) ile \((\d+) iş\)\. (.+?)\. Karar kartı: \[\[([^\]]+)\]\]/,
+    /^(\S+) staffing pilot finished: (\S+) jobs with (.+?) \((\d+) jobs?\)\. (.+?)\. Decision card: \[\[([^\]]+)\]\]/], (m) => ({
     baslik: T('{proje} kadro denemesi bitti', { proje: m[1] }), karar: m[6], not: m[6],
     satirlar: [[T('Proje'), m[1]], [T('Katman'), katmanAdi(m[2])], [T('Deneme'), T('{calisan}, {n} iş', { calisan: m[3], n: m[4] })], [T('Sonuç'), m[5]]] })],
-  ['hatirlatma', /^(\S+) (?:kadro kararı (\d+) gündür cevap bekliyor|model denemesinin işi (\d+) gündür başlamadı)/, (m) => {
+  ['hatirlatma', [/^(\S+) (?:kadro kararı (\d+) gündür cevap bekliyor|model denemesinin işi (\d+) gündür başlamadı)/,
+    /^(\S+) (?:staffing decision has waited (\d+) days for an answer|model pilot's job has not started for (\d+) days)/], (m) => {
     const link = m.input.match(/\[\[([^\]]+)\]\]/);
     return { baslik: m[2] ? T('{proje} kadro kararı cevap bekliyor', { proje: m[1] })
       : T('{proje} kadro denemesinin işi başlamadı', { proje: m[1] }),
@@ -253,23 +269,28 @@ const KART_KALIPLARI = [
   }],
   // the end-of-day review (bin/gunsonu.py): "Gün sonu değerlendirmesi hazır: [[GunSonu-…]] — <gün>." + "- İşler: …",
   // "- Kötü giden: …"; then "Gün sonu önerileri eklendi: [[GunSonu-…]] — değerlendirme işi [[<iş>]] bitti."
-  ['gunsonu', /^Gün sonu değerlendirmesi hazır: \[\[([^\]]+)\]\](?: — (.+?)\.)?$/, (m, c) => {
+  ['gunsonu', [/^Gün sonu değerlendirmesi hazır: \[\[([^\]]+)\]\](?: — (.+?)\.)?$/,
+    /^End-of-day review ready: \[\[([^\]]+)\]\](?: — (.+?)\.)?$/], (m, c) => {
     const rows = [];
     for (const line of c.satirlar) {
       const x = line.match(GUNSONU_SATIRI);
-      if (x) rows.push([T(x[1]), ceoKisminiGizle(x[2]).replace(/\[\[([^\]|]+)\]\]/g, '$1')]);
+      if (x) rows.push([T(GUNSONU_EN[x[1]] || x[1]), ceoKisminiGizle(x[2]).replace(/\[\[([^\]|]+)\]\]/g, '$1')]);
     }
     return { baslik: T('Gün sonu değerlendirmesi · {gun}', { gun: m[2] || m[1] }), satirlar: rows, not: m[1] };
   }],
-  ['gunsonu-oneri', /^Gün sonu önerileri eklendi: \[\[([^\]]+)\]\] — değerlendirme işi \[\[([^\]]+)\]\] bitti\./, (m, c) => {
-    const x = c.satirlar.map((l) => l.match(/^- Kod düzeltmesi: (\d+) · CLAUDE\.md satırı: (\d+) · REVIEW\.md satırı: (\d+)$/)).find(Boolean);
+  ['gunsonu-oneri', [/^Gün sonu önerileri eklendi: \[\[([^\]]+)\]\] — değerlendirme işi \[\[([^\]]+)\]\] bitti\./,
+    /^End-of-day suggestions added: \[\[([^\]]+)\]\] — review job \[\[([^\]]+)\]\] finished\./], (m, c) => {
+    const x = c.satirlar.map((l) => l.match(/^- Kod düzeltmesi: (\d+) · CLAUDE\.md satırı: (\d+) · REVIEW\.md satırı: (\d+)$/)
+      || l.match(/^- Code fix: (\d+) · CLAUDE\.md line: (\d+) · REVIEW\.md line: (\d+)$/)).find(Boolean);
     return { baslik: T('Gün sonu önerileri eklendi'), not: m[1], is: m[2],
       satirlar: [[T('Not'), m[1]], ...(x ? [[T('Kod düzeltmesi'), x[1]], [T('Kural önerisi'), String(Number(x[2]) + Number(x[3]))]] : [])] };
   }],
-  ['sunucu', /^Sunucu odası \(([^)]+)\): (.+?)\.(?:\s|$)/, (m) => ({
+  ['sunucu', [/^Sunucu odası \(([^)]+)\): (.+?)\.(?:\s|$)/, /^Server room \(([^)]+)\): (.+?)\.(?:\s|$)/], (m) => ({
     baslik: T('Sunucu odası: {proje}', { proje: m[1] }), satirlar: [[T('Proje'), m[1]], [T('Durum'), m[2]]] })],
-  // "<Owner>'in duyurusu N oturuma iletildi" (bin/duyuru.py notice; the owner's name in any form)
-  ['duyuru', /^\S[^\n]{0,60}?['’]n?[ıiuü]n duyurusu (\d+) oturuma iletildi(?:, (\d+) oturuma iletilemedi)?/, (m) => {
+  // "<Owner>'in duyurusu N oturuma iletildi" / "<Owner>'s announcement reached N sessions, not M" (bin/duyuru.py
+  // notice; the owner's name in any form)
+  ['duyuru', [/^\S[^\n]{0,60}?['’]n?[ıiuü]n duyurusu (\d+) oturuma iletildi(?:, (\d+) oturuma iletilemedi)?/,
+    /^\S[^\n]{0,60}?['’]s? announcement reached (\d+) sessions?(?:, (\d+) could not be reached)?/], (m) => {
     const link = m.input.match(/\[\[([^\]]+)\]\]/);
     return { baslik: T('{sahip_in} duyurusu iletildi', { sahip_in: sahip('in') }), not: link ? link[1] : '',
       satirlar: [[T('İletilen'), T('{n} oturum', { n: m[1] })], ...(m[2] ? [[T('İletilemeyen'), T('{n} oturum', { n: m[2] })]] : []),

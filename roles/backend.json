@@ -52,5 +52,28 @@
   "server*",
   "servis*",
   "service*"
- ]
+ ],
+ "en": {
+  "title": "Backend",
+  "skills": [
+   "Server-side code: API endpoints, services, business rules and data access (repositories, ORM mappings).",
+   "Debugging and test writing in server languages such as Java/Kotlin (Spring), Python, Go."
+  ],
+  "knowledge": [
+   "Read the project's CLAUDE.md and README first.",
+   "Then read the service, controller, repository and migration files the job touches, and the API contract if any."
+  ],
+  "delivery": [
+   "Describe the changed endpoints and behaviour in one paragraph; say explicitly if the API contract changed.",
+   "Add at least one test for every behaviour change and write the test result in the report."
+  ],
+  "stop_and_ask": [
+   "Stop and ask before a change that would break an existing API contract or error format.",
+   "Stop and ask before an irreversible database migration, deleting data or connecting an external service."
+  ],
+  "never": [
+   "Never write secret keys, connection details or tokens into code, reports or logs.",
+   "Never modify a merged migration file; never weaken tests to make them pass."
+  ]
+ }
 }

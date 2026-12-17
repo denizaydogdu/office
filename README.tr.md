@@ -8,12 +8,12 @@ Ofis, kendi Mac'inde çalışan bir yapay zekâ ofisi. Bir web sayfasında tek b
 Code oturumudur. İsteklerini işlere çevirir, her iş için doğru proje klasöründe bir Claude Code arka plan oturumu
 başlatır, onların sorularını ve sonuçlarını sana getirir. Sunucu, bir işi "bitti" saymadan önce kendi çalıştırdığı bir
 komutla kanıtlar; kod değişikliklerini bağımsız denetçilere gönderir; her işi, soruyu, cevabı ve raporu Obsidian
-kasandaki notlara yazar.
+Obsidian'daki notlarına yazar.
 
 Teknik olarak: yerel bir Python sunucusu (yalnız standart kütüphane) ve ofisi 3B olarak gösteren tek bir web sayfası.
 
 **Gerekenler:** macOS · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 ya da üstü, oturum açılmış (gerçekçi
-alt sınır Max planı) · bir Obsidian kasasında bir klasör. **Durum: deneysel** — tek kişinin iş aracı, olduğu gibi
+alt sınır Max planı) · Obsidian'da bir klasör. **Durum: deneysel** — tek kişinin iş aracı, olduğu gibi
 paylaşılıyor.
 
 **Önce bir bak, hiçbir şey kurmadan.** Sayfada sahte verili bir demo ofis var; sunucu, Claude ya da ayar gerektirmez:
@@ -23,15 +23,17 @@ git clone https://github.com/denizaydogdu/office.git && cd office
 python3 -m http.server 8000 --directory web
 ```
 
-Sonra <http://127.0.0.1:8000/?demo=1> adresini aç. Sol üstteki **TR | EN** düğmesi dili değiştirir.
+Sonra <http://127.0.0.1:8000/?demo=1> adresini aç. Sol üstteki **TR | EN** düğmesi dili değiştirir; demonun projeleri,
+işleri, kartları ve sohbeti de değişir.
 
-> **Dil:** komutlar, ayar anahtarları, kasadaki klasörler ve iş durumları İngilizce. Ofisin dili `office.json`'daki
+> **Dil:** komutlar, ayar anahtarları, Obsidian'daki klasörler ve iş durumları İngilizce. Ofisin dili `office.json`'daki
 > `language`: `tr` ya da `en` (kurulumun varsayılanı; Ayarlar › Genel › Dil). `tr` ile her şey Türkçedir. `en` ile
-> **sayfa**, **CEO'nun cevapları**, CEO'ya giden **iş bildirimleri** (bitti, takıldı, durduruldu, yükseltildi, sorular,
-> akışlar, müdürler), **proje oturumlarına ve denetçilere giden talimatlar** ve CEO'nun kuralları İngilizce olur.
-> **Şimdilik Türkçe kalanlar:** sunucunun kasaya yazdığı notlar ve raporlar, bazı bildirimler (sabah özeti, gün sonu
-> değerlendirmesi, zamanlanmış işler, Video Stüdyosu), [`roles/`](roles) altındaki rol talimatları, ve demo ofisinin
-> verileri. Koddaki adların çoğu hâlâ Türkçe; kod yorumları ve geliştirici
+> **sayfa**, **CEO'nun cevapları**, **sunucunun CEO'ya gönderdiği bütün bildirimler** (işler, akışlar, müdürler, sabah
+> özeti, gün sonu değerlendirmesi, kadro kartları, Ar-Ge, Yakala, zamanlanmış işler, sunucu odası, Video Stüdyosu, ...),
+> **proje oturumlarına ve denetçilere giden talimatlar**, [`roles/`](roles) altındaki rol talimatları ve CEO'nun
+> kuralları İngilizce olur. Demo ofis (`?demo=1`) bütün verilerini sayfanın dilinde gösterir.
+> **Şimdilik Türkçe kalanlar:** sunucunun Obsidian'a yazdığı notlar ve raporlar. Koddaki adların çoğu hâlâ Türkçe; kod
+> yorumları ve geliştirici
 > belgeleri İngilizce.
 
 ## İçindekiler
@@ -40,6 +42,7 @@ Sonra <http://127.0.0.1:8000/?demo=1> adresini aç. Sol üstteki **TR | EN** dü
 - [Nasıl çalışır](#nasıl-çalışır)
 - [Gereksinimler](#gereksinimler)
 - [Claude hesabın, kullanım ve Anthropic'in koşulları](#claude-hesabın-kullanım-ve-anthropicin-koşulları)
+- [Obsidian kurulumu](#obsidian-kurulumu)
 - [Kurulum ve ilk çalıştırma](#kurulum-ve-ilk-çalıştırma)
 - [Proje eklemek (Ayarlar sekmesi)](#proje-eklemek-ayarlar-sekmesi)
 - [Günlük kullanım](#günlük-kullanım)
@@ -112,7 +115,7 @@ Bir proje hazır gelir: `arge`, ofisin araştırma masası (bkz. [Ar-Ge odası](
 
 ### İşler ve yaşam döngüleri
 
-Her iş, kasada `Office/Jobs/` altında bir nottur. Not, durumuna göre klasör değiştirir:
+Her iş, Obsidian'da `Office/Jobs/` altında bir nottur. Not, durumuna göre klasör değiştirir:
 
 | Klasör | Durumlar |
 |---|---|
@@ -146,7 +149,8 @@ Her işin bir katmanı (`tier`) vardır. Katman; modeli, effort'u, varsayılan k
 Sayfada modeller ofis unvanlarıyla görünür: Stajyer (Haiku), Uzman (Sonnet), Kıdemli (Opus), Genel Müdür (Fable);
 İngilizce sayfada Intern, Specialist, Senior ve General Manager. Her
 iş ayrıca bir uzmanlık alır (`backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`, `docs`,
-`security`, `general`); bu, brief'ten sabit kurallarla seçilir ve rol talimatları [`roles/`](roles) klasöründedir. Sunucu her uzmanlık için doğrulanmış dersleri
+`security`, `general`); bu, brief'ten sabit kurallarla seçilir ve rol talimatları [`roles/`](roles) klasöründedir (her dosyada Türkçe
+satırlar ve `en` altında İngilizceleri var; oturum ofisin dilindekini alır). Sunucu her uzmanlık için doğrulanmış dersleri
 saklar ve yeni işlere verir.
 
 Kullanım, oturumun kendi kaydından API liste fiyatıyla ölçülür. Sınırını ya da çağrı sınırını aşan işi sunucu durdurur
@@ -246,7 +250,7 @@ masada çalışan bir robottur. Çevresinde:
   bağlı API kredisi (aşağıda); o, işleri ayrı bir sanal ortamdaki Claude Agent SDK ile çalıştırır.
 - **Claude Code komut satırı aracı, 2.1.322 ya da üstü**, oturum açılmış, bir Claude aboneliği ya da API erişimiyle.
   `claude` komutu `PATH`'te olmalı. Ofis onun arka plan oturumlarını kullanır (`claude --bg`, `claude agents`).
-- **Bir Obsidian kasası.** Ofis onun bir klasörüne (`Office/`) yazar; CEO ayrıca kasanın en üstünde kısa bir `log.md` ve
+- **Obsidian notların için bir klasör.** Ofis onun içindeki bir klasöre (`Office/`) yazar; CEO ayrıca en üstte kısa bir `log.md` ve
   `index.md` tutar. Notları orada okumak istersen Obsidian kurulu
   olmalı; sayfa notları `obsidian://` bağlantılarıyla açar.
 - İsteğe bağlı: **`codex`** (varsayılan kod denetçisi; yoksa inceleme Claude'a düşer), **`opencode`** ve **`agy`**
@@ -272,6 +276,26 @@ oturumunla başlatır; Claude girişini ya da oturum anahtarlarını hiç okumaz
 
 **Durum: deneysel.** Ofis tek bir kişinin her gün kullandığı araç, olduğu gibi paylaşılıyor. Yalnız macOS'ta çalışır,
 issue'lara geç cevap verilebilir ya da hiç verilmeyebilir, senin makinende çalışacağının garantisi yok.
+
+## Obsidian kurulumu
+
+Ofis her işi, soruyu, kararı ve raporu bir Markdown notu olarak saklar. Bunları okumak için
+[Obsidian](https://obsidian.md) (ücretsiz) kullanılır; ofisin kendisi yalnız klasöre ihtiyaç duyar, yani Obsidian
+olmadan da her şey çalışır.
+
+1. Obsidian'ı <https://obsidian.md> adresinden kur.
+2. Yeni bir Obsidian klasörü (vault) oluştur ya da var olanı kullan: Obsidian'da **Create new vault** (ya da **Open
+   folder as vault**) seç. Bu sıradan bir klasördür; kurulumun önerdiği yer `~/Documents/Obsidian Vault`.
+3. Ofise bunun içinde bir klasör ayır: `Office/`. Bu, `office.json`'daki `vault_folder`; `bash install.sh` onu sorar
+   ve oluşturur. Bu klasör olarak Obsidian klasörünün kendisini, ev klasörünü ya da `~/Documents`'ı asla verme.
+4. Obsidian klasörünü Obsidian'da bir kez aç. Sayfadaki not bağlantıları (`obsidian://…`) yalnız Obsidian'ın tanıdığı
+   bir klasörde açılır; adı, `Office/`'in üstündeki klasörün adıdır (içinde `.obsidian` klasörü olan en yakın klasör).
+5. Sunucu oturum açılışında başlıyorsa (`python3 bin/autostart.py install`) ve Obsidian klasörün `~/Documents` altında
+   ya da iCloud'daysa macOS'un izin vermesi gerekir: [Sorun giderme](#sorun-giderme) ("office: ERROR Obsidian").
+
+`Office/` içinde neler oluşur: `Jobs/` (Queued, Active, Finished), `Decisions/`, `Reports/`, `Scorecard/`,
+`Summaries/`, `Research/` ve birkaç klasör daha; ayrıca en üstte kısa bir `log.md` ve `index.md`. Sunucunun yazdığı
+notlar okumak içindir: bir şeyi değiştirmek için notu düzenleme, sayfayı ya da CEO'yu kullan.
 
 ## Kurulum ve ilk çalıştırma
 
@@ -304,16 +328,16 @@ bash install.sh
 
 2. `office.json`'u düzenle:
 
-   - `vault_folder` — Obsidian kasanın **içinde**, ofise ayrılmış bir klasör, ör. `~/Documents/Obsidian Vault/Office`.
-     Bir üstündeki klasör kasa sayılır ve kasanın içindeki proje klasörleri reddedilir; bu yüzden `vault_folder`'ı
-     kasanın kendisine, ev klasörüne ya da `~/Documents`'a verme;
+   - `vault_folder` — Obsidian klasörünün **içinde**, ofise ayrılmış bir klasör, ör. `~/Documents/Obsidian Vault/Office`.
+     Bir üstündeki klasör Obsidian klasörü sayılır ve onun içindeki proje klasörleri reddedilir; bu yüzden
+     `vault_folder`'ı Obsidian klasörünün kendisine, ev klasörüne ya da `~/Documents`'a verme;
    - `owner_name` — ofisin sana hitap edeceği ad (1–40 karakter; örnekte `Owner`, Türkçe kurulumda `Sahip`);
    - `office_name` — sayfada görünen ofis adı (örnekte `Office`, Türkçe kurulumda `Ofis`);
    - `language` — Türkçe için `tr`, İngilizce için `en` (örnekte `en`).
 
    Adları ve dili sonradan Ayarlar sekmesinden değiştirebilirsin.
 
-3. Örnek dosyanın gösterdiği klasörleri oluştur — kasadaki `Office` klasörü ve Ar-Ge çalışma klasörü
+3. Örnek dosyanın gösterdiği klasörleri oluştur — Obsidian'daki `Office` klasörü ve Ar-Ge çalışma klasörü
    (`projects.arge.path`, örnekte `~/ofis-arge`):
 
    ```sh
@@ -427,7 +451,7 @@ bildirim alır.
 
 - yoksa ya da tam yol değilse;
 - ofisin kendi klasörüyse, onun içinde ya da üstündeyse;
-- Obsidian kasasıysa (`vault_folder`'ın üst klasörü), onun içinde ya da üstündeyse;
+- Obsidian klasörüyse (`vault_folder`'ın üst klasörü), onun içinde ya da üstündeyse;
 - `~/Library` ya da ev klasörünün hemen altındaki gizli bir klasörse (`~/.ssh`, `~/.claude`, …) veya bunların içindeyse;
 - zaten başka bir projenin klasörüyse (iç içe proje klasörlerine izin var);
 - yasak klasör adlarından birine uyuyorsa (`privacy.forbidden_paths`, aşağıda).
@@ -438,7 +462,7 @@ sembolik bağlantı bu kuralları aşamaz.
 **Silmek ve değiştirmek.** Açık işi olan bir proje silinemez: sıradaki ya da çalışan bir iş, açık bir akış ya da
 (duraklatılmış olsa bile) zamanlanmış bir iş silmeyi engeller; hazır gelen `arge` de silinemez. Açık işi ya da akışı
 olan bir projenin klasörü değiştirilemez; klasör değişince o projenin ücretsiz dış denetçileri kapanır. Bir projeyi
-silmek klasörüne ve kasadaki notlarına dokunmaz. Model katmanları burada değiştirilmez; yalnız karnenin model
+silmek klasörüne ve Obsidian'daki notlarına dokunmaz. Model katmanları burada değiştirilmez; yalnız karnenin model
 kartlarıyla değişir.
 
 Her proje kartı, Claude Code'un o klasöre güvenip güvenmediğini ve güvenmiyorsa çalıştırman gereken
@@ -501,7 +525,7 @@ CEO aracılığıyla değiştir.
 - `forbidden_paths` — ofisin dışında kalması gereken klasörlerin adları. Bu ada eşit ya da adın ardından `-`, `.`, `_`
   veya boşluk gelen (`eski-musteri-2`) her yol bileşeni her yerde reddedilir: başlatma, raporlar, Kontrol, inceleme,
   sayfa, ayarlar.
-- `private_folders` — kasandaki özel klasörler. Koruma kancası bunların içindeki yolları reddeder; onları yıkıcı
+- `private_folders` — Obsidian'daki özel klasörlerin. Koruma kancası bunların içindeki yolları reddeder; onları yıkıcı
   komutlara ve özyinelemeli aramalara karşı korur.
 - `forbidden_words` — bir dosya adının ya da komutun içeremeyeceği kelimeler. Örnek dosya genel parola kelimeleriyle
   gelir.
@@ -515,7 +539,7 @@ kurallarla devam eder.
 **Kişisel engelleme kuralları.** Depoda izlenen [`.claude/settings.json`](.claude/settings.json) yalnız genel kurallar
 taşır: koruma kancası, `state/` altındaki sunucu kayıtlarının korunması, elle `claude --bg` başlatılmaması ve dosya
 yazabilecek MCP araçlarının (filesystem, Serena, GitHub yazma, Postgres) engellenmesi. Kendi tam yollarını anan kuralları
-(kasanın özel klasörleri, parola notları, uzak tutulacak klasörler) git'e girmeyen `.claude/settings.local.json`
+(Obsidian'daki özel klasörler, parola notları, uzak tutulacak klasörler) git'e girmeyen `.claude/settings.local.json`
 dosyasına yaz. Claude Code iki listeyi birleştirir.
 
 **Koruma kancası** ([`bin/guard.py`](bin/guard.py)) bu klasördeki her Bash, Read, Edit, Write, NotebookEdit, Glob ve
@@ -528,7 +552,7 @@ yazılıp sonra çalıştırılan bir betik, bir yorumlayıcıya verilen kod (`p
 fonksiyonları, `xargs` ile beslenen ya da bir programın çıktısından gelen yollar. MCP ya da eklenti araçlarını, açıkça
 engellenmedikçe, ne kanca ne de engelleme kuralları denetler. Tüm oturumlar aynı işletim sistemi kullanıcısıyla çalışır;
 gerçekten deneyen bir proje oturumu CEO gibi davranabilir. Bu yüzden bir oturumun metni her zaman veri sayılır ve sunucu
-yalnız kendi kayıtlarına göre hareket eder. `private_folders` boşsa kasanın özel not taşıdığını gösteren hiçbir şey
+yalnız kendi kayıtlarına göre hareket eder. `private_folders` boşsa Obsidian'da özel not olduğunu gösteren hiçbir şey
 yoktur. Bu korumaları bir kum havuzu değil, korkuluk olarak düşün. Ayrıntılar:
 [`docs/developer/security.md`](docs/developer/security.md).
 
@@ -548,7 +572,7 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 | `language` | ofisin dili: `tr` (anahtar yoksa da) ya da `en` (örnekte ve kurulumun varsayılanı); neyi kapsadığı en üstteki notta (Ayarlar › Genel › Dil) |
 | `ceo_session` | CEO oturumunun adı (`office-ceo`) |
 | `ceo_rotation` | yeni bir CEO oturumu ne zaman açılır: bağlam büyüklüğü, soğuk önbellek, yeni gün |
-| `vault_folder` | Obsidian kasanın içinde ofise ayrılmış klasör (bir üstü kasa sayılır) |
+| `vault_folder` | Obsidian klasörünün içinde ofise ayrılmış klasör (bir üstü Obsidian klasörü sayılır) |
 | `projects` | proje kaydı: `path`, `description`, `notes` (+ isteğe bağlı `sensitive_paths`, `lead`, `server_room`); Ayarlar sekmesinden düzenlenir |
 | `tiers` | her katman için `model`, `effort`, varsayılan kullanım sınırı `budget_usd` |
 | `default_tier` | katman verilmediğinde kullanılan katman (`general`) |
@@ -567,7 +591,7 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 | `security_reviewer` | güvenlik denetçisinin modeli, sınırı ve normal riskte de çalışıp çalışmayacağı |
 | `manager_answers` | teknik soruları müdürlerin cevaplaması: açık/kapalı, model, sınır, zaman aşımı |
 | `end_of_day` | gün sonu değerlendirmesi: açık/kapalı, akşam aralığı, sınır |
-| `memory_health` | kasa notlarının günlük, salt okuyan sağlık kontrolü |
+| `memory_health` | ofisin Obsidian notlarının günlük, salt okuyan sağlık kontrolü |
 | `model_proposal` | karnenin model önerileri ve denemeleri için eşikler |
 | `office_scene` | sahnedeki öğle arası, mesai saatleri ve ofisin saat dilimi (`time_zone`, varsayılan: sistemin) |
 | `advisor_pilot`, `hard_job_advisor` | kod işleri için danışman model: A/B denemesi (kapalı) ve zor işler için |
@@ -603,7 +627,7 @@ JavaScript'i `node` ile çalıştırır; node yoksa atlanır. Tarayıcı gerekme
 **Bir iş sırada kalıyor: "Claude bu projenin klasörüne henüz güvenmiyor".** Claude Code klasöre henüz güvenmiyor. Bir kez
 `cd <klasör> && claude` çalıştırıp soruyu onayla (Ayarlar sekmesi komutu gösterir). İş sonra kendiliğinden başlar.
 
-**"office: ERROR Obsidian notes cannot be read (…)".** Sunucu kasa klasörünü okuyamıyor; açık kalır ama işler,
+**"office: ERROR Obsidian notes cannot be read (…)".** Sunucu Obsidian klasörünü okuyamıyor; açık kalır ama işler,
 kararlar ve notlar okunamaz. Önce `vault_folder` klasörünün var
 olduğuna bak. Varsa ve sunucu launchd ile başladıysa macOS gizliliği engelliyordur: Sistem Ayarları → Gizlilik ve
 Güvenlik → Tam Disk Erişimi'ni aç, mesajın adını verdiği python dosyasını ekle (gerçek yolu; yazmak için ⌘⇧G), sonra
@@ -635,7 +659,7 @@ python3 bin/office.py ceo-renew
 
 CEO'ya giden bir sonraki mesaj, devir notuyla yeni bir oturum başlatır.
 
-**Nereye bakmalı.** `python3 bin/office.py status` iş tablosunu yazar. Sunucunun hataları ve önemli olayları kasanda
+**Nereye bakmalı.** `python3 bin/office.py status` iş tablosunu yazar. Sunucunun hataları ve önemli olayları Obsidian'da
 `Office/Server/Errors-<YYYY-AA>.md` dosyasında, ayrıca terminalde ya da `~/Library/Logs/office/server.log` dosyasındadır.
 
 ## Katkı

@@ -360,7 +360,7 @@ class ReviewJobTest(Base):
         for need in ("## Kök nedenler", "## Kod düzeltmeleri", "## Kural önerileri", "ÖNERİ-KOD:",
                      "ÖNERİ-CLAUDE-MD:", "ÖNERİ-REVIEW-MD:", f"{EOD_DIR}/{EOD}2026-11-13.md",
                      "Isler/Bitenler/2026-11-13-110000-kasa.md", "Isler/Bitenler/2026-11-13-130000-blog.md",
-                     f"{SC}/{COR}kasa.md", "Proje kod klasörleri ve kasanın kökü açılmaz"):
+                     f"{SC}/{COR}kasa.md", "Proje kod klasörleri ve Obsidian klasörünün kökü açılmaz"):
             self.assertIn(need, text)
         self.assertNotIn("2026-11-13-090000-blog.md", text)  # only the bad jobs' notes
         self.assertLess(len(jobs.section(job.body, "Görev")), launch.MAX_TASK)

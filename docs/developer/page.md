@@ -33,8 +33,12 @@
   answered, the dispatcher holding work back; bin/postoffice, kontrol, akis, mudur, dispatcher; the owner,
   2026-11-19) follow `language`, each at the place it is enqueued, and web/ofis-text.js `bildirimKarti` reads both
   shapes (`KART_KALIPLARI`: per notice kind a Turkish and an English title pattern with the same groups) for the
-  cards' titles, tables and tones; the other CEO notices (morning summary, end-of-day, model cards, Ar-Ge,
-  Yakala, domains, memory health, schedules, announcements) stay Turkish for now. A language
+  cards' titles, tables and tones. Since 2026-12-17 every other CEO notice follows `language` too (morning summary,
+  end-of-day review and suggestions, model cards and reminders, the advisor pilot, Ar-Ge, Yakala, memory health,
+  schedules, announcements, group reports, orphan sessions, prompt audits, usage limits, domains, Settings changes;
+  the list and the rules are in bin/dil.py's docstring), and `bildirimKarti` reads the English shapes of the kinds it
+  draws a table for (sabah, gunsonu, gunsonu-oneri, kadro, kadro-sonuc, hatirlatma, arge, yakala, zamanlama, grup,
+  sunucu, duyuru); test/test_dil.py `DigerBildirimKartiTest` renders each in both languages. A language
   change asks for a fresh CEO session (the `office.py ceo-renew` flag; bin/ceo.py `yenile_iste`): its system text
   (`ceo_system_prompt(name, dil)`) and the reminder line (`(Reply to <Name> in plain English.)`, bin/sahip.py
   `hatirlatma`; `hatirlatmayi_sil` strips both forms) follow `language`. **Phase 2** (2026-11-18): the scene and its cards
@@ -42,9 +46,12 @@
   departments), web/ofis-sahne.js (labels, every staff card, the workers' board, the org chart, shift rows, day and
   month words; decimal point and bare names in English), web/scene.js (door plates, the hall screen's "DUYURU", the
   "Evde" sign; a language change calls `Office.dilDegisti`, which builds the floor again at the next frame — same
-  meshes, same draw calls) and web/demo.js (captions, chat lines, and the usage popup / limit pill / Sunucu odası texts
-  the real server translates; its job titles, decision cards, notices and reports stay Turkish like the vault notes
-  they stand for). The texts are translated where they are made, at call time (module constants are `N_` and
+  meshes, same draw calls) and web/demo.js (captions and the usage popup / limit pill / Sunucu odası texts the real
+  server translates go through `T()`; the demo's own data — project names and descriptions, job titles, decision and
+  approval cards, the chat and its notice, reports, Kalite / Muhasebe rows, schedules, Ayarlar — carries both languages
+  side by side with `L(tr, en)`, project names through `P()`; codes the page compares or translates itself (statuses,
+  `unvan`, `rol`, the approval card's section titles) stay as they are. `createDemo` listens with `dilDinle` and
+  re-emits its state and chat at the same loop second, so the TR | EN switch changes the demo's data at once). The texts are translated where they are made, at call time (module constants are `N_` and
   translated where drawn); a comparison of a display text compares against `T(<the same key>)`. The advisor's reason
   on a job card (`danisman_nedeni`) is translated at its API field (bin/state.py, keys marked `dil.N_` in
   bin/danisman.py). The approval card's buttons send `T('Onaylıyorum')` / `T('Hayır')` ("I approve" / "No" in

@@ -71,6 +71,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
+import dil
 import jobs
 import kontrol
 import names
@@ -456,10 +457,10 @@ def ozeti(item):
             "oneri": (item.get("rapor") or {}).get("oneri") or "", "not": item.get("not_adi") or ""}
 
 
-def kisa_baslik(item):
+def kisa_baslik(item, cfg="tr"):
     if item.get("tur") == "url":
-        return str(item.get("host") or "bağlantı")
-    return ozet._veri(item.get("dosya_adi") or "dosya", 60)
+        return str(item.get("host") or dil.t("bağlantı", cfg))
+    return ozet._veri(item.get("dosya_adi") or dil.t("dosya", cfg), 60)
 
 
 # --- the job ---
@@ -696,15 +697,24 @@ def _not_yaz(vault, item):
     jobs._write_atomic(target, metin(item))
 
 
-def bildirim(item):
+# the recommendation's words in an English office's notice (the codes stay kullan / fikir al / geç in the note)
+ONERI_EN = {"kullan": dil.N_("kullan"), "fikir al": dil.N_("fikir al"), "geç": dil.N_("geç")}
+
+
+def bildirim(item, cfg=None):
+    """The Yakala result notice in the display language of cfg (bin/dil.py; None: the office's file)."""
     r = item.get("rapor") or {}
-    what = "bağlantı" if item.get("tur") == "url" else "dosya"
-    oneri_ = r.get("oneri") or "belirsiz (raporda ÖNERİ satırı yok)"
-    head = (f"Yakalanan {what} incelendi: {kisa_baslik(item)} — öneri: {oneri_}. Not: [[{item['not_adi']}]] "
-            f"(Ar-Ge işi [[{jobs.stem(item['is'])}]]).")
-    return (f"{names.PREFIXES.SYSTEM}{head}\n{sahip.e()} tek satırla ne olduğunu ve öneriyi söyle. Buna göre bir iş eklemek, bir "
-            f"şey kurmak ya da kullanmaya başlamak ancak {sahip.in_()} sözüyle olur. Rapor:\n"
-            + kontrol._quote(r.get("metin") or "", MAX_BILDIRIM))
+    oneri_ = dil.t(ONERI_EN[r["oneri"]], cfg) if r.get("oneri") in ONERI_EN else \
+        r.get("oneri") or dil.t("belirsiz (raporda ÖNERİ satırı yok)", cfg)
+    head = dil.t("Yakalanan bağlantı incelendi: {ad} — öneri: {oneri}. Not: [[{not_}]] (Ar-Ge işi [[{is_}]])."
+                 if item.get("tur") == "url" else
+                 "Yakalanan dosya incelendi: {ad} — öneri: {oneri}. Not: [[{not_}]] (Ar-Ge işi [[{is_}]]).", cfg,
+                 ad=kisa_baslik(item, cfg), oneri=oneri_, not_=item["not_adi"], is_=jobs.stem(item["is"]))
+    return (f"{names.PREFIXES.SYSTEM}{head}\n"
+            + dil.t("{sahip_e} tek satırla ne olduğunu ve öneriyi söyle. Buna göre bir iş eklemek, bir şey kurmak ya da "
+                    "kullanmaya başlamak ancak {sahip_in} sözüyle olur. Rapor:", cfg, sahip_e=sahip.dilde("e", cfg),
+                    sahip_in=sahip.dilde("in", cfg)) + "\n"
+            + kontrol._quote(r.get("metin") or "", MAX_BILDIRIM, cfg))
 
 
 class Yakala:
@@ -746,7 +756,7 @@ class Yakala:
                 if not item.get("not_yazildi") and self._rapor(cfg, vault, item, now):
                     written.append(item["id"])
                 if item.get("not_yazildi") and not item.get("bildirildi"):
-                    self._bildir(item)
+                    self._bildir(item, cfg)
         return written
 
     def _rapor(self, cfg, vault, item, now):
@@ -782,13 +792,13 @@ class Yakala:
         _kaydet(self.durum_dir, item)
         return True
 
-    def _bildir(self, item):
+    def _bildir(self, item, cfg=None):
         if (item.get("rapor") or {}).get("durum") != "bitti":
             item["bildirildi"] = True  # a job that did not finish: the post office's own notice told the CEO
             _kaydet(self.durum_dir, item)
             return
         try:
-            result = self.ceo.enqueue(bildirim(item), f"yakala-{item['id']}")
+            result = self.ceo.enqueue(bildirim(item, cfg), f"yakala-{item['id']}")
         except Exception as e:  # noqa: BLE001 — retried on the next pass
             self._say(f"bildir-{item['id']}", f"ofis: yakala bildirimi kuyruğa alınamadı ({item['id']}): {e}")
             return

@@ -31,6 +31,7 @@ import threading
 import unicodedata
 from datetime import datetime, timedelta
 
+import dil
 import jobs
 import names
 import ozet
@@ -96,8 +97,9 @@ def _klasor(name):
     """A vault folder's name in the write form (an unknown folder unchanged)."""
     return names.canon(V, name) if name else name
 
-GRUPLAR = (("baglanti", "Bozuk bağlantılar"), ("eski", "Eskimiş kayıtlar"), ("celiski", "Çelişkiler"),
-           ("bicim", "Biçim sorunları"))
+# the titles: the note's headings (Turkish) and, through dil.t, the notice's words in an English office
+GRUPLAR = (("baglanti", dil.N_("Bozuk bağlantılar")), ("eski", dil.N_("Eskimiş kayıtlar")),
+           ("celiski", dil.N_("Çelişkiler")), ("bicim", dil.N_("Biçim sorunları")))
 GRUP = {"bozuk-baglanti": "baglanti", "eski-ders": "eski", "eski-proje-isi": "eski", "eski-karar": "eski",
         "takili-is": "eski", "celiski-ders": "celiski", "celiski-karar": "celiski", "tekrar-ders": "celiski",
         "bicim": "bicim", "bos-not": "bicim"}
@@ -460,13 +462,15 @@ def metin(gun, problems, sayi, eski_gun, yeni=None):
     return "\n".join(out)
 
 
-def bildirim(gun, problems, yeni):
+def bildirim(gun, problems, yeni, cfg=None):
+    """The CEO notice in the display language of cfg (bin/dil.py; None: the office's file)."""
     by = {g: sum(1 for p in problems if p["grup"] == g) for g, _ in GRUPLAR}
-    parts = [f"{title.lower()} {by[g]}" for g, title in GRUPLAR if by[g]]
-    return (f"{names.PREFIXES.SYSTEM}Hafıza sağlık kontrolü: {len(problems)} sorun ({yeni} yeni) · [[{not_adi(gun)}]]\n"
-            f"- {', '.join(parts)}\n"
-            f"- Hiçbir not değiştirilmedi. {sahip.e()} tek satırla söyle; notları kendin düzeltme, düzeltme ancak "
-            f"{sahip.in_()} sözüyle iş olur.")
+    parts = [f"{dil.t(title, cfg).lower()} {by[g]}" for g, title in GRUPLAR if by[g]]
+    return (names.PREFIXES.SYSTEM + dil.t("Hafıza sağlık kontrolü: {n} sorun ({yeni} yeni) · [[{not_}]]", cfg,
+                                          n=len(problems), yeni=yeni, not_=not_adi(gun)) + "\n"
+            f"- {', '.join(parts)}\n- "
+            + dil.t("Hiçbir not değiştirilmedi. {sahip_e} tek satırla söyle; notları kendin düzeltme, düzeltme ancak "
+                    "{sahip_in} sözüyle iş olur.", cfg, sahip_e=sahip.dilde("e", cfg), sahip_in=sahip.dilde("in", cfg)))
 
 
 def rapor_metni(cfg, now=None):
@@ -611,7 +615,7 @@ class HafizaSaglik:
                     self.log(f"ofis: hafıza sağlık notu yazılamadı: {type(e).__name__}")
                     return None
             if problems and yeni:  # enqueue is idempotent by key: a restart never sends it twice
-                self.ceo.enqueue(bildirim(gun, problems, yeni), f"hafiza-saglik-{gun}")
+                self.ceo.enqueue(bildirim(gun, problems, yeni, cfg), f"hafiza-saglik-{gun}")
             self._kaydet(gun, problems)
             return gun
 

@@ -239,8 +239,6 @@ class EnglishTest(_Language):
 
     def test_no_turkish_in_english_texts(self):
         for key, text in texts().items():
-            if key.startswith(("uzmanlik", "mudur")):  # quote the role's own lines (roles/*.json, Turkish for now)
-                continue
             for allowed in ALLOWED:
                 text = text.replace(allowed, "")
             m = TURKISH.search(text)
@@ -270,6 +268,11 @@ class EnglishTest(_Language):
         for label in ("  Never:", "  Stop and ask:", "  Skills:", "  Read first:", "  Delivery:"):
             self.assertIn(label, t["uzmanlik.section"])
         self.assertIn("\n- Your role: General Manager (", t["uzmanlik.section.fable"])
+        # the role's own lines in English too (roles/*.json `en` blocks)
+        self.assertIn("\n- Your role: Senior Backend (", t["uzmanlik.section"])
+        self.assertIn("\n  - Never force-push.", uzmanlik.sozlesme_bolumu("devops", "opus"))
+        self.assertIn("\n  - Do not change code;", t["uzmanlik.section.fable"])
+        self.assertIn("## The role of the worker who asks\n- Your role: Specialist Backend (", t["mudur.prompt"])
         self.assertTrue(t["hafiza.head"].startswith("\n- Past lessons ("))
         self.assertIn("\n- Current announcements: ", t["duyuru.section"])
         self.assertIn("  Announcement 20261110-183820-ab12 (valid until 2026-11-20 10:00):", t["duyuru.section"])

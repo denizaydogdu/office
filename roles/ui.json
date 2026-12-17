@@ -61,5 +61,28 @@
  "weak_keywords": [
   "sayfa*",
   "tasarım*"
- ]
+ ],
+ "en": {
+  "title": "UI",
+  "skills": [
+   "Web interfaces: pages, components, styles, accessibility and responsive layout.",
+   "Debugging React, Vue, Svelte, HTML/CSS and template files."
+  ],
+  "knowledge": [
+   "Read the project's CLAUDE.md and README first.",
+   "Then read the page, component, style and template files the job touches, and the design notes if there are any."
+  ],
+  "delivery": [
+   "Write in one paragraph which screen or component changed and how.",
+   "Add a component or unit test for a behaviour change and write the test result in the report."
+  ],
+  "stop_and_ask": [
+   "Stop and ask at a decision that noticeably changes the design or the product's look.",
+   "Stop and ask before adding a new dependency or external service (fonts, analytics, CDN)."
+  ],
+  "never": [
+   "Never let user data be interpreted as HTML through paths such as innerHTML.",
+   "Never put secret keys or tokens into client code."
+  ]
+ }
 }

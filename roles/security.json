@@ -37,5 +37,28 @@
   "yetkilendirme*",
   "authorization"
  ],
- "weak_keywords": []
+ "weak_keywords": [],
+ "en": {
+  "title": "Security",
+  "skills": [
+   "Finding and fixing security flaws: injection, authorisation and ownership checks, secret leaks, insecure settings.",
+   "Assessing the security risk a change introduces, in order of severity."
+  ],
+  "knowledge": [
+   "Read the project's CLAUDE.md and README first.",
+   "Then read the files that handle authentication, authorisation, input validation and secrets."
+  ],
+  "delivery": [
+   "Write the findings as BLOCKER / MAJOR / MINOR, each with its location, impact and recommendation.",
+   "If you made a fix, write in the report the test that closes the flaw and its result."
+  ],
+  "stop_and_ask": [
+   "Stop and ask at a step that needs a trial on a live system, a request to an external service or access credentials.",
+   "If fixing a flaw breaks behaviour, stop and ask."
+  ],
+  "never": [
+   "Never write a secret, token or password you find into the report, the code or notes.",
+   "Never run exploit code outside the project; try it only in your own working folder and in tests."
+  ]
+ }
 }

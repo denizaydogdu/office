@@ -611,7 +611,8 @@ class DomainKontrol:
 
     def kontrol_et(self):
         """One pass over every registered domain. False (and nothing contacted) when no project has a list."""
-        sites, mail = domain_listesi(self.cfg())
+        cfg = self.cfg()
+        sites, mail = domain_listesi(cfg)
         if not sites and not mail:
             if _read_cache(self.durum_dir).get("domainler"):  # the list was emptied: no stale problem stays lit
                 _write_cache(self.durum_dir, {"son_kontrol": None, "domainler": {}, "eposta": {}})
@@ -650,10 +651,10 @@ class DomainKontrol:
                     sorunlar[kind] = dict(p, detay=detail, son=stamp)
                     if not p.get("bildirildi") and p.get("anahtar"):  # its notice never reached the queue: again
                         notices.append((domain, kind, p["anahtar"], p.get("metin") or
-                                        self._metin(proje, domain, kind, detail, prev_ips)))
+                                        self._metin(proje, domain, kind, detail, prev_ips, cfg)))
                     continue
                 key = "sistem-domain:" + hashlib.sha256(f"{domain}|{kind}|{ident}|{stamp}".encode()).hexdigest()[:20]
-                text = self._metin(proje, domain, kind, detail, prev_ips)
+                text = self._metin(proje, domain, kind, detail, prev_ips, cfg)
                 sorunlar[kind] = {"kimlik": ident, "detay": detail, "ilk": stamp, "son": stamp, "anahtar": key,
                                   "metin": text, "bildirildi": False}
                 notices.append((domain, kind, key, text))
@@ -681,16 +682,21 @@ class DomainKontrol:
         return True
 
     @staticmethod
-    def _metin(proje, domain, kind, detail, prev_ips):
+    def _metin(proje, domain, kind, detail, prev_ips, cfg=None):
+        """The domain notice in the display language of cfg (bin/dil.py; None: the office's file)."""
         if kind == "acilmiyor":
-            what = f"{domain} açılmıyor ({detail})" if detail else f"{domain} açılmıyor"
+            what = dil.t("{domain} açılmıyor ({detay})", cfg, domain=domain, detay=detail) if detail else \
+                dil.t("{domain} açılmıyor", cfg, domain=domain)
         elif kind == "sertifika":
-            what = f"{domain} sertifikası {detail} gün içinde bitiyor" if detail >= 0 else f"{domain} sertifikası bitmiş"
+            what = dil.t("{domain} sertifikası {n} gün içinde bitiyor", cfg, domain=domain, n=detail) if detail >= 0 \
+                else dil.t("{domain} sertifikası bitmiş", cfg, domain=domain)
         else:
             was = ", ".join(prev_ips) or "—"
-            what = f"{domain} DNS değişti: {was} → {detail.replace(',', ', ')}"
-        return (f"{names.PREFIXES.SYSTEM}Sunucu odası ({proje}): {what}. {sahip.e()} tek satırla söyle; ofis hiçbir şeyi "
-                f"değiştirmez, karar {sahip.in_()}.")
+            what = dil.t("{domain} DNS değişti: {eski} → {yeni}", cfg, domain=domain, eski=was,
+                         yeni=detail.replace(",", ", "))
+        return names.PREFIXES.SYSTEM + dil.t("Sunucu odası ({proje}): {durum}. {sahip_e} tek satırla söyle; ofis hiçbir "
+                                             "şeyi değiştirmez, karar {sahip_in}.", cfg, proje=proje, durum=what,
+                                             sahip_e=sahip.dilde("e", cfg), sahip_in=sahip.dilde("in", cfg))
 
     def run(self, stop_event, interval=600):
         """Checks when the last pass is older than DOMAIN_ARALIK_SN (looked at every `interval` seconds)."""

@@ -259,21 +259,27 @@ def sayfa(cfg, now=None, dil_kodu="tr"):
     return {**veri, "metin": metin(veri, now, _tz(cfg), dil_kodu), "kisa": kisa(veri, dil_kodu)}
 
 
-def satir(cfg, now=None):
+def satir(cfg, now=None, dil_kodu="tr"):
     """The one line for the morning summary, the end-of-day note and Jarvis: "Claude kullanım sınırı: …"; None when
-    off or without data."""
-    s = sayfa(cfg, now)
-    return f"Claude kullanım sınırı: {s['metin']}" if s and s.get("metin") else None
+    off or without data. dil_kodu "en": the CEO notice's line in an English office."""
+    s = sayfa(cfg, now, dil_kodu)
+    return dil.t("Claude kullanım sınırı: {metin}", dil_kodu, metin=s["metin"]) if s and s.get("metin") else None
 
 
 # --- the warning (one notice per window and threshold) ---
 
-def bildirim(etiket, esik, p, now, tz):
-    zaman = f"; {_zaman(p['sifirlanma'], now, tz)} sıfırlanır" if p.get("sifirlanma") else ""
-    simdi = f" (şu an %{p['yuzde']})" if p["yuzde"] != esik else ""
-    return (f"{SYSTEM_PREFIX}{etiket} kullanım sınırının {yuzde_i(esik)} doldu{simdi}{zaman}.\n"
-            f"- {sahip.e()} tek satırla söyle. Ağır işleri (Kıdemli, Fable) sıfırlanmaya kadar bekletmeyi yalnızca öneri "
-            "olarak söyleyebilirsin; hiçbir işi kendin durdurma ya da bekletme.")
+def bildirim(etiket, esik, p, now, tz, cfg=None):
+    """The CEO's usage limit warning in the display language of cfg (bin/dil.py; None: the office's file)."""
+    code = dil.kod(cfg)
+    zaman = dil.t("; {zaman} sıfırlanır", code, zaman=_zaman(p["sifirlanma"], now, tz, dil_kodu=code)) \
+        if p.get("sifirlanma") else ""
+    simdi = dil.t(" (şu an %{yuzde})", code, yuzde=p["yuzde"]) if p["yuzde"] != esik else ""
+    return (SYSTEM_PREFIX + dil.t("{etiket} kullanım sınırının {yuzde} doldu{simdi}{zaman}.", code,
+                                  etiket=dil.t(etiket, code), yuzde=f"{int(esik)}%" if code == "en" else yuzde_i(esik),
+                                  simdi=simdi, zaman=zaman) + "\n- "
+            + dil.t("{sahip_e} tek satırla söyle. Ağır işleri (Kıdemli, Fable) sıfırlanmaya kadar bekletmeyi yalnızca "
+                    "öneri olarak söyleyebilirsin; hiçbir işi kendin durdurma ya da bekletme.", code,
+                    sahip_e=sahip.dilde("e", code)))
 
 
 class LimitUyarisi:
@@ -348,7 +354,7 @@ class LimitUyarisi:
                 if yeni:
                     esik = max(yeni)  # 70 → 96 at once: one notice for 95, 80 counts as told
                     key = f"limit-{ad}-{int(kayit['sifirlanma'])}-{esik}"  # the CEO queue dedups by key, too
-                    self.ceo.enqueue(bildirim(etiket, esik, p, now, tz), key)
+                    self.ceo.enqueue(bildirim(etiket, esik, p, now, tz, cfg), key)
                     gonderilen = sorted(set(gonderilen) | set(yeni))
                     sent.append((ad, esik))
                     changed = True

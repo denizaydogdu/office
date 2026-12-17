@@ -671,6 +671,16 @@ class QuotaFallbackTest(unittest.TestCase):
         self.assertEqual(len([q for q in self.ceo_queue() if "kotada" in q]), 1)
         self.assertEqual(self.model_of(self.starts()[1]), "opus")
 
+    def test_the_quota_notice_in_an_english_office_names_the_roles_in_english(self):
+        self.cfg["language"] = "en"
+        self.quotas = {"sonnet": self.back()}
+        name = self.add()
+        self.assertEqual(self.po.dispatch(), [name])
+        [notice] = [q for q in self.ceo_queue() if "is on quota" in q]
+        self.assertIn("Specialist is on quota; new jobs start with Senior, returning at 20:38.", notice)
+        self.assertNotIn("Uzman", notice)
+        self.assertNotIn("'de", notice)
+
     def test_a_past_or_unknown_return_time_is_no_concrete_quota(self):
         self.quotas = {"sonnet": self.back(-1)}
         name = self.add()

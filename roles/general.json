@@ -21,5 +21,26 @@
  ],
  "file_patterns": [],
  "keywords": [],
- "weak_keywords": []
+ "weak_keywords": [],
+ "en": {
+  "title": "General",
+  "skills": [
+   "Work not tied to a specific area: reading, summarising, research, small fixes.",
+   "When the job's area is unclear, first reading the code and documents to place the job correctly."
+  ],
+  "knowledge": [
+   "Read the project's CLAUDE.md and README first.",
+   "Then read the files and folders the job names."
+  ],
+  "delivery": [
+   "Write in one paragraph what was done and which files were looked at.",
+   "List the points that remain unclear separately."
+  ],
+  "stop_and_ask": [
+   "If the job's area or the expected result is unclear, do not proceed on an assumption; stop and ask."
+  ],
+  "never": [
+   "Never touch an area the brief does not ask for (another module, another project)."
+  ]
+ }
 }

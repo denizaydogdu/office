@@ -209,6 +209,13 @@ def in_(cfg=None):
     return ek_dilde(ad(cfg), "in", dil.kod(cfg if isinstance(cfg, dict) else None))
 
 
+def dilde(hal, cfg=None):
+    """The owner's name with case `hal` ("e", "in", …) in the display language of cfg (a config dict or a language
+    code; None: the office's file), the name itself read like e() / in_() without cfg (ofis.json, else ENV): for the
+    CEO notices that were Turkish only before, so their Turkish text keeps the very same name."""
+    return ek_dilde(ad(), hal, dil.kod(cfg if isinstance(cfg, (dict, str)) else None))
+
+
 def den(cfg=None):
     return ek(ad(cfg), "den")
 

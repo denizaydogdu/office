@@ -1453,7 +1453,7 @@ def cmd_durum(cfg, durum_dir=None):
                   reverse=True)[:5]
     for j in open_jobs + done:
         m = j.meta
-        waiting = dispatcher.waiting_text(durum_dir, j) if m.get(K.STATUS) == S.QUEUED else ""
+        waiting = dispatcher.waiting_text(durum_dir, j, cfg) if m.get(K.STATUS) == S.QUEUED else ""
         rows.append((m.get(K.STATUS, ""), jobs.stem(j.name), m.get(K.PROJECT, ""),
                      "/".join(x for x in (m.get(K.TIER, ""), m.get(K.MODEL, "")) if x),
                      (m.get(K.TITLE) or "")[:60], waiting))

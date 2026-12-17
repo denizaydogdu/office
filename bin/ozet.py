@@ -22,6 +22,7 @@ import threading
 from datetime import datetime, timedelta
 
 import budget
+import dil
 import jobs
 import model_durum
 import mudur
@@ -39,6 +40,8 @@ STATE_FILE = "son.json"  # store-internal (phase 3)
 KEEP_DAYS = 30
 SYSTEM_PREFIX = names.PREFIXES.SYSTEM
 AYLAR = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
+AYLAR_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+            "November", "December")
 ACIK = (S.STARTING, S.RUNNING, S.CHECKING, S.AWAITING_DECISION, S.IN_REVIEW)
 KONTROL = {CR.PASSED: "Kontrol geçti", CR.FAILED: "Kontrol geçmedi", CR.NONE: "kontrol yok",
            CR.NO_RECORD: "güvenilir kontrol kaydı yok", CR.NOT_RUN: "Kontrol çalıştırılmadı"}
@@ -78,9 +81,11 @@ def _tz(cfg):
     return model_durum.office_tz(model_durum.saat_dilimi(_cfg(cfg)))
 
 
-def tarih_metni(gun):
+def tarih_metni(gun, cfg="tr"):
+    """"17 Aralık 2026"; cfg in English (bin/dil.py kod, the CEO notices): "17 December 2026". The default stays
+    Turkish (the vault notes)."""
     d = datetime.strptime(gun, "%Y-%m-%d")
-    return f"{d.day} {AYLAR[d.month - 1]} {d.year}"
+    return f"{d.day} {(AYLAR_EN if dil.kod(cfg) == 'en' else AYLAR)[d.month - 1]} {d.year}"
 
 
 def _veri(text, limit=sorumlu.SATIR_SINIRI):
@@ -208,42 +213,51 @@ def _gun_sonu_satiri(g):
     return line + (f" · değerlendirme işi {_link(g.get('is'))}" if g.get("is") else "")
 
 
-def _mudur_ozeti(items, deniz=()):
+def _mudur_ozeti(items, deniz=(), cfg=None):
     """" · dün müdür kararı: N (<sahip>'in değiştirdiği M) · müdürün <sahip>'e bıraktığı: K" for the notice's decision
-    line; each part only when there were any (step 4)."""
+    line; each part only when there were any (step 4). cfg: the display language (bin/dil.py)."""
     out = ""
     if items:
         changed = sum(1 for m in items if m.get("degisti"))
-        out += f" · dün müdür kararı: {len(items)}" + (f" ({sahip.in_()} değiştirdiği {changed})" if changed else "")
+        out += dil.t(" · dün müdür kararı: {n}", cfg, n=len(items)) + (
+            dil.t(" ({sahip_in} değiştirdiği {n})", cfg, sahip_in=sahip.dilde("in", cfg), n=changed) if changed else "")
     if deniz:
-        out += f" · müdürün {sahip.e()} bıraktığı: {len(deniz)}"
+        out += dil.t(" · müdürün {sahip_e} bıraktığı: {n}", cfg, sahip_e=sahip.dilde("e", cfg), n=len(deniz))
     return out
 
 
-def _baslamayan(takilan):
+def _baslamayan(takilan, cfg=None):
     """" (başlatılamayan N: …)" for the jobs that never started (basarisiz), titles first: the office's own jobs
     (gün sonu, Ar-Ge) failing to start must not hide in one count (owner decision 2026-11-15)."""
     items = [t for t in takilan if names.canon(S, t.get("status")) == S.FAILED]
     if not items:
         return ""
     titles = ", ".join(str(t.get("title") or t.get("note") or "")[:60] for t in items[:3])
-    return f" (başlatılamayan {len(items)}: {titles}" + (" …" if len(items) > 3 else "") + ")"
+    return dil.t(" (başlatılamayan {n}: {basliklar}", cfg, n=len(items), basliklar=titles) + (
+        " …" if len(items) > 3 else "") + ")"
 
 
-def bildirim(gun, v):
-    """The CEO notice: the title line and 3–5 key lines."""
+def bildirim(gun, v, cfg=None):
+    """The CEO notice: the title line and 3–5 key lines, in the display language of cfg (bin/dil.py; None: the
+    office's file)."""
     gecen = _gecen(v)
     h = v["harcama"]
-    lines = [f"- Dün biten: {len(v['biten'])} iş (Kontrol geçen {gecen})"
-             + (f" · dünkü kullanım {budget.spend_text(h.get('usd') or 0.0, h.get('token'))}" if h else ""),
-             f"- Bekleyen karar: {len(v['kararlar'])}" + _mudur_ozeti(v.get("mudur") or [], v.get("mudur_deniz") or []),
-             f"- Takılan ya da durdurulan: {len(v['takilan'])}" + _baslamayan(v["takilan"]),
-             f"- Bugün sırada: {len(v['sirada'])} iş, {len(v['zamanlanmis'])} zamanlanmış iş"]
+    en = dil.kod(cfg) == "en"
+    lines = [dil.t("- Dün biten: {n} iş (Kontrol geçen {gecen})", cfg, n=len(v["biten"]), gecen=gecen)
+             + (dil.t(" · dünkü kullanım {kullanim}", cfg, kullanim=budget.spend_text(
+                 h.get("usd") or 0.0, h.get("token"), "en" if en else "tr")) if h else ""),
+             dil.t("- Bekleyen karar: {n}", cfg, n=len(v["kararlar"]))
+             + _mudur_ozeti(v.get("mudur") or [], v.get("mudur_deniz") or [], cfg),
+             dil.t("- Takılan ya da durdurulan: {n}", cfg, n=len(v["takilan"])) + _baslamayan(v["takilan"], cfg),
+             dil.t("- Bugün sırada: {n} iş, {z} zamanlanmış iş", cfg, n=len(v["sirada"]), z=len(v["zamanlanmis"]))]
     if v["oneriler"] or v["domain"]:
-        lines.append(f"- Sunucu odası: {len(v['oneriler'])} öneri, {len(v['domain'])} domain sorunu")
-    if v.get("limitler"):
-        lines.append(f"- {v['limitler']}")
-    return (f"{names.PREFIXES.SYSTEM}Sabah özeti hazır: [[{gun}]] — {tarih_metni(gun)} özeti Obsidian'da.\n"
+        lines.append(dil.t("- Sunucu odası: {n} öneri, {d} domain sorunu", cfg, n=len(v["oneriler"]),
+                           d=len(v["domain"])))
+    limit = v.get("limitler_en") if en else v.get("limitler")
+    if limit:
+        lines.append(f"- {limit}")
+    return (names.PREFIXES.SYSTEM + dil.t("Sabah özeti hazır: [[{gun}]] — {tarih} özeti Obsidian'da.", cfg, gun=gun,
+                                          tarih=tarih_metni(gun, cfg)) + "\n"
             + "\n".join(lines))
 
 
@@ -360,10 +374,12 @@ class SabahOzeti:
         try:  # The owner's Claude plan usage limits (bin/limitler.py; None when off or without data)
             import limitler
             limit_satiri = limitler.satir(cfg)
+            limit_satiri_en = limitler.satir(cfg, dil_kodu="en")  # the notice's line in an English office
         except Exception:  # noqa: BLE001 — that line only
-            limit_satiri = None
+            limit_satiri = limit_satiri_en = None
         return {"biten": biten, "kararlar": state.pending_decisions(vault), "mudur": mudur_kararlari,
                 "gun_sonu": gun_sonu, "saglik": saglik, "limitler": limit_satiri,
+                "limitler_en": limit_satiri_en,
                 "mudur_deniz": mudur_deniz,
                 "takilan": takilan, "sirada": sirada,
                 "zamanlanmis": zamanli, "projeler": projeler, "harcama": harcama, "oneriler": oneriler,
@@ -388,7 +404,7 @@ class SabahOzeti:
             # written (in any spelling of the folder), but the notice / mark did not follow (enqueue is idempotent)
             if any(os.path.lexists(os.path.join(vault, d, f"{gun}.md"))
                    for d in names.dirs(names.VAULT_DIRS.SUMMARIES, "vault_dirs")):
-                self.ceo.enqueue(bildirim(gun, self.veri(cfg, gun)), f"sabah-ozeti-{gun}")
+                self.ceo.enqueue(bildirim(gun, self.veri(cfg, gun), cfg), f"sabah-ozeti-{gun}")
                 self._mark(gun)
                 return None
             v = self.veri(cfg, gun)
@@ -401,7 +417,7 @@ class SabahOzeti:
             except OSError as e:
                 self.log(f"ofis: sabah özeti yazılamadı: {type(e).__name__}")
                 return None
-            self.ceo.enqueue(bildirim(gun, v), f"sabah-ozeti-{gun}")
+            self.ceo.enqueue(bildirim(gun, v, cfg), f"sabah-ozeti-{gun}")
             self._mark(gun)
             return gun
 

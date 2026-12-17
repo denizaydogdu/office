@@ -23,14 +23,16 @@ git clone https://github.com/denizaydogdu/office.git && cd office
 python3 -m http.server 8000 --directory web
 ```
 
-Then open <http://127.0.0.1:8000/?demo=1&dil=en>. The **TR | EN** switch at the top left changes the language.
+Then open <http://127.0.0.1:8000/?demo=1&dil=en>. The **TR | EN** switch at the top left changes the language,
+including the demo's projects, jobs, cards and chat.
 
 > **Language:** the commands, settings keys, vault folders and job states are English. The office's display language is
 > `language` in `office.json`: `en` (the installer's default) or `tr` (Settings › General › Language). With `en`, the
-> **page**, the **CEO's replies**, the CEO's **job lifecycle notices** (finished, stuck, stopped, escalated, questions,
-> workflows, managers), the **prompts of the project sessions and reviewers** and the CEO's own rules are English.
-> **Still Turkish for now:** the vault notes and reports the server writes, some notices (the morning summary, the
-> end-of-day review, schedules, the Video Studio), the role instructions in [`roles/`](roles), and the demo office's data.
+> **page**, the **CEO's replies**, **every notice the server sends the CEO** (jobs, workflows, managers, the morning
+> summary, the end-of-day review, model cards, Ar-Ge, Yakala, schedules, the server room, the Video Studio, ...), the
+> **prompts of the project sessions and reviewers**, the role instructions in [`roles/`](roles) and the CEO's own rules
+> are English. The demo office (`?demo=1`) shows all its data in the page's language.
+> **Still Turkish for now:** the notes and reports the server writes into Obsidian.
 > Most code identifiers are Turkish; code comments and the developer docs
 > are English.
 
@@ -40,6 +42,7 @@ Then open <http://127.0.0.1:8000/?demo=1&dil=en>. The **TR | EN** switch at the 
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Your Claude account, usage and Anthropic's terms](#your-claude-account-usage-and-anthropics-terms)
+- [Setting up Obsidian](#setting-up-obsidian)
 - [Install and first run](#install-and-first-run)
 - [Adding projects (the Settings tab)](#adding-projects-the-settings-tab)
 - [Daily use](#daily-use)
@@ -145,7 +148,8 @@ Each job gets a tier (`tier`). The tier picks the model, the effort, the default
 On the page the models appear as staff ranks: Intern (Haiku), Specialist (Sonnet), Senior (Opus) and General Manager
 (Fable) — in Turkish Stajyer, Uzman, Kıdemli and Genel Müdür.
 Each job also gets a specialisation (`backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`, `docs`,
-`security`, `general`), chosen by deterministic rules from the brief; its role instructions live in [`roles/`](roles). The server keeps verified lessons
+`security`, `general`), chosen by deterministic rules from the brief; its role instructions live in [`roles/`](roles) (each file holds the
+Turkish lines and their English copy under `en`; a session gets the office language's). The server keeps verified lessons
 per specialisation and hands them to new jobs.
 
 Budgets are measured at API list prices from the session's own transcript; the server stops a job that goes over its
@@ -273,6 +277,25 @@ your own login; it never reads, stores or forwards your Claude login or its toke
 
 **Status: experimental.** Ofis is one person's working tool, shared as it is. It runs on macOS only, issues may be
 answered slowly or not at all, and there is no guarantee that it works on your machine.
+
+## Setting up Obsidian
+
+The office keeps every job, question, decision and report as a Markdown note. [Obsidian](https://obsidian.md) (free)
+is the app to read them; the office itself only needs the folder, so everything works without it too.
+
+1. Install Obsidian from <https://obsidian.md>.
+2. Create a vault, or use one you already have: in Obsidian choose **Create new vault** (or **Open folder as vault**).
+   A vault is just a folder; the installer's default is `~/Documents/Obsidian Vault`.
+3. Give the office one folder inside it, `Office/`. This is `vault_folder` in `office.json`; `bash install.sh` asks
+   for it and creates it. Never use the vault itself, your home folder or `~/Documents` as that folder.
+4. Open the vault in Obsidian once. The page's note links (`obsidian://…`) open only in a vault Obsidian already
+   knows; the vault's name is the name of the folder above `Office/` (the nearest one that has a `.obsidian` folder).
+5. If the server starts at login (`python3 bin/autostart.py install`) and your vault is under `~/Documents` or in
+   iCloud, macOS has to allow it: see [Troubleshooting](#troubleshooting) ("office: ERROR Obsidian").
+
+What appears in `Office/`: `Jobs/` (Queued, Active, Finished), `Decisions/`, `Reports/`, `Scorecard/`, `Summaries/`,
+`Research/` and a few more, plus a short `log.md` and `index.md` at the vault's top level. The notes the server
+writes are for reading: change things on the page or through the CEO, not by editing a note.
 
 ## Install and first run
 

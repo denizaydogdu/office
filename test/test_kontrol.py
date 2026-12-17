@@ -742,6 +742,20 @@ class EscalationTest(unittest.TestCase):
                         notice)
         self.assertIn(jobs.stem(new.name), notice)
 
+    def test_in_an_english_office_the_previous_attempt_is_english(self):
+        self.cfg[names.CONFIG.LANGUAGE] = "en"
+        name = self.add("genel")
+        self.fail_twice(name)
+        [new] = self.escalations(name)
+        previous = jobs.read_brief(new.body)["previous"]
+        self.assertTrue(previous.startswith(f"This job was tried before as [[{jobs.stem(name)}]] in the `general` "
+                                            "tier; the Check failed twice."), previous)
+        self.assertIn(kontrol.DATA_SENTENCE_EN, previous)
+        self.assertIn("Attempt 1 — exit code 2, the end of the output:\n> FAILED-1", previous)
+        self.assertNotIn("Deneme", previous)
+        [(notice, _)] = self.ceo.items
+        self.assertIn("job moved up a tier", notice)
+
     def test_an_escalated_self_test_job_stays_a_self_test(self):
         name = self.add("genel")
         records.update(self.durum, name, {"selftest": "evet"})

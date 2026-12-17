@@ -332,19 +332,24 @@ def counts(rec):
     return states.count(ILETILDI), states.count(ILETILEMEDI), states.count(BEKLIYOR)
 
 
-def notice(rec):
+def notice(rec, cfg=None):
+    """The CEO notice of a delivered announcement in the display language of cfg (bin/dil.py; None: the office's
+    file)."""
     ok, failed, _ = counts(rec)
-    head = f"{sahip.in_()} duyurusu {ok} oturuma iletildi"
+    sahip_in = sahip.dilde("in", cfg)
+    head = dil.t("{sahip_in} duyurusu {n} oturuma iletildi", cfg, sahip_in=sahip_in, n=ok)
     if failed:
-        head += f", {failed} oturuma iletilemedi (iş bitti ya da oturum bulunamadı)"
+        head += dil.t(", {n} oturuma iletilemedi (iş bitti ya da oturum bulunamadı)", cfg, n=failed)
     if not rec.get("teslim"):
-        head = f"{sahip.in_()} duyurusu 0 oturuma iletildi (o an çalışan iş yoktu)"
-    tail = (" Süresi boyunca yeni başlayan işlerin sözleşmesine de eklenir." if rec.get("bitis") else "")
-    return (f"{SYSTEM_PREFIX}{head}. Not: [[{rec.get('not', '')[:-3]}]].{tail} {sahip.e()} tek satırla söyle; başka bir şey "
-            f"yapman gerekmez. Duyuru:\n{alinti(rec.get('metin', ''), MAX_NOTICE_TEXT)}")
+        head = dil.t("{sahip_in} duyurusu 0 oturuma iletildi (o an çalışan iş yoktu)", cfg, sahip_in=sahip_in)
+    tail = (" " + dil.t("Süresi boyunca yeni başlayan işlerin sözleşmesine de eklenir.", cfg) if rec.get("bitis") else "")
+    return (SYSTEM_PREFIX + dil.t("{head}. Not: [[{not_}]].{tail} {sahip_e} tek satırla söyle; başka bir şey yapman "
+                                  "gerekmez. Duyuru:", cfg, head=head, not_=rec.get("not", "")[:-3], tail=tail,
+                                  sahip_e=sahip.dilde("e", cfg))
+            + f"\n{alinti(rec.get('metin', ''), MAX_NOTICE_TEXT)}")
 
 
-def process(durum_dir, vault, ceo, now=None, done=None, log=None):
+def process(durum_dir, vault, ceo, now=None, done=None, log=None, cfg=None):
     """One notice per announcement once no session waits any more (key duyuru-<id>, so never twice). `done`: a set of
     ids already finished (kept by the caller, so finished records are not read again). Returns the ids notified."""
     out = []
@@ -360,7 +365,7 @@ def process(durum_dir, vault, ceo, now=None, done=None, log=None):
             continue
         if counts(rec)[2]:
             continue
-        ceo.enqueue(notice(rec), f"duyuru-{duyuru_id}")
+        ceo.enqueue(notice(rec, cfg), f"duyuru-{duyuru_id}")
         with jobs.locked():
             current = load(durum_dir, duyuru_id) or rec
             current["bildirildi"] = _stamp(now or datetime.now())

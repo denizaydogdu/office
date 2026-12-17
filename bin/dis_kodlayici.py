@@ -85,7 +85,7 @@ SCRIPT = os.path.abspath(__file__)
 KEY = names.RECORD_KEYS.EXTERNAL_CODER  # the record's key (the model); the note carries it too
 CONFIG_KEY = names.CONFIG.EXTERNAL_CODER  # the ofis.json block (write form); every spelling is read (_config)
 K = names.RECORD_KEYS  # the record's keys (records.load gives them in the write form)
-UNVAN = "Dış kodlayıcı"
+UNVAN = dil.N_("Dış kodlayıcı")  # the role's name (Turkish source; unvan(model, cfg) translates it)
 FOLDER = names.STATE_DIRS.EXTERNAL_CODER  # durum/dis_kodlayici/<job stem>/; every spelling is read (folder)
 # model_kaynagi of such a job (bin/model_secimi.py never counts it as Claude evidence)
 MODEL_SOURCE = names.MODEL_SOURCE.EXTERNAL
@@ -301,8 +301,11 @@ def izin_reddi(cfg, project, tier):
     return ""
 
 
-def unvan(model):
-    return f"{UNVAN} ({model})" if model else UNVAN
+def unvan(model, cfg="tr"):
+    """"Dış kodlayıcı (<model>)"; cfg in English (bin/dil.py kod): "External coder (<model>)". The default stays
+    Turkish (the job notes)."""
+    name = dil.t(UNVAN, cfg)
+    return f"{name} ({model})" if model else name
 
 
 def familya(model):

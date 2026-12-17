@@ -613,12 +613,15 @@ def result_card(state, now):
                                     ((names.FM_KEYS.SUCCESS, names.YESNO.YES if ok else names.YESNO.NO),)), body)
 
 
-def result_notice(state):
-    outcome = ("Deneme başarılı; danışmanın kalıcı olması soruluyor" if state["basari"] else
-               "Deneme kanıtlamadı; danışman kullanılmayacak, kart yalnızca kapatılacak")
-    return (f"{SYSTEM_PREFIX}Danışman denemesi bitti: {state['katman']} işler, {model_secimi.who(state['model'])} "
-            f"danışman ({len(state.get('isler') or [])} iş). {outcome}. Karar kartı: [[{state['sonuc_notu'][:-3]}]]. "
-            f"{sahip.e()} tek satırla bildir; cevabını `{model_secimi.answer_cmd()}` ile ilet.")
+def result_notice(state, cfg=None):
+    """The advisor pilot's result notice in the display language of cfg (bin/dil.py; None: the office's file)."""
+    outcome = (dil.t("Deneme başarılı; danışmanın kalıcı olması soruluyor", cfg) if state["basari"] else
+               dil.t("Deneme kanıtlamadı; danışman kullanılmayacak, kart yalnızca kapatılacak", cfg))
+    return SYSTEM_PREFIX + dil.t(
+        "Danışman denemesi bitti: {katman} işler, {danisman} danışman ({n} iş). {sonuc}. Karar kartı: [[{kart}]]. "
+        "{sahip_e} tek satırla bildir; cevabını `{cevapla}` ile ilet.", cfg, katman=state["katman"],
+        danisman=model_secimi.who(state["model"], cfg), n=len(state.get("isler") or []), sonuc=outcome,
+        kart=state["sonuc_notu"][:-3], sahip_e=sahip.dilde("e", cfg), cevapla=model_secimi.answer_cmd())
 
 
 # --- the CEO's command: ofis.py danisman-pilotu oner (only on the owner's word) ---
@@ -678,7 +681,7 @@ class Pilot:
         if note and os.path.isfile(path):
             key = f"danisman-pilot-sonucu-{state['kimlik']}"
             if key not in (state.get("bildirilen") or []):
-                self.ceo.enqueue(result_notice(state), key)
+                self.ceo.enqueue(result_notice(state, self.cfg), key)
                 with jobs.locked(self.vault):
                     fresh = load(self.durum_dir)
                     fresh["bildirilen"] = ((fresh.get("bildirilen") or []) + [key])[-20:]

@@ -67,5 +67,28 @@
   "kolon*",
   "column*",
   "schema*"
- ]
+ ],
+ "en": {
+  "title": "Database",
+  "skills": [
+   "Databases: schema design, migrations (Liquibase, Flyway, Alembic), indexes, slow queries, data backfills.",
+   "Reading query plans (EXPLAIN) and assessing lock risk; writing migration and query tests."
+  ],
+  "knowledge": [
+   "Read the project's CLAUDE.md and README first.",
+   "Then read the existing migrations, the schema and the query code that uses the job's tables."
+  ],
+  "delivery": [
+   "Write what the migration does, its backward compatibility, how it is rolled back and its lock risk.",
+   "Write which query a new index serves, and the test result."
+  ],
+  "stop_and_ask": [
+   "Stop and ask before an irreversible migration (dropping a column or table, transforming data).",
+   "Stop and ask before a step that deletes data, updates in bulk or touches a live database."
+  ],
+  "never": [
+   "Never modify a merged migration file; make the fix with a new migration.",
+   "Write a rollback for every changeset; keep a migration backward-compatible with the running code: add a nullable column, backfill, then tighten."
+  ]
+ }
 }

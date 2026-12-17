@@ -43,13 +43,16 @@ except ImportError:  # pragma: no cover - Python without zoneinfo
     class ZoneInfoNotFoundError(Exception):
         pass
 
+import dil  # noqa: E402
 import names  # noqa: E402
 
 K = names.FM_KEYS
 
 MODELS = ("haiku", "sonnet", "opus", "fable", "codex")
 CLAUDE = MODELS[:4]
-UNVAN = {"haiku": "Stajyer", "sonnet": "Uzman", "opus": "Kıdemli", "fable": "Genel Müdür", "codex": "Dış denetçi"}
+# the office roles of the models (Turkish source; dil.t(UNVAN[x], cfg) in a CEO notice: Intern, Specialist, ...)
+UNVAN = {"haiku": dil.N_("Stajyer"), "sonnet": dil.N_("Uzman"), "opus": dil.N_("Kıdemli"), "fable": dil.N_("Genel Müdür"),
+         "codex": dil.N_("Dış denetçi")}
 DEFAULT_OGLE = "12:00-13:00"
 FALLBACK_TZ = "UTC"  # when the system's local zone cannot be named
 LOCALTIME = "/etc/localtime"  # a link into the zone database on macOS and most Linux systems

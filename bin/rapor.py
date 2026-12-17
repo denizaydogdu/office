@@ -34,6 +34,7 @@ import re
 from datetime import datetime
 
 import budget
+import dil
 import jobs
 import karne
 import launch
@@ -52,7 +53,8 @@ SYSTEM_PREFIX = names.PREFIXES.SYSTEM
 CEO_HANDLES = names.WORKFLOW_STATUS.CEO  # the workflow / parallel state's "handed to the CEO" outcome
 WORKFLOW_CLOSED = (S.DONE, S.CANCELLED, CEO_HANDLES)
 QUOTE_MAX = 1200
-STATUS_TR = {S.DONE: "bitti", S.STUCK: "takıldı", S.CANCELLED: "iptal", S.FAILED: "başlatılamadı"}
+STATUS_TR = {S.DONE: dil.N_("bitti"), S.STUCK: dil.N_("takıldı"), S.CANCELLED: dil.N_("iptal"),
+             S.FAILED: dil.N_("başlatılamadı")}  # the report's words; dil.t in the group notice
 KIND_TR = {C.CHECK_FAILED: "Kontrol geçmedi", C.REVIEW_FIX: "inceleme düzeltme istedi",
            C.ESCALATION: "bir üst katmana taşındı", C.RESUME: "devam ettirildi", C.NOT_APPROVAL: "onay dışı cevap"}
 WORKFLOW_RESULT = {S.DONE: "{sahip} onayladı", CEO_HANDLES: "onay kartına düz onay dışında bir cevap verildi; CEO ele "
@@ -348,16 +350,16 @@ def _row(job, meta, rec, cost, codex, job_tokens, fr, start, end, trial=False, e
             "external": external}
 
 
-def _title(s):
+def _title(s, cfg="tr"):
     state = s["state"] if s["state"] is not None else s.get("paralel")
     if state is not None:
         return state.get("baslik") or s["group"]
     titles = [r["job"].meta.get(K.TITLE) for r in s["rows"] if r["job"].meta.get(K.TITLE)]
-    return titles[0] if len(titles) == 1 else f"{s['group']} grubu"
+    return titles[0] if len(titles) == 1 else dil.t("{grup} grubu", cfg, grup=s["group"])
 
 
-def _money(value):
-    return f"API karşılığı ~${budget.usd(value)}"
+def _money(value, cfg="tr"):
+    return dil.t("API karşılığı ~${usd}", cfg, usd=budget.usd(value))
 
 
 def _open_items(s):
@@ -508,26 +510,33 @@ def _verified_tokens_line(s):
             + (f"; {missing} işte token kayıtlı değil)" if missing else ")"))
 
 
-def notice_text(s, version):
+def notice_text(s, version, cfg=None):
+    """The group report's one CEO notice in the display language of cfg (bin/dil.py; None: the office's file)."""
+    code = dil.kod(cfg)
     project = ", ".join(s["projects"]) or "—"
-    counts = ", ".join(f"{n} {status_label(k)}" for k, n in sorted(s["statuses"].items()))
-    per = (budget.spend_text(s["per_verified"], s.get("tokens_per_verified")) if s["per_verified"] is not None
-           else "— (kontrolü geçerek biten iş yok)")
+    counts = ", ".join(f"{n} {dil.t(status_label(k), code)}" for k, n in sorted(s["statuses"].items()))
+    per = (budget.spend_text(s["per_verified"], s.get("tokens_per_verified"), code) if s["per_verified"] is not None
+           else dil.t("— (kontrolü geçerek biten iş yok)", code))
     opened = len(_open_items(s))
-    again = f" Rapor yeniden yazıldı (sürüm {version}): gruptan bir iş yeniden bitti." if version > 1 else ""
-    trial = (f" {s['trial_count']} deneme işi toplamlara katılmadı ({_money(s['trial_total'])})."
-             if s.get("trial_count") else "")
+    again = " " + dil.t("Rapor yeniden yazıldı (sürüm {n}): gruptan bir iş yeniden bitti.", code, n=version) \
+        if version > 1 else ""
+    trial = (" " + dil.t("{n} deneme işi toplamlara katılmadı ({kullanim}).", code, n=s["trial_count"],
+                         kullanim=_money(s["trial_total"], code)) if s.get("trial_count") else "")
     files = ", ".join(f"{names.VAULT_DIRS.SCORECARD}/{_correction_stem(s, p)}" for p in s["projects"])
-    return (f"{SYSTEM_PREFIX}{project} grubu bitti: {_title(s)} ({s['group']}).{again} {len(s['rows'])} iş: {counts}. "
-            f"Toplam kullanım {budget.token_text(s['tokens']) + ' · ' if s.get('tokens') else ''}{_money(s['total'])}"
-            f"; doğrulanmış iş başına {per}; yeniden iş "
-            f"{sum(s['rework'].values())}; açık kalan {opened}.{trial} Rapor: [[{s['group']}]] (Obsidian'da "
-            f"OFIS/{names.VAULT_DIRS.REPORTS}). "
-            f"{sahip.e()} kısaca bildir; log.md'ye bu grup için tek kayıt yaz. Sonra {files} dosyasının son satırlarına "
-            f"bak: aynı türden düzeltme iki kez geçiyorsa projenin CLAUDE.md'si için bir satır öner "
-            f"({names.VAULT_DIRS.DECISIONS} notu, {K.KIND}: {names.KIND.CLAUDE_MD_PROPOSAL}); aynı inceleme bulgusu "
-            f"sınıfı ({C.REVIEW_FIX}) iki kez geçiyorsa projenin REVIEW.md'si için bir satır öner "
-            f"({K.KIND}: {names.KIND.REVIEW_MD_PROPOSAL}).")
+    tokens = ((budget.token_text_en(s["tokens"]) if code == "en" else budget.token_text(s["tokens"])) + " · "
+              if s.get("tokens") else "")
+    return SYSTEM_PREFIX + dil.t(
+        "{proje} grubu bitti: {baslik} ({grup}).{again} {n} iş: {sayilar}. Toplam kullanım {token}{kullanim}; "
+        "doğrulanmış iş başına {per}; yeniden iş {yeniden}; açık kalan {acik}.{deneme} Rapor: [[{grup}]] (Obsidian'da "
+        "OFIS/{klasor}). {sahip_e} kısaca bildir; log.md'ye bu grup için tek kayıt yaz. Sonra {dosyalar} dosyasının son "
+        "satırlarına bak: aynı türden düzeltme iki kez geçiyorsa projenin CLAUDE.md'si için bir satır öner ({kararlar} "
+        "notu, {tur}: {claude_onerisi}); aynı inceleme bulgusu sınıfı ({inceleme}) iki kez geçiyorsa projenin "
+        "REVIEW.md'si için bir satır öner ({tur}: {review_onerisi}).", code,
+        proje=project, baslik=_title(s, code), grup=s["group"], again=again, n=len(s["rows"]), sayilar=counts,
+        token=tokens, kullanim=_money(s["total"], code), per=per, yeniden=sum(s["rework"].values()), acik=opened,
+        deneme=trial, klasor=names.VAULT_DIRS.REPORTS, sahip_e=sahip.dilde("e", code), dosyalar=files,
+        kararlar=names.VAULT_DIRS.DECISIONS, tur=K.KIND, claude_onerisi=names.KIND.CLAUDE_MD_PROPOSAL,
+        inceleme=C.REVIEW_FIX, review_onerisi=names.KIND.REVIEW_MD_PROPOSAL)
 
 
 # --- reading reports back for the page (phase 7) ---
@@ -804,7 +813,7 @@ class Reporter:
             self.log(f"report of {group} written (version {version})" + (" without a notice (old)" if old else ""))
             wrote = True
         if told != version:
-            self.ceo.enqueue(notice_text(s, version), f"rapor-{group}-v{version}")
+            self.ceo.enqueue(notice_text(s, version, self.cfg), f"rapor-{group}-v{version}")
             self._save(path, {"grup": group, "surum": version, "iz": iz, "bildirilen": version,
                               "yazildi": saved.get("yazildi") if not wrote else f"{self.now():%Y-%m-%dT%H:%M:%S}"})
         return wrote

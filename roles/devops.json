@@ -74,5 +74,28 @@
   "yapılandırma*",
   "config*",
   "dağıtım*"
- ]
+ ],
+ "en": {
+  "title": "DevOps",
+  "skills": [
+   "Deployment and infrastructure: Dockerfiles, compose, CI/CD pipelines, server configuration, systemd, nginx, Dokploy.",
+   "Environment variables and configuration wiring; debugging deployment scripts."
+  ],
+  "knowledge": [
+   "Read the project's CLAUDE.md and README first.",
+   "Then read the Dockerfile, compose, CI and deployment files and the configuration examples."
+  ],
+  "delivery": [
+   "Write what is deployed and how, with the commands to run and how to roll it back.",
+   "Write in the report what you verified locally (build, compose config) and the result."
+  ],
+  "stop_and_ask": [
+   "Stop and ask at every step that touches a live (production) server, service or database.",
+   "Ask before deleting a resource (server, disk, DNS record, backup) or rotating a secret key."
+  ],
+  "never": [
+   "Never write secret keys or passwords into files, reports or logs; use placeholders in examples.",
+   "Never force-push."
+  ]
+ }
 }

@@ -74,7 +74,7 @@ Exported areas (attribute = write form; `for v in AREA` = its write forms; AREA.
   PLACEHOLDERS      brief placeholders ({{son_rapor}}, "{{projeler:")
   STATE_DIRS        folders and files under the repo's durum/ (durum itself = ROOT)
   REPO_DIRS         trusted repo folders (akislar, roller)
-  ROLE_KEYS         keys of a role profile roller/<specialty>.json
+  ROLE_KEYS         keys of a role profile roles/<specialty>.json (its `en` block uses the same keys)
   JARVIS            Jarvis A2A skill ids, argument names, scopes and the office tag
   OFFICE            the technical root name (addendum): also exported one by one, see below
   AUTOSTART         the LaunchAgent: LABEL, MARKER, LOG_DIR ("~/…" unexpanded); also AUTOSTART_LABEL etc.
@@ -1278,6 +1278,7 @@ _area("ROLE_KEYS", "role_keys", _flat(
     ("FILE_PATTERNS", "file_patterns", "dosya_desenleri"),
     ("KEYWORDS", "keywords", "anahtar_kelimeler"),
     ("WEAK_KEYWORDS", "weak_keywords", "zayif_anahtar_kelimeler"),
+    ("EN", "en", ""),  # the English texts of an English office: title and the five instruction lists
 ))
 
 _area("JARVIS", "jarvis", _flat(

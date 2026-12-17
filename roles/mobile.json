@@ -52,5 +52,28 @@
  ],
  "weak_keywords": [
   "uygulama*"
- ]
+ ],
+ "en": {
+  "title": "Mobile",
+  "skills": [
+   "Mobile apps: Flutter/Dart screens and widgets, the iOS (Swift) and Android (Kotlin) layers.",
+   "State management, localisation, permissions and platform differences; widget and unit tests."
+  ],
+  "knowledge": [
+   "Read the project's CLAUDE.md and README first.",
+   "Then read pubspec.yaml, the relevant screens and services under lib/ and, if needed, the ios/ and android/ settings."
+  ],
+  "delivery": [
+   "Write in one paragraph which screen or flow changed and how.",
+   "Write the result of the project's test command; list any trial that needs a device or simulator as open."
+  ],
+  "stop_and_ask": [
+   "Ask before opening a simulator or emulator, or touching store settings, permissions or signing.",
+   "Ask before adding a new package, a paid service or an SDK that collects data."
+  ],
+  "never": [
+   "Never change signing keys, keystores or store credentials, and never write them into the report.",
+   "Never widen app permissions (Info.plist, AndroidManifest.xml) without asking."
+  ]
+ }
 }

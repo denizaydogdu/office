@@ -9,6 +9,9 @@ specialisation is the role instruction the same model gets. A job shows "<kıdem
   ad, baslik, yetkinlik, bilgi, teslim, dur_sor, asla, dosya_desenleri (globs used for routing),
   anahtar_kelimeler / zayif_anahtar_kelimeler (routing words; "x*" = a word starting with x, else the whole word;
   a phrase is several words). Matching folds case and Turkish letters (katla: "ARAYÜZ" = "arayuz").
+  Optional `en`: the English texts of an English office ({title, skills, knowledge, delivery, stop_and_ask, never},
+  each list as long as its Turkish one, line for line); the routing fields have no English copy (they match both
+  languages already). Without it an English office quotes the Turkish lines.
 - sec(): the routing. Inputs: the job's title, its brief's Hedef, Kısıtlar and Bağlam, the paths listed in its
   `dosyalar` (each one counted as a file path, like a path in the text), the tier, for a workflow's kod step the
   plan text, and the project's layout (proje_duzeni: names of the top two folder levels only, never contents, never
@@ -25,7 +28,8 @@ specialisation is the role instruction the same model gets. A job shows "<kıdem
   Output: {uzmanlik, neden (short Turkish, built only from profile words and sanitised paths), kaynak (kural | elle |
   adim | yukseltme), puanlar}.
 - sozlesme_bolumu(): the contract's "Rolün" section (yetkinlik, bilgi, teslim, dur_sor, asla; at most SOZLESME_SINIRI
-  characters), on the session's start and every resume (bin/launch.py). It never replaces the project's rules.
+  characters), on the session's start and every resume (bin/launch.py). It never replaces the project's rules. In an
+  English office its labels, the title and the lines come from the profile's `en` block.
 - yaz_notlar(): the server mirrors each profile into OFIS/Calisanlar/<uzmanlik>.md (display only; written when its
   text changed; never through a link).
 """
@@ -57,6 +61,8 @@ SIRA = tuple(U)  # display order (devops, veritabani, dokuman: the owner, 2026-1
 ALANLAR = (RK.NAME, RK.TITLE, RK.SKILLS, RK.KNOWLEDGE, RK.DELIVERY, RK.STOP_AND_ASK, RK.NEVER, RK.FILE_PATTERNS,
            RK.KEYWORDS, RK.WEAK_KEYWORDS)
 LISTELER = ALANLAR[2:]
+METIN_ALANLARI = (RK.SKILLS, RK.KNOWLEDGE, RK.DELIVERY, RK.STOP_AND_ASK, RK.NEVER)  # the instruction lists
+EN_ALANLARI = (RK.TITLE,) + METIN_ALANLARI  # the keys of a profile's optional `en` block
 AD = re.compile(r"[a-z]{2,20}")
 KIDEM = {"haiku": "Stajyer", "sonnet": "Uzman", "opus": "Kıdemli", "fable": "Genel Müdür"}
 # the same seniority words in an English office (the page's English names, web/i18n-en.js)
@@ -90,6 +96,7 @@ ESIK = 2            # the least score of a choice
 FARK = 1            # how far ahead of the next one
 NEDEN_SINIRI = 160
 SOZLESME_SINIRI = 1200
+SOZLESME_SINIRI_EN = 1400  # the English lines run a little longer than the Turkish ones; no shipped role is cut
 METIN_SINIRI = 20000  # characters of brief + plan text looked at
 
 # the layout scan: names only, the top two folder levels, never through a link
@@ -136,29 +143,63 @@ def katla(text):
 _cache = {"key": None, "data": None}
 
 
+def _satirlar(value):
+    return isinstance(value, list) and all(isinstance(x, str) and x.strip() and len(x) <= 400 and "\n" not in x
+                                           for x in value)
+
+
+def _kisa_satir(value):
+    return isinstance(value, str) and 1 <= len(value) <= 30 and "\n" not in value
+
+
+def _dogrula_en(block, data, name):
+    """The `en` block in the write form: exactly EN_ALANLARI, a short title and every list as long as its Turkish
+    one (the same rules, line for line)."""
+    if not isinstance(block, dict):
+        raise ProfilHatasi(f"{name}: '{RK.EN}' must be a JSON object")
+    block = names.canon_role(block)
+    extra = sorted(set(block) - set(EN_ALANLARI))
+    missing = sorted(set(EN_ALANLARI) - set(block))
+    if extra or missing:
+        raise ProfilHatasi(f"{name}: '{RK.EN}' has unknown fields {extra}, missing fields {missing}")
+    if not _kisa_satir(block[RK.TITLE]):
+        raise ProfilHatasi(f"{name}: '{RK.EN}.{RK.TITLE}' must be a short line")
+    for key in METIN_ALANLARI:
+        if not _satirlar(block[key]) or len(block[key]) != len(data[key]):
+            raise ProfilHatasi(f"{name}: '{RK.EN}.{key}' must be one-line texts, as many as '{key}'")
+    return block
+
+
 def _dogrula(data, name):
     """The profile in the write form (names.canon_role: keys and `ad` in any spelling); name: its file's specialty, in
-    the write form."""
+    the write form. The `en` block is optional; when present it is checked too (_dogrula_en)."""
     if not isinstance(data, dict):
         raise ProfilHatasi(f"{name}: not a JSON object")
     data = names.canon_role(data)
-    extra = sorted(set(data) - set(ALANLAR))
+    extra = sorted(set(data) - set(ALANLAR) - {RK.EN})
     missing = sorted(set(ALANLAR) - set(data))
     if extra or missing:
         raise ProfilHatasi(f"{name}: unknown fields {extra}, missing fields {missing}")
     if not isinstance(data[RK.NAME], str) or not AD.fullmatch(data[RK.NAME]) or data[RK.NAME] != name:
         raise ProfilHatasi(f"{name}: '{RK.NAME}' must be the file name")
-    if not isinstance(data[RK.TITLE], str) or not 1 <= len(data[RK.TITLE]) <= 30 or "\n" in data[RK.TITLE]:
+    if not _kisa_satir(data[RK.TITLE]):
         raise ProfilHatasi(f"{name}: '{RK.TITLE}' must be a short line")
     for key in LISTELER:
-        value = data[key]
-        if not isinstance(value, list) or not all(isinstance(x, str) and x.strip() and len(x) <= 400 and
-                                                    "\n" not in x for x in value):
+        if not _satirlar(data[key]):
             raise ProfilHatasi(f"{name}: '{key}' must be a list of one-line texts")
-    for key in (RK.SKILLS, RK.KNOWLEDGE, RK.DELIVERY, RK.STOP_AND_ASK, RK.NEVER):
+    for key in METIN_ALANLARI:
         if not data[key]:
             raise ProfilHatasi(f"{name}: '{key}' is empty")
+    if RK.EN in data:
+        data[RK.EN] = _dogrula_en(data[RK.EN], data, name)
     return data
+
+
+def metin(prof, field, en=False):
+    """A profile's title or instruction list in the office's language: en and an `en` block -> its English copy,
+    else the Turkish field as written."""
+    block = prof.get(RK.EN) if en else None
+    return block[field] if isinstance(block, dict) and field in block else prof[field]
 
 
 def profiller(folder=None, cache=True):
@@ -215,10 +256,11 @@ def dogrula(value, profs=None):
     return value
 
 
-def baslik(key, profs=None):
+def baslik(key, profs=None, en=False):
+    """The specialisation's title ("Veritabanı"; en: its English title, "Database"); "" for an unknown key."""
     profs = profs if profs is not None else _guvenli_profiller()
     prof = profs.get(names.canon(U, key)) if isinstance(key, str) else None
-    return prof[RK.TITLE] if prof else ""
+    return metin(prof, RK.TITLE, en) if prof else ""
 
 
 def aile(model):
@@ -228,11 +270,11 @@ def aile(model):
 
 def rol_metni(model, key, profs=None, en=False):
     """"Kıdemli Backend": the seniority of the model and the specialisation's title (none for genel, an unknown key
-    or the Genel Müdür). en: the seniority word in English ("Senior Backend"; the role's own title stays as written)."""
+    or the Genel Müdür). en: both in English ("Senior Database"; the profile's `en` title, else its Turkish one)."""
     fam = aile(model)
     kidem = (KIDEM_EN if en else KIDEM).get(fam, "")
     key = names.canon(U, key)
-    ek = "" if key == GENEL or fam in EKSIZ else baslik(key, profs)
+    ek = "" if key == GENEL or fam in EKSIZ else baslik(key, profs, en=en)
     return " ".join(x for x in (kidem, ek) if x)
 
 
@@ -501,26 +543,28 @@ _ETIKETLER = ((RK.NEVER, "Asla", "Never"), (RK.STOP_AND_ASK, "Dur ve sor", "Stop
 
 def sozlesme_bolumu(key, model, profiller=None, dil_kodu=None):
     """The contract's "Rolün" section ("" for an unknown or missing specialisation), at most SOZLESME_SINIRI
-    characters. Its labels and the seniority word follow the office's language (dil_kodu, else office.json
-    `language`); the role's own lines (roles/*.json) are quoted as written."""
+    characters (SOZLESME_SINIRI_EN in English). Its labels and the seniority word follow the office's language (dil_kodu, else office.json
+    `language`); so do the role's own lines: the Turkish lines of roles/*.json, or in English the profile's `en`
+    block (the Turkish lines when a profile has none)."""
     profs = profiller if profiller is not None else _guvenli_profiller()
     key = names.canon(U, key)
     prof = profs.get(key) if isinstance(key, str) else None
     if not prof:
         return ""
     en = dil.kod(dil_kodu) == "en"
-    role = rol_metni(model, key, profs, en=en) or prof[RK.TITLE]
+    role = rol_metni(model, key, profs, en=en) or metin(prof, RK.TITLE, en)
     head = (f"\n- {'Your role' if en else 'Rolün'}: {role} (the office's routing chose this specialisation for the "
             "job; it describes how to work, never grants a permission, and the rules and project rules above always "
             "win).")
     parts = [head]
     for field, tr_name, en_name in _ETIKETLER:
         name = en_name if en else tr_name
-        parts.append(f"  {name}:" + "".join(f"\n  - {line}" for line in prof[field]))
+        parts.append(f"  {name}:" + "".join(f"\n  - {line}" for line in metin(prof, field, en)))
     text = "\n".join(parts)
-    if len(text) <= SOZLESME_SINIRI:
+    limit = SOZLESME_SINIRI_EN if en else SOZLESME_SINIRI
+    if len(text) <= limit:
         return text
-    cut = text[:SOZLESME_SINIRI - 4]
+    cut = text[:limit - 4]
     cut = cut[:cut.rfind("\n")] if cut.rfind("\n") > len(head) else cut
     return cut + "\n  …"
 

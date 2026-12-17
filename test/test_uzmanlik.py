@@ -470,6 +470,129 @@ class ContractTest(unittest.TestCase):
         self.assertIn("Rolün: Uzman UI", text)
 
 
+TURKISH_LETTERS = set("çğıöşüÇĞİÖŞÜ")
+MODELS = ("haiku", "sonnet", "opus", "fable")
+
+
+class EnglishRolesTest(unittest.TestCase):
+    """The role instructions in an English office: each profile's `en` block (title and the five instruction lists),
+    quoted by sozlesme_bolumu(..., dil_kodu="en"); the Turkish office keeps the Turkish lines."""
+
+    def test_every_shipped_profile_has_a_full_english_block(self):
+        for key, prof in uzmanlik.profiller().items():
+            en = prof[RK.EN]
+            self.assertEqual(set(en), set(uzmanlik.EN_ALANLARI), key)
+            for field in uzmanlik.METIN_ALANLARI:
+                # line for line: the same rules, in the same order and number
+                self.assertEqual(len(en[field]), len(prof[field]), (key, field))
+            turkish = [x for f in uzmanlik.METIN_ALANLARI for x in prof[f]]
+            for line in [en[RK.TITLE]] + [x for f in uzmanlik.METIN_ALANLARI for x in en[f]]:
+                self.assertFalse(TURKISH_LETTERS & set(line), (key, line))
+                self.assertNotIn(line, turkish, (key, line))  # translated, not copied
+
+    def test_the_english_titles_match_the_page(self):
+        # the page's English names of the specialisations (web/i18n-en.js keyed by the Turkish title)
+        with open(os.path.join(HERE, "..", "web", "i18n-en.js"), encoding="utf-8") as f:
+            page = f.read()
+        for key, prof in uzmanlik.profiller().items():
+            tr, en = prof[RK.TITLE], prof[RK.EN][RK.TITLE]
+            entry = f'"{tr}": "{en}",'
+            self.assertTrue(entry in page or tr == en, (key, tr, en))
+        self.assertEqual(uzmanlik.baslik(SP.DATABASE, en=True), "Database")
+        self.assertEqual(uzmanlik.baslik(SP.DATABASE), "Veritabanı")
+
+    def test_the_english_section_is_english_and_complete(self):
+        profs = uzmanlik.profiller()
+        for key, prof in profs.items():
+            for model in MODELS:
+                text = uzmanlik.sozlesme_bolumu(key, model, dil_kodu="en")
+                self.assertFalse(text.endswith("…"), (key, model, len(text)))
+                self.assertLessEqual(len(text), uzmanlik.SOZLESME_SINIRI_EN)
+                found = TURKISH_LETTERS & set(text)
+                self.assertFalse(found, (key, model, found))
+                for field in uzmanlik.METIN_ALANLARI:
+                    for line in prof[RK.EN][field]:
+                        self.assertIn(f"\n  - {line}", text, (key, field))
+                for label in ("  Never:", "  Stop and ask:", "  Skills:", "  Read first:", "  Delivery:"):
+                    self.assertIn(label, text)
+                self.assertLess(text.index("  Never:"), text.index("  Skills:"))
+        self.assertIn("\n- Your role: Senior Database (", uzmanlik.sozlesme_bolumu(SP.DATABASE, "opus", dil_kodu="en"))
+        self.assertIn("\n- Your role: Intern Technical writer (", uzmanlik.sozlesme_bolumu(SP.DOCS, "haiku",
+                                                                                         dil_kodu="en"))
+        self.assertIn("\n- Your role: Specialist (", uzmanlik.sozlesme_bolumu(SP.GENERAL, "sonnet", dil_kodu="en"))
+        self.assertEqual(uzmanlik.rol_metni("sonnet", SP.MOBILE, en=True), "Specialist Mobile")
+
+    def test_the_english_keeps_the_rules(self):
+        # the safety rules of the Turkish lines, by their key words in English
+        p = uzmanlik.profiller()
+
+        def words(key, *fields):
+            return " ".join(x for f in fields for x in p[key][RK.EN][f]).lower()
+        devops = words("devops", RK.STOP_AND_ASK, RK.NEVER)
+        for word in ("production", "deleting", "rotating", "secret", "force-push", "placeholders"):
+            self.assertIn(word, devops, word)
+        db = words(SP.DATABASE, RK.STOP_AND_ASK, RK.NEVER)
+        for word in ("irreversible", "deletes data", "merged migration", "rollback", "backward-compatible"):
+            self.assertIn(word, db, word)
+        doc = words(SP.DOCS, RK.NEVER)
+        for word in ("does not have", "invent", "against the repository", "secrets"):
+            self.assertIn(word, doc, word)
+        self.assertIn("never weaken tests", words("backend", RK.NEVER))
+        self.assertIn("innerhtml", words("ui", RK.NEVER))
+        self.assertIn("never delete or skip a failing test", words("test", RK.NEVER))
+        self.assertIn("without asking", words(SP.MOBILE, RK.NEVER))
+        self.assertIn("outside the project", words(SP.SECURITY, RK.NEVER))
+        self.assertIn("do not change code", words(SP.ANALYSIS, RK.NEVER))
+
+    def test_the_turkish_section_quotes_only_the_turkish_lines(self):
+        for key, prof in uzmanlik.profiller().items():
+            text = uzmanlik.sozlesme_bolumu(key, "opus", dil_kodu="tr")
+            for field in uzmanlik.METIN_ALANLARI:
+                for line in prof[field]:
+                    self.assertIn(f"\n  - {line}", text, (key, field))
+                for line in prof[RK.EN][field]:
+                    self.assertNotIn(line, text, (key, field))
+            # the same text as a profile without the English block
+            bare = {k: v for k, v in prof.items() if k != RK.EN}
+            self.assertEqual(text, uzmanlik.sozlesme_bolumu(key, "opus", profiller={key: bare}, dil_kodu="tr"))
+
+    def test_a_profile_without_english_quotes_the_turkish_lines(self):
+        prof = {k: v for k, v in uzmanlik.profiller()["ui"].items() if k != RK.EN}
+        text = uzmanlik.sozlesme_bolumu("ui", "sonnet", profiller={"ui": prof}, dil_kodu="en")
+        self.assertIn("Your role: Specialist UI", text)
+        self.assertIn(prof[RK.NEVER][0], text)
+        with tempfile.TemporaryDirectory() as tmp:
+            for n in ("ui", SP.GENERAL):
+                with open(os.path.join(ROLLER, f"{n}.json"), encoding="utf-8") as f:
+                    data = json.load(f)
+                data.pop(RK.EN)
+                with open(os.path.join(tmp, f"{n}.json"), "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+            self.assertNotIn(RK.EN, uzmanlik.profiller(tmp, cache=False)["ui"])
+
+    def test_a_bad_english_block_is_refused(self):
+        with open(os.path.join(ROLLER, "ui.json"), encoding="utf-8") as f:
+            good = json.load(f)
+        en = good[RK.EN]
+        broken = ([], {**en, "fazla": 1}, {k: v for k, v in en.items() if k != RK.NEVER},
+                  {**en, RK.TITLE: ""}, {**en, RK.TITLE: "x" * 31}, {**en, RK.SKILLS: en[RK.SKILLS][:1]},
+                  {**en, RK.NEVER: en[RK.NEVER] + ["One more."]}, {**en, RK.DELIVERY: ["a\nb", "c"]},
+                  {**en, RK.KEYWORDS: []})
+        with tempfile.TemporaryDirectory() as tmp:
+            for block in broken:
+                with open(os.path.join(tmp, "ui.json"), "w", encoding="utf-8") as f:
+                    json.dump({**good, RK.EN: block}, f)
+                with self.assertRaises(uzmanlik.ProfilHatasi, msg=repr(block)[:80]):
+                    uzmanlik.profiller(tmp, cache=False)
+
+    def test_the_staff_note_stays_turkish(self):
+        # the vault notes stay Turkish for now: the note never shows the English block
+        prof = uzmanlik.profiller()[SP.DATABASE]
+        text = uzmanlik.not_metni(prof)
+        self.assertEqual(text, uzmanlik.not_metni({k: v for k, v in prof.items() if k != RK.EN}))
+        self.assertNotIn(prof[RK.EN][RK.NEVER][0], text)
+
+
 class NotesTest(unittest.TestCase):
     def test_the_notes_are_written_once_and_only_when_changed(self):
         with tempfile.TemporaryDirectory() as tmp:

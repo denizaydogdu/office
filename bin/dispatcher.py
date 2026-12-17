@@ -286,16 +286,17 @@ def queue_full(cfg, vault, project):
     return (count, cap) if count >= cap else None
 
 
-def waiting_text(durum_dir, job):
-    """Why a queued job waits, in a few words (for `ofis.py durum`), or ""."""
+def waiting_text(durum_dir, job, cfg="tr"):
+    """Why a queued job waits, in a few words (for `ofis.py durum`), or "". cfg: the display language (bin/dil.py
+    kod; the default stays Turkish)."""
     parts = []
     if is_held(durum_dir, job):
-        parts.append("beklet")
+        parts.append(dil.t("beklet", cfg))
     engel = records.get(durum_dir, job, names.RECORD_KEYS.BLOCKED_BY)
     if engel:
-        parts.append(f"engel: {engel}")
+        parts.append(dil.t("engel: {engel}", cfg, engel=engel))
     elif dependencies(durum_dir, job):
-        parts.append("bekliyor: " + ",".join(jobs.stem(d) for d in dependencies(durum_dir, job)))
+        parts.append(dil.t("bekliyor: {isler}", cfg, isler=",".join(jobs.stem(d) for d in dependencies(durum_dir, job))))
     return "; ".join(parts)
 
 
@@ -578,8 +579,9 @@ class Dispatcher:
             "{unvan} kotada; yeni işler {yedek} ile başlıyor, {saat} dönüyor. {sahip_e} tek satırla söyle. Çalışan "
             "işler başka modele geçmez; kotaya takılan bir iş kota bitince kendiliğinden sürmez (sayfada sessiz "
             "görünür).",
-            self.cfg, unvan=model_durum.UNVAN[fam], yedek=model_durum.UNVAN[backup],
-            saat=saat_eki(back.astimezone(tz)), sahip_e=sahip.e(self.cfg)), key)
+            self.cfg, unvan=dil.t(model_durum.UNVAN[fam], self.cfg), yedek=dil.t(model_durum.UNVAN[backup], self.cfg),
+            saat=saat_eki(back.astimezone(tz)) if dil.kod(self.cfg) != "en" else f"at {back.astimezone(tz):%H:%M}",
+            sahip_e=sahip.e(self.cfg)), key)
         try:
             os.makedirs(self.durum_dir, exist_ok=True)
             tmp = path + ".tmp"

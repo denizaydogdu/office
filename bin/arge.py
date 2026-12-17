@@ -47,6 +47,7 @@ import subprocess
 import threading
 from datetime import datetime
 
+import dil
 import jobs
 import kontrol
 import names
@@ -562,22 +563,25 @@ def _save_done(durum_dir, done):
     _write_json(_done_path(durum_dir), done)
 
 
-def bildirim(entry, durum_dir=None):
+def bildirim(entry, durum_dir=None, cfg=None):
     """The one CEO notice of a written report (the job's own done notice is withheld for arge jobs); it says when the
-    report's Kontrol passed (the server record)."""
+    report's Kontrol passed (the server record). cfg: the display language (bin/dil.py; None: the office's file)."""
     stem = jobs.stem(entry["is"])
-    head = (f"Ar-Ge raporu geldi: {sorumlu.tek_satir(entry.get('baslik') or stem, 100)} ({stem}). Obsidian notu: "
-            f"[[{NOT_ONEK}{entry['gun']}]].")
+    e = sahip.dilde("e", cfg)
+    head = dil.t("Ar-Ge raporu geldi: {baslik} ({stem}). Obsidian notu: [[{not_}]].", cfg,
+                 baslik=sorumlu.tek_satir(entry.get("baslik") or stem, 100), stem=stem, not_=f"{NOT_ONEK}{entry['gun']}")
     if durum_dir and names.canon(names.CHECK_RESULT, records.server_value(
             durum_dir, entry["is"], names.RECORD_KEYS.CHECK_RESULT)) == names.CHECK_RESULT.PASSED:
         n = records.server_value(durum_dir, entry["is"], names.RECORD_KEYS.CHECK_ATTEMPT)
-        head += f" Kontrol geçti (deneme {n or '?'}; kanıt iş notunda)."
-    head += f" {sahip.e()} tek satırla özetle."
+        head += " " + dil.t("Kontrol geçti (deneme {n}; kanıt iş notunda).", cfg, n=n or "?")
+    head += " " + dil.t("{sahip_e} tek satırla özetle.", cfg, sahip_e=e)
     cards = [k["kart"] for k in entry.get("kartlar") or [] if isinstance(k, dict) and k.get("kart")]
     if cards:
         links = ", ".join(f"[[{jobs.stem(c)}]]" for c in cards)
-        head += f" {len(cards)} denetçi önerisi kartı yazıldı ({links}): {sahip.e()} kartın beklediğini de söyle."
-    return f"{SYSTEM_PREFIX}{head} Rapor:\n{kontrol._quote(entry.get('metin') or '', MAX_BILDIRIM)}"
+        head += " " + dil.t("{n} denetçi önerisi kartı yazıldı ({kartlar}): {sahip_e} kartın beklediğini de söyle.",
+                            cfg, n=len(cards), kartlar=links, sahip_e=e)
+    return (f"{SYSTEM_PREFIX}{head} " + dil.t("Rapor:", cfg) + "\n"
+            + kontrol._quote(entry.get("metin") or "", MAX_BILDIRIM, cfg))
 
 
 def _sonuc(entry):
@@ -601,7 +605,7 @@ def yaz_ve_bildir(cfg, durum_dir, rid, now=None, ceo=None):
                 return None
             entry = _write_report(cfg, durum_dir, rid, rec or entry, entry or {}, now, done)
         if ceo is not None and not entry.get("bildirildi"):
-            result = ceo.enqueue(bildirim(entry, durum_dir), f"{BILDIRIM_ONEK}{rid}")  # raises when it cannot queue
+            result = ceo.enqueue(bildirim(entry, durum_dir, cfg), f"{BILDIRIM_ONEK}{rid}")  # raises when it cannot queue
             if result in ("queued", "duplicate"):
                 done = yazilanlar(durum_dir)
                 done[rid] = {**done.get(rid, entry), "bildirildi": True}

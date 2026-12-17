@@ -6,10 +6,18 @@ reasons of the progress line; bin/kullanim.py; bin/limitler.py `sayfa`; bin/sist
 bin/mudur.py, bin/dispatcher.py — every notice of a job finishing, sticking, being stopped or escalated, of a
 workflow stopping or waiting for approval, of a manager answering, of the dispatcher holding work back), each at
 the place it is enqueued, with the owner's name through bin/sahip.py `e`/`in_` (English: the bare name / "Name's");
-web/ofis-text.js `bildirimKarti` knows their English shapes for the chat cards. Codes stay codes; vault notes,
-session contracts, the notes' own Turkish blocks and `ofis.py` output stay Turkish. The rest of the CEO notices
-(morning summary, end-of-day, model cards, Ar-Ge, Yakala, domains, memory health, schedules, announcements) stay
-Turkish for now. Strings are keyed by their Turkish source: t(text, cfg) returns it as is in Turkish and the
+web/ofis-text.js `bildirimKarti` knows their English shapes for the chat cards. Since 2026-12-17 every other CEO
+notice follows `dil` the same way: the morning summary (bin/ozet.py), the end-of-day review and its suggestions
+(bin/gunsonu.py), the model cards and reminders (bin/model_secimi.py) and the advisor pilot (bin/danisman.py), Ar-Ge
+reports (bin/arge.py), Yakala results (bin/yakala.py; the kullan / fikir al / geç codes stay in the note, the notice
+says use / borrow ideas / skip), the memory health check (bin/hafiza_saglik.py), schedules (bin/zamanla.py),
+announcements (bin/duyuru.py), group reports (bin/rapor.py), orphan sessions (bin/sahipsiz.py), prompt audits
+(bin/talimat_denetimi.py), usage limit warnings (bin/limitler.py), the server room's domains (bin/sistem.py) and the
+Settings changes (bin/ayarlar.py), with the office roles (Intern, Specialist, Senior, General Manager, External
+reviewer, External coder). Their builders take cfg (None = the office's file) and name the owner through
+bin/sahip.py `dilde` (the name read as before, the case in the language), so a Turkish notice stays byte for byte
+(test/test_dil.py pins them). Codes stay codes; vault notes, the notes' own Turkish blocks and the vault text a notice
+shares with a job note (that half keeps the Turkish words) stay Turkish. Strings are keyed by their Turkish source: t(text, cfg) returns it as is in Turkish and the
 English entry of EN in English (the Turkish text when an entry is missing). `{name}` placeholders are filled from
 keyword arguments in both languages; an English entry may be a tuple (one, other), chosen by n (1 = one).
 test/test_dil.py checks the entries against the t("…") literals.
@@ -382,7 +390,7 @@ EN = {
     "Proje adı küçük harf, rakam ve tireden oluşmalı, harf ya da rakamla başlamalı (en çok 40).":
         "The project name must use lower-case letters, digits and dashes, and start with a letter or digit (at most 40).",
     "Proje alanları bir nesne olmalı.": "The project fields must be an object.",
-    "Proje klasörü Obsidian kasası olamaz, onun içinde ya da üstünde olamaz.":
+    "Proje klasörü Obsidian klasörü olamaz, onun içinde ya da üstünde olamaz.":
         "The project folder cannot be the Obsidian vault, inside it or above it.",
     "Proje klasörü Ofis'in kendi klasörü olamaz, onun içinde ya da üstünde olamaz.":
         "The project folder cannot be the Office's own folder, inside it or above it.",
@@ -663,4 +671,278 @@ EN = {
     "`{iptal}`.":
         "{proje} parallel job stopped: {baslik}. Part {kod} could not be added: {neden}. Tell {sahip_e}; to close "
         "it, `{iptal}`.",
+
+    # bin/model_durum.py and bin/dis_kodlayici.py — the office roles, in the CEO notices that name them
+    "Stajyer": "Intern",
+    "Uzman": "Specialist",
+    "Kıdemli": "Senior",
+    "Genel Müdür": "General Manager",
+    "Dış denetçi": "External reviewer",
+    "Dış kodlayıcı": "External coder",
+
+    # bin/dispatcher.py waiting_text (`office.py status`, the WAITING column)
+    "beklet": "held",
+    "engel: {engel}": "blocked: {engel}",
+    "bekliyor: {isler}": "waiting for: {isler}",
+
+    # bin/postoffice.py — the external coder's and the API credit's stop notices (the job note keeps the Turkish text)
+    "API kredisi turu başlatıldı ama kaydı yazılamadı ve koşucu durdurulamadı ({hata}); iş çalışıyor olabilir. Ofis "
+    "aboneliğe geçirmedi; mesaj bekliyor.":
+        "An API credit run was started, but its record could not be written and its runner could not be stopped "
+        "({hata}); the job may be running. The office did not move it to the subscription; the message waits.",
+    "API kredisi turu başlatılamadı ({hata}); bu kredinin bitmesi değil, iş aboneliğe devredilmedi. Sahip isterse "
+    "`{devam}` ile yeniden denenir; istemezse iptal.":
+        "An API credit run could not start ({hata}); the credit did not run out, and the job was not handed to the "
+        "subscription. If the owner wants, `{devam}` tries again; otherwise cancel.",
+    "API kredisi bitti ya da yetmedi ({neden}); API oturumu klasörde çalışmıştı. İş kendiliğinden aboneliğe "
+    "devredilmedi. Sahip isterse `{devam}` ile iş abonelikle sürer; istemezse iptal.":
+        "The API credit ran out or was not enough ({neden}); the API session had already worked in the folder. The "
+        "job was not handed to the subscription by itself. If the owner wants, `{devam}` goes on on the "
+        "subscription; otherwise cancel.",
+    "{unvan} durdu ({neden}); klasörde onun yazdığı kod var. Claude'a devredilirse Claude oturumu o kodu (testler "
+    "dahil) tam yetkiyle çalıştırabilir, bu yüzden kendiliğinden devredilmedi. Sahip isterse `{devam}` ile iş Claude "
+    "ile sürer; istemezse iptal.":
+        "{unvan} stopped ({neden}); the folder holds code it wrote. A Claude session taking over could run that code "
+        "(tests included) with full rights, so it was not handed over by itself. If the owner wants, `{devam}` goes on "
+        "with Claude; otherwise cancel.",
+    "API kredisi yetmedi; iş abonelikle de başlatılamadı: {hata}":
+        "The API credit was not enough; the job could not start on the subscription either: {hata}",
+    "Dış kodlayıcı başlayamadı; iş Claude ile de başlatılamadı: {hata}":
+        "The external coder could not start; the job could not start with Claude either: {hata}",
+
+    # bin/kontrol.py, bin/akis.py — a quote's "no text" / "shortened" words in a CEO notice
+    "(metin yok)": "(no text)",
+    "(… kısaltıldı)": "(… shortened)",
+
+    # bin/ozet.py — the morning summary's notice
+    "Sabah özeti hazır: [[{gun}]] — {tarih} özeti Obsidian'da.":
+        "Morning summary ready: [[{gun}]] — the summary of {tarih} is in Obsidian.",
+    "- Dün biten: {n} iş (Kontrol geçen {gecen})": ("- Finished yesterday: {n} job (Check passed: {gecen})",
+                                                     "- Finished yesterday: {n} jobs (Check passed: {gecen})"),
+    " · dünkü kullanım {kullanim}": " · yesterday's usage {kullanim}",
+    "- Bekleyen karar: {n}": "- Pending decisions: {n}",
+    " · dün müdür kararı: {n}": " · manager decisions yesterday: {n}",
+    " ({sahip_in} değiştirdiği {n})": " ({sahip_in} changes: {n})",
+    " · müdürün {sahip_e} bıraktığı: {n}": " · left to {sahip_e} by a manager: {n}",
+    "- Takılan ya da durdurulan: {n}": "- Stuck or stopped: {n}",
+    " (başlatılamayan {n}: {basliklar}": " (could not start {n}: {basliklar}",
+    "- Bugün sırada: {n} iş, {z} zamanlanmış iş": ("- Queued today: {n} job, {z} scheduled jobs",
+                                                   "- Queued today: {n} jobs, {z} scheduled jobs"),
+    "- Sunucu odası: {n} öneri, {d} domain sorunu": ("- Server room: {n} suggestion, {d} domain problems",
+                                                     "- Server room: {n} suggestions, {d} domain problems"),
+    # bin/limitler.py satir: the usage limit line of the morning summary and the end-of-day review
+    "Claude kullanım sınırı: {metin}": "Claude usage limit: {metin}",
+
+    # bin/gunsonu.py — the end-of-day review's notices
+    "Gün sonu değerlendirmesi hazır: [[{not_}]] — {tarih}.": "End-of-day review ready: [[{not_}]] — {tarih}.",
+    "- İşler: {bitti} bitti, {takildi} takıldı, {basarisiz} başlatılamadı · Kontrol ilk denemede {ilk}/{kontrol}":
+        "- Jobs: {bitti} done, {takildi} stuck, {basarisiz} could not start · Check on the first attempt "
+        "{ilk}/{kontrol}",
+    " · kullanım {kullanim}": " · usage {kullanim}",
+    "- Bugün kötü giden bir şey yok; değerlendirme işi eklenmedi.":
+        "- Nothing went wrong today; no review job was added.",
+    "- Kötü giden: {n} → değerlendirme işi [[{is_}]] eklendi ({unvan}, kullanım sınırı {sinir}); önerileri gelince "
+    "ayrıca bildirilecek.":
+        "- Went wrong: {n} → review job [[{is_}]] added ({unvan}, usage cap {sinir}); its suggestions will be told "
+        "separately when they come.",
+    "- Kötü giden: {n}; değerlendirme işi eklenemedi ({hata}), sunucu yeniden deniyor.":
+        "- Went wrong: {n}; the review job could not be added ({hata}), the server is trying again.",
+    "- Atlanan gün: {gunler}": "- Skipped day: {gunler}",
+    "{sahip_e} bir iki cümleyle söyle.": "Tell {sahip_e} in a sentence or two.",
+    "Gün sonu önerileri eklendi: [[{not_}]] — değerlendirme işi [[{is_}]] bitti.":
+        "End-of-day suggestions added: [[{not_}]] — review job [[{is_}]] finished.",
+    "- Kod düzeltmesi: {kod} · CLAUDE.md satırı: {claude} · REVIEW.md satırı: {review}":
+        "- Code fix: {kod} · CLAUDE.md line: {claude} · REVIEW.md line: {review}",
+    "- Ofisin kendisiyle ilgili {n} öneri geliştiriciye gitti ([[{not_}]]); bunlar için iş ekleme.":
+        ("- {n} suggestion about the office itself went to the developer ([[{not_}]]); add no job for it.",
+         "- {n} suggestions about the office itself went to the developer ([[{not_}]]); add no job for them."),
+    "{sahip_e} kısaca anlat. Kod düzeltmesi için {sahip_e} iş eklensin mi diye sor; CLAUDE.md / REVIEW.md satırı "
+    "ancak aynı düzeltme {dosya} dosyasında iki kez geçiyorsa öneri kartına dönüşür, yoksa yalnız söyle. Rapor:":
+        "Tell {sahip_e} briefly. For a code fix ask {sahip_e} whether to add a job; a CLAUDE.md / REVIEW.md line "
+        "becomes a proposal card only when the same correction appears twice in the {dosya} file, otherwise just "
+        "mention it. Report:",
+
+    # bin/model_secimi.py and bin/danisman.py — the model cards, their reminders and the advisor pilot
+    "{proje} kadro önerisi: {katman} işler için sonraki {n} iş {eski} yerine {yeni} ile denensin mi? Karar kartı: "
+    "[[{kart}]] (kanıt kartta). {sahip_e} tek satırla sor; cevabını `{cevapla}` ile ilet.":
+        "{proje} staffing proposal: for {katman} jobs, should the next {n} jobs move from {eski} to {yeni}? Decision "
+        "card: [[{kart}]] (the evidence is on the card). Ask {sahip_e} in one line; relay the answer with "
+        "`{cevapla}`.",
+    "Pilot başarılı; eşleme değişikliği soruluyor": "The pilot succeeded; the mapping change is being asked",
+    "Pilot kanıtlamadı; eşleme değişmeyecek, kart yalnızca kapatılacak":
+        "The pilot proved nothing; the mapping stays, the card will only be closed",
+    "{proje} kadro denemesi bitti: {katman} işler {yeni} ile ({n} iş). {sonuc}. Karar kartı: [[{kart}]]. {sahip_e} "
+    "tek satırla bildir; cevabını `{cevapla}` ile ilet.":
+        "{proje} staffing pilot finished: {katman} jobs with {yeni} ({n} jobs). {sonuc}. Decision card: [[{kart}]]. "
+        "Tell {sahip_e} in one line; relay the answer with `{cevapla}`.",
+    "{proje} kadro kararı {n} gündür cevap bekliyor: [[{kart}]] ({katman} · {eski} → {yeni}). {sahip_e} tek satırla "
+    "hatırlat; kart kendiliğinden kapanmaz.":
+        "{proje} staffing decision has waited {n} days for an answer: [[{kart}]] ({katman} · {eski} → {yeni}). Remind "
+        "{sahip_e} in one line; the card does not close by itself.",
+    "{proje} model denemesinin işi {n} gündür başlamadı: [[{is_}]] (sırada; bekletiliyor ya da bir bağımlılığa "
+    "takılı). Deneme ({katman} · {model}) bu iş bitmeden sonuçlanmaz; {sahip_e} tek satırla bildir.":
+        "{proje} model pilot's job has not started for {n} days: [[{is_}]] (queued; held or waiting for a "
+        "dependency). The pilot ({katman} · {model}) has no result until this job finishes; tell {sahip_e} in one "
+        "line.",
+    "Deneme başarılı; danışmanın kalıcı olması soruluyor": "The pilot succeeded; making the advisor permanent is being asked",
+    "Deneme kanıtlamadı; danışman kullanılmayacak, kart yalnızca kapatılacak":
+        "The pilot proved nothing; the advisor will not be used, the card will only be closed",
+    "Danışman denemesi bitti: {katman} işler, {danisman} danışman ({n} iş). {sonuc}. Karar kartı: [[{kart}]]. "
+    "{sahip_e} tek satırla bildir; cevabını `{cevapla}` ile ilet.":
+        "Advisor pilot finished: {katman} jobs, {danisman} as advisor ({n} jobs). {sonuc}. Decision card: [[{kart}]]. "
+        "Tell {sahip_e} in one line; relay the answer with `{cevapla}`.",
+
+    # bin/arge.py — an Ar-Ge report
+    "Ar-Ge raporu geldi: {baslik} ({stem}). Obsidian notu: [[{not_}]].":
+        "Ar-Ge report arrived: {baslik} ({stem}). Obsidian note: [[{not_}]].",
+    "Kontrol geçti (deneme {n}; kanıt iş notunda).": "Check passed (attempt {n}; the evidence is in the job note).",
+    "{sahip_e} tek satırla özetle.": "Summarise it for {sahip_e} in one line.",
+    "{n} denetçi önerisi kartı yazıldı ({kartlar}): {sahip_e} kartın beklediğini de söyle.":
+        ("{n} reviewer suggestion card was written ({kartlar}): also tell {sahip_e} that the card waits.",
+         "{n} reviewer suggestion cards were written ({kartlar}): also tell {sahip_e} that the cards wait."),
+    "Rapor:": "Report:",
+
+    # bin/yakala.py — a Yakala (capture) result; the recommendation codes stay kullan / fikir al / geç in the note
+    "Yakalanan bağlantı incelendi: {ad} — öneri: {oneri}. Not: [[{not_}]] (Ar-Ge işi [[{is_}]]).":
+        "Captured link reviewed: {ad} — recommendation: {oneri}. Note: [[{not_}]] (Ar-Ge job [[{is_}]]).",
+    "Yakalanan dosya incelendi: {ad} — öneri: {oneri}. Not: [[{not_}]] (Ar-Ge işi [[{is_}]]).":
+        "Captured file reviewed: {ad} — recommendation: {oneri}. Note: [[{not_}]] (Ar-Ge job [[{is_}]]).",
+    "kullan": "use",
+    "fikir al": "borrow ideas",
+    "geç": "skip",
+    "belirsiz (raporda ÖNERİ satırı yok)": "unclear (the report has no recommendation line)",
+    "bağlantı": "link",
+    "dosya": "file",
+    "{sahip_e} tek satırla ne olduğunu ve öneriyi söyle. Buna göre bir iş eklemek, bir şey kurmak ya da kullanmaya "
+    "başlamak ancak {sahip_in} sözüyle olur. Rapor:":
+        "Tell {sahip_e} in one line what it is and the recommendation. Adding a job for it, installing or starting "
+        "to use anything happens only on {sahip_in} word. Report:",
+
+    # bin/hafiza_saglik.py — the memory health check
+    "Hafıza sağlık kontrolü: {n} sorun ({yeni} yeni) · [[{not_}]]":
+        ("Memory health check: {n} problem ({yeni} new) · [[{not_}]]",
+         "Memory health check: {n} problems ({yeni} new) · [[{not_}]]"),
+    "Bozuk bağlantılar": "Broken links",
+    "Eskimiş kayıtlar": "Stale records",
+    "Çelişkiler": "Contradictions",
+    "Biçim sorunları": "Format problems",
+    "Hiçbir not değiştirilmedi. {sahip_e} tek satırla söyle; notları kendin düzeltme, düzeltme ancak {sahip_in} "
+    "sözüyle iş olur.":
+        "No note was changed. Tell {sahip_e} in one line; do not fix the notes yourself, a fix becomes a job only "
+        "on {sahip_in} word.",
+
+    # bin/zamanla.py — the schedules' notices (and the run results they name)
+    "{proje} zamanlanmış işi duraklatıldı: {baslik} ({ad}). Art arda {n} koşu başarısız oldu (son koşu: [[{kosu}]] "
+    "{sonuc}). Sunucu yeni koşu eklemeyecek. {sahip_e} sor: sorun giderilip yeniden başlasın mı (`{devam}`), yoksa "
+    "kaldırılsın mı (`{kaldir}`)?":
+        "{proje} scheduled job paused: {baslik} ({ad}). {n} runs in a row failed (last run: [[{kosu}]] {sonuc}). The "
+        "server will add no new run. Ask {sahip_e}: fix the problem and start again (`{devam}`), or remove it "
+        "(`{kaldir}`)?",
+    "{proje} zamanlanmış işi duraklatıldı: {baslik} ({ad}). Kontrol kaydı onaylanan hâlinden farklı; iş "
+    "çalıştırılmadı. {sahip_e} bildir; zamanlanmış iş yeniden eklenmeli.":
+        "{proje} scheduled job paused: {baslik} ({ad}). Its stored Check differs from the approved one; the job was "
+        "not run. Tell {sahip_e}; the schedule has to be added again.",
+    "{proje} zamanlanmış işi eklenemedi: {baslik} ({ad}), {slot} koşusu. Neden: {neden}. Sunucu yeniden deneyecek; "
+    "24 saat içinde eklenemezse bu koşu atlanır. {sahip_e} bildir.":
+        "{proje} scheduled job could not be added: {baslik} ({ad}), the run of {slot}. Reason: {neden}. The server "
+        "will try again; if it cannot be added within 24 hours, this run is skipped. Tell {sahip_e}.",
+    "bitti": "done",
+    "not bulunamadı": "note not found",
+    "sürüyor": "running",
+
+    # bin/duyuru.py — an announcement delivered
+    "{sahip_in} duyurusu {n} oturuma iletildi": ("{sahip_in} announcement reached {n} session",
+                                                 "{sahip_in} announcement reached {n} sessions"),
+    ", {n} oturuma iletilemedi (iş bitti ya da oturum bulunamadı)":
+        ", {n} could not be reached (the job had finished or the session was not found)",
+    "{sahip_in} duyurusu 0 oturuma iletildi (o an çalışan iş yoktu)":
+        "{sahip_in} announcement reached 0 sessions (no job was running then)",
+    "Süresi boyunca yeni başlayan işlerin sözleşmesine de eklenir.":
+        "Until it ends it is also added to the contract of every job that starts.",
+    "{head}. Not: [[{not_}]].{tail} {sahip_e} tek satırla söyle; başka bir şey yapman gerekmez. Duyuru:":
+        "{head}. Note: [[{not_}]].{tail} Tell {sahip_e} in one line; nothing else is needed. Announcement:",
+
+    # bin/rapor.py — a group report
+    "{proje} grubu bitti: {baslik} ({grup}).{again} {n} iş: {sayilar}. Toplam kullanım {token}{kullanim}; "
+    "doğrulanmış iş başına {per}; yeniden iş {yeniden}; açık kalan {acik}.{deneme} Rapor: [[{grup}]] (Obsidian'da "
+    "OFIS/{klasor}). {sahip_e} kısaca bildir; log.md'ye bu grup için tek kayıt yaz. Sonra {dosyalar} dosyasının son "
+    "satırlarına bak: aynı türden düzeltme iki kez geçiyorsa projenin CLAUDE.md'si için bir satır öner ({kararlar} "
+    "notu, {tur}: {claude_onerisi}); aynı inceleme bulgusu sınıfı ({inceleme}) iki kez geçiyorsa projenin "
+    "REVIEW.md'si için bir satır öner ({tur}: {review_onerisi}).":
+        "{proje} group finished: {baslik} ({grup}).{again} {n} jobs: {sayilar}. Total usage {token}{kullanim}; per "
+        "verified job {per}; rework {yeniden}; open items {acik}.{deneme} Report: [[{grup}]] (in Obsidian, "
+        "OFIS/{klasor}). Tell {sahip_e} briefly; write one log.md entry for this group. Then read the last lines of "
+        "{dosyalar}: if the same kind of correction appears twice, propose a line for the project's CLAUDE.md (a "
+        "{kararlar} note, {tur}: {claude_onerisi}); if the same class of review finding ({inceleme}) appears twice, "
+        "propose a line for the project's REVIEW.md ({tur}: {review_onerisi}).",
+    "Rapor yeniden yazıldı (sürüm {n}): gruptan bir iş yeniden bitti.":
+        "The report was rewritten (version {n}): a job of the group finished again.",
+    "{n} deneme işi toplamlara katılmadı ({kullanim}).": ("{n} self-test job was left out of the totals ({kullanim}).",
+                                                          "{n} self-test jobs were left out of the totals ({kullanim})."),
+    "— (kontrolü geçerek biten iş yok)": "— (no job finished by passing its Check)",
+    "API karşılığı ~${usd}": "API equivalent ~${usd}",
+    "{grup} grubu": "group {grup}",
+
+    # bin/sahipsiz.py — an orphan session
+    "Sahipsiz oturum: {ad} ({proje}) {n} saattir açık (başlangıç {baslangic}) ve hiçbir işe bağlı değil. Ofis onu "
+    "durdurmaz: {sahip_e} sor ({sor} kartı); yalnız onun onayıyla `claude stop {kisa}` ile durdur, `claude rm` asla.":
+        "Orphan session: {ad} ({proje}) has been open for {n} hours (since {baslangic}) and belongs to no job. The "
+        "office does not stop it: ask {sahip_e} (an `{sor}` card); only with their approval stop it with "
+        "`claude stop {kisa}`, never `claude rm`.",
+
+    # bin/talimat_denetimi.py — a prompt audit
+    "Talimat denetimi bitti: {n} öneri · [[{not_}]]": ("Prompt audit finished: {n} proposal · [[{not_}]]",
+                                                     "Prompt audit finished: {n} proposals · [[{not_}]]"),
+    "(iş [[{is_}]]).": "(job [[{is_}]]).",
+    "Karar kartı: [[{kart}]] — {sahip_e} tek satırla kartın beklediğini söyle.":
+        "Decision card: [[{kart}]] — tell {sahip_e} in one line that the card waits.",
+    "Değişiklik önerisi yok; {sahip_e} tek satırla söyle.": "No change proposed; tell {sahip_e} in one line.",
+    "Özet:": "Summary:",
+    "(özet bölümü yok)": "(no summary section)",
+
+    # bin/limitler.py — the Claude plan usage limit warning
+    "{etiket} kullanım sınırının {yuzde} doldu{simdi}{zaman}.": "{etiket} usage limit is {yuzde} full{simdi}{zaman}.",
+    " (şu an %{yuzde})": " (now {yuzde}%)",
+    "; {zaman} sıfırlanır": "; it resets {zaman}",
+    "{sahip_e} tek satırla söyle. Ağır işleri (Kıdemli, Fable) sıfırlanmaya kadar bekletmeyi yalnızca öneri olarak "
+    "söyleyebilirsin; hiçbir işi kendin durdurma ya da bekletme.":
+        "Tell {sahip_e} in one line. You may suggest holding heavy work (Senior, Fable) until the reset, only as a "
+        "suggestion; never stop or hold any job yourself.",
+
+    # bin/sistem.py — the server room's domain notices
+    "Sunucu odası ({proje}): {durum}. {sahip_e} tek satırla söyle; ofis hiçbir şeyi değiştirmez, karar {sahip_in}.":
+        "Server room ({proje}): {durum}. Tell {sahip_e} in one line; the office changes nothing, it is {sahip_in} "
+        "decision.",
+    "{domain} açılmıyor ({detay})": "{domain} does not open ({detay})",
+    "{domain} açılmıyor": "{domain} does not open",
+    "{domain} sertifikası {n} gün içinde bitiyor": ("{domain} certificate expires within {n} day",
+                                                    "{domain} certificate expires within {n} days"),
+    "{domain} sertifikası bitmiş": "{domain} certificate has expired",
+    "{domain} DNS değişti: {eski} → {yeni}": "{domain} DNS changed: {eski} → {yeni}",
+
+    # bin/ayarlar.py bildirim — a project changed on the Settings tab
+    "Ayarlar sayfasından proje eklendi: {ad}.": "Project added on the Settings page: {ad}.",
+    "Ayarlar sayfasından proje güncellendi: {ad}.": "Project updated on the Settings page: {ad}.",
+    "Ayarlar sayfasından proje silindi: {ad}.": "Project removed on the Settings page: {ad}.",
+    "Bu projeye artık iş eklenemez; Obsidian'daki notları olduğu gibi duruyor. {sahip_e} tek satırla söyle.":
+        "No job can be added to this project any more; its notes in Obsidian stay as they are. Tell {sahip_e} in one "
+        "line.",
+    "Klasörü değiştiği için bu projede ücretsiz dış denetçiler kapatıldı; yeniden açmak {sahip_in} kararı.":
+        "Its folder changed, so the free outside reviewers were switched off for this project; turning them on again "
+        "is {sahip_in} decision.",
+    "Bu projeye iş eklemeden önce {dosya}'daki kaydını ve {not_} notunu oku. {sahip_e} tek satırla söyle.":
+        "Before adding a job for this project, read its entry in {dosya} and the {not_} note. Tell {sahip_e} in one "
+        "line.",
+
+    # bin/kontrol.py — an escalated job's `### Previous attempt` (the new session reads it) and the exit text
+    "Bu iş önce [[{is_}]] olarak `{katman}` katmanında denendi; Kontrol iki kez geçmedi. Bu temiz bir oturum: önceki "
+    "oturumun değişiklikleri çalışma klasöründe{yer} duruyor olabilir; onları gözden geçir, sonra işi bitir.":
+        "This job was tried before as [[{is_}]] in the `{katman}` tier; the Check failed twice. This is a clean "
+        "session: the earlier session's changes may still be in the working folder{yer}; review them, then finish "
+        "the job.",
+    "deneme {n}: {cikis}": "attempt {n}: {cikis}",
+    "Çıkış kodları: {kodlar}.": "Exit codes: {kodlar}.",
+    "Deneme {n} — çıkış kodu {cikis}, çıktının sonu:": "Attempt {n} — exit code {cikis}, the end of the output:",
+    "(çıktı yok)": "(no output)",
+    "yok (zaman aşımı, {sn} sn)": "none (timeout, {sn} s)",
 }

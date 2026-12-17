@@ -177,7 +177,16 @@ have; checks commands and paths against the repository). Fields (all required; `
 its area), `delivery` (delivery format), `stop_and_ask` (when to stop and ask), `never` (never-do list), `file_patterns`
 (globs for routing; a glob without "/" matches the base name, `**/x/**` a folder at any depth),
 `keywords` and `weak_keywords` (routing words; `kelime*` = a word starting with it, else the whole
-word; a phrase is several words). `analysis`, `security` and `general` have no file globs. The page's two title maps
+word; a phrase is several words). `analysis`, `security` and `general` have no file globs.
+`en` (optional for a profile, present in every shipped one; owner's request 2026-12-17): the English texts an English
+office's sessions get — `title` (the page's English name: Analyst, Database, Mobile, Technical writer, Security,
+General; Backend, UI, DevOps, Tester as they are) and the five instruction lists, each exactly as long as its Turkish
+list (line for line, same order; `profiller()` refuses a block with other keys or other lengths). The routing fields
+have no English copy (the keywords already match both languages). `sozlesme_bolumu()` quotes the `en` lines when
+`language` is `en` (cap `SOZLESME_SINIRI_EN`, 1400 characters: English runs longer) and the Turkish ones otherwise,
+byte for byte as before (`test/test_oturum_dili.py` pins them); a profile without `en` gives the Turkish lines in
+both. The vault's `Office/Staff/<specialty>.md` notes stay Turkish. Change a Turkish line and its English twin
+together. The page's two title maps
 (`UZMANLIK_BASLIK` in `web/ofis-davranis.js`, `UZMANLIK_ADI` in `web/ofis-text.js`) and `karne.UZMANLIK_TITLES` repeat
 the `title` values; `test/test_web.py` keeps them equal.
 

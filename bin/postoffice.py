@@ -758,8 +758,9 @@ class PostOffice:
             self.last_error = f"API credit of {job.name}: {e}"
             self.errors[session] = str(e)
             self.log(self.last_error)
-            self._dis_notice(job, f"API kredisi turu başlatıldı ama kaydı yazılamadı ve koşucu durdurulamadı ({e}); "
-                             "iş çalışıyor olabilir. Ofis aboneliğe geçirmedi; mesaj bekliyor.", "api-belirsiz")
+            self._dis_notice(job, dil.t(
+                "API kredisi turu başlatıldı ama kaydı yazılamadı ve koşucu durdurulamadı ({hata}); iş çalışıyor "
+                "olabilir. Ofis aboneliğe geçirmedi; mesaj bekliyor.", self.cfg, hata=e), "api-belirsiz")
             return None
         except api_kredisi.Reddedildi as e:
             raise _Reject(str(e)) from e
@@ -786,8 +787,9 @@ class PostOffice:
     def _api_fault(self, job, error):
         """A run of an API-credit job could not start for a reason that is not the credit: the job stops `tikandi`
         with that reason and the CEO gets one notice."""
-        text = (f"API kredisi turu başlatılamadı ({str(error)[:200]}); bu kredinin bitmesi değil, iş aboneliğe "
-                f"devredilmedi. Sahip isterse `{_RESUME_CMD}` ile yeniden denenir; istemezse iptal.")
+        text, shown = self._iki_dilde(dil.N_(
+            "API kredisi turu başlatılamadı ({hata}); bu kredinin bitmesi değil, iş aboneliğe devredilmedi. Sahip "
+            "isterse `{devam}` ile yeniden denenir; istemezse iptal."), hata=str(error)[:200], devam=_RESUME_CMD)
         self.log(f"{job.name}: API credit run could not start: {error}")
         with jobs.locked(self.vault):
             try:
@@ -795,7 +797,7 @@ class PostOffice:
                             fields={F.FINISHED: f"{self.now():%Y-%m-%dT%H:%M:%S}"}, expect=jobs.ACTIVE_STATUSES)
             except jobs.JobError:
                 return
-        self._dis_notice(job, text, "api-hata")
+        self._dis_notice(job, shown, "api-hata")
         self._karne_soon()
 
     def check_api_kredisi(self):
@@ -906,8 +908,10 @@ class PostOffice:
         """The credit ran out after an API run had worked in the folder: the job stops and the owner decides;
         `ofis.py devam` then hands it to a subscription session."""
         reason = rec.get(names.RECORD_KEYS.API_FALLBACK) or "?"
-        text = (f"API kredisi bitti ya da yetmedi ({reason}); API oturumu klasörde çalışmıştı. İş kendiliğinden "
-                f"aboneliğe devredilmedi. Sahip isterse `{_RESUME_CMD}` ile iş abonelikle sürer; istemezse iptal.")
+        text, shown = self._iki_dilde(dil.N_(
+            "API kredisi bitti ya da yetmedi ({neden}); API oturumu klasörde çalışmıştı. İş kendiliğinden aboneliğe "
+            "devredilmedi. Sahip isterse `{devam}` ile iş abonelikle sürer; istemezse iptal."), neden=reason,
+            devam=_RESUME_CMD)
         with jobs.locked(self.vault):
             try:
                 jobs.update(self.vault, note.name, status=names.STATUS.STUCK, append_result=text,
@@ -915,7 +919,7 @@ class PostOffice:
             except jobs.JobError:
                 return
             records.update(self.durum_dir, note.name, {"sdk_durum": api_kredisi.SORULDU}, create=False)
-        self._dis_notice(note, text, "api-sor")
+        self._dis_notice(note, shown, "api-sor")
         self._karne_soon()
 
     def check_dis_kodlayici(self):
@@ -950,6 +954,11 @@ class PostOffice:
                 self.last_error = f"external coder of {note.name}: {type(e).__name__}: {e}"
                 self.log(self.last_error)
 
+    def _iki_dilde(self, template, **values):
+        """(the job note's Turkish text, the CEO notice's text in the display language) of one template: the note keeps
+        the Turkish words (vault notes are not translated yet), the notice follows office.json `language`."""
+        return dil.t(template, "tr", **values), dil.t(template, self.cfg, **values)
+
     def _dis_notice(self, note, text, key):
         stem = jobs.stem(note.name)
         self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
@@ -966,7 +975,7 @@ class PostOffice:
             "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); iş "
             "beklemeden Claude oturumuna geçti. {sahip_e} tek satırla söyle.", self.cfg,
             proje=note.meta.get(names.FM_KEYS.PROJECT, ""), baslik=note.meta.get(names.FM_KEYS.TITLE) or stem, stem=stem,
-            unvan=dis_kodlayici.unvan(rec.get(dis_kodlayici.KEY)), neden=rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?",
+            unvan=dis_kodlayici.unvan(rec.get(dis_kodlayici.KEY), self.cfg), neden=rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?",
             sahip_e=sahip.e(self.cfg)), f"dis-claude-{stem}")
         records.add_notice(self.durum_dir, note.name, key)
 
@@ -974,9 +983,12 @@ class PostOffice:
         """Go's limit (or a failed run) after the external coder already worked in the folder: the job stops and the
         owner decides; `ofis.py devam` then hands it to a Claude session."""
         reason = rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?"
-        text = (f"{dis_kodlayici.unvan(rec.get(dis_kodlayici.KEY))} durdu ({reason}); klasörde onun yazdığı kod var. "
-                "Claude'a devredilirse Claude oturumu o kodu (testler dahil) tam yetkiyle çalıştırabilir, bu yüzden "
-                f"kendiliğinden devredilmedi. Sahip isterse `{_RESUME_CMD}` ile iş Claude ile sürer; istemezse iptal.")
+        tpl = dil.N_("{unvan} durdu ({neden}); klasörde onun yazdığı kod var. Claude'a devredilirse Claude oturumu o "
+                     "kodu (testler dahil) tam yetkiyle çalıştırabilir, bu yüzden kendiliğinden devredilmedi. Sahip "
+                     "isterse `{devam}` ile iş Claude ile sürer; istemezse iptal.")
+        model = rec.get(dis_kodlayici.KEY)
+        text = dil.t(tpl, "tr", unvan=dis_kodlayici.unvan(model), neden=reason, devam=_RESUME_CMD)
+        shown = dil.t(tpl, self.cfg, unvan=dis_kodlayici.unvan(model, self.cfg), neden=reason, devam=_RESUME_CMD)
         with jobs.locked(self.vault):
             try:
                 jobs.update(self.vault, note.name, status=names.STATUS.STUCK, append_result=text,
@@ -984,7 +996,7 @@ class PostOffice:
             except jobs.JobError:
                 return
             records.update(self.durum_dir, note.name, {R.EXTERNAL_STATE: dis_kodlayici.SORULDU}, create=False)
-        self._dis_notice(note, text, "dis-sor")
+        self._dis_notice(note, shown, "dis-sor")
         self._karne_soon()
 
     def _dis_takeover(self, note, api=False):
@@ -997,8 +1009,9 @@ class PostOffice:
                 self.log(f"{note.name}: Claude takeover not done: {e}")
                 return
             self.log(f"{note.name}: Claude takeover failed: {e}")
-            text = (f"API kredisi yetmedi; iş abonelikle de başlatılamadı: {e}" if api else
-                    f"Dış kodlayıcı başlayamadı; iş Claude ile de başlatılamadı: {e}")
+            text, shown = self._iki_dilde(dil.N_("API kredisi yetmedi; iş abonelikle de başlatılamadı: {hata}") if api else
+                                          dil.N_("Dış kodlayıcı başlayamadı; iş Claude ile de başlatılamadı: {hata}"),
+                                          hata=e)
             try:
                 with jobs.locked(self.vault):
                     jobs.update(self.vault, note.name, status=names.STATUS.STUCK, append_result=text,
@@ -1006,7 +1019,7 @@ class PostOffice:
                                 expect=(names.STATUS.STARTING, names.STATUS.RUNNING))
             except jobs.JobError:
                 return
-            self._dis_notice(note, text, "api-devral" if api else "dis-devral")
+            self._dis_notice(note, shown, "api-devral" if api else "dis-devral")
             self._karne_soon()
             return
         self.log(f"{note.name}: taken over by a Claude session ({started['short_id']})")
@@ -1070,7 +1083,7 @@ class PostOffice:
         """One CEO notice per announcement once no session waits for it (bin/duyuru.py)."""
         try:
             for duyuru_id in duyuru.process(self.durum_dir, self.vault, self.ceo, self.now(), self._duyuru_done,
-                                            self.log):
+                                            self.log, self.cfg):
                 self.log(f"announcement {duyuru_id}: CEO notified")
         except (OSError, ValueError, jobs.JobError) as e:
             self.last_error = f"duyuru: {type(e).__name__}: {e}"

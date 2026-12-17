@@ -236,7 +236,14 @@ stopped", quota "is on quota", "is resuming … quota returned", "hit its quota 
 permission approval", not moving "not making progress", start failed "could not start", "start could not be
 confirmed", untrusted folder "waiting in the queue", blocked dependency "job is waiting … depends on", approval backlog
 "approval cards are waiting", workflows "workflow is waiting for approval", "workflow stopped", parallel parts
-"parallel …". The other notices are still Turkish.
+"parallel …", group report "group finished", morning summary "Morning summary ready", end of day "End-of-day review
+ready", "End-of-day suggestions added", model cards "staffing proposal", "staffing pilot finished", "Advisor pilot
+finished", reminders "staffing decision has waited", "model pilot's job has not started", Ar-Ge "Ar-Ge report arrived",
+Yakala "Captured link/file reviewed" (recommendation use / borrow ideas / skip = kullan / fikir al / geç), memory health
+"Memory health check", schedules "scheduled job paused", "scheduled job could not be added", announcement
+"announcement reached", orphan "Orphan session", usage limit "usage limit is …% full", domains "Server room",
+settings "on the Settings page", prompt audit "Prompt audit finished", Video Studio "video script for … is ready",
+"video is ready", "video could not be made", "video request was refused".
 - **Done** ("işi bitti … Kontrol geçti"): a `done` is a claim; the server ran the Check (`checking`, no notice) and
   only exit 0 makes it `done` with a `### Check (evidence)` block. Tell the owner in two plain sentences and add the
   `log.md` entry (for a multi-job group: one entry per group report instead, see Vault rules). "kontrol yok" = the project's word only: say so. A `code` job is never closed on the project's word:
