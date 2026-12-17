@@ -106,7 +106,7 @@ not contradict it. **Never edit a job note's `status` or move it by hand** — a
 - `studio request --file state/drafts/<name>.json` / `studio status` / `studio cancel <id>` (only on the owner's word): the Video Studio — see "Video Studio" below.
 - `parallel request --file state/drafts/<name>.json` / `parallel status` / `parallel decide <group> merge|retry|cancel` / `parallel clean <group>`
   (`decide` and `clean` only on the owner's word): one big piece of work split into parts that run in parallel worktrees — see "Parallel parts" below.
-- `capture --url <http(s) link> [--note "…" | --note-file state/drafts/<name>.txt]`: when the owner writes "yakala: <url>" in the chat — one Ar-Ge research job (arge, Uzman, budget from office.json `capture`) that reads the link and recommends kullan / fikir al / geç. Pass their note word for word; `error` in the output = queue full, the server retries by itself. Same URL within 24 h returns the same item (`repeat`).
+- `capture --url <http(s) link> [--note "…" | --note-file state/drafts/<name>.txt]`: when the owner writes "capture: <url>" (or the Turkish "yakala: <url>") in the chat — one Ar-Ge research job (arge, Uzman, budget from office.json `capture`) that reads the link and recommends kullan / fikir al / geç. Pass their note word for word; `error` in the output = queue full, the server retries by itself. Same URL within 24 h returns the same item (`repeat`).
 A command that refuses prints `REFUSED: …` — fix the input; never work around it.
 
 **The dispatcher** starts queued jobs by itself, oldest first, once every `--depends-on` job is `done`, the job is not

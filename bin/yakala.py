@@ -6,7 +6,7 @@ already captured still finish (their job reports, their note and notice are writ
 
 Sources. The page (POST /api/yakala: the server's usual POST checks — Host, exact Origin, the page token, JSON — and
 a body limit of its own, `govde_siniri`, big enough for the file in base64) and the CEO (`ofis.py yakala --url …
-[--not …]`, when the owner writes "yakala: <url>" in the chat; denied for project sessions, launch.DENIED_COMMANDS).
+[--not …]`, when the owner writes "capture: <url>" or "yakala: <url>" in the chat; denied for project sessions, launch.DENIED_COMMANDS).
 
 Validation (`dogrula`, before anything is stored):
 - A URL: one line, at most MAX_URL characters of the URL character set only (no space, quote, backtick, angle bracket,

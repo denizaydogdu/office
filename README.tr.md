@@ -213,25 +213,15 @@ Hazır gelen `arge` projesi salt okuyan bir araştırma masasıdır.
   OpenCode'un ücretsiz model listesi, bir önceki günle karşılaştırılır.
 - Araştırma işleri (istersen günlük bir zamanlanmış iş olarak) `Office/Research/` altına bir Ar-Ge raporu yazar; her iddianın
   kaynak bağlantısı olmalıdır.
-- **Yakala**: sohbete `yakala: <url>` yaz ya da Komuta masasındaki Yakala kutusuna bir bağlantı veya küçük bir
-  `.txt` / `.md` / `.pdf` dosyası bırak; bir araştırma işi onu okur ve *kullan*, *fikir al* ya da *geç* önerir.
+- **Yakala**: sohbete `yakala: <url>` (İngilizcesi `capture: <url>`) yaz ya da Komuta masasındaki Yakala kutusuna bir
+  bağlantı veya küçük bir `.txt` / `.md` / `.pdf` dosyası bırak; bir araştırma işi onu okur ve *kullan*, *fikir al* ya da *geç* önerir.
 
 ### Video Stüdyosu
 
-Herhangi bir proje için video yapan oda. Dış bir motor kullanır (OpenAI ile senaryo ve görsel, ElevenLabs ile ses ve
-müzik, ffmpeg). **Varsayılan olarak kapalıdır** (`office.json` `studio.enabled`). Motor henüz açık değil; bu yüzden
-stüdyo şimdilik yazarın makinesi dışında kullanılamaz.
-
-- Video isteyebilecek her projenin Ayarlar sekmesinde bir **stüdyo profili** olur: YouTube kanalı, içerik türleri (ad,
-  açıklama, Shorts 9:16 ya da uzun 16:9), üslup, ses ve dil. İstek bu türlerden birini seçer.
-- CEO'ya söylersin ("myapp için … konulu video yap"). Sunucu senaryoyu ve tahmini maliyeti yazar ve bir kart açar;
-  video **yalnızca o karttaki evetinle** üretilir. Başka bir cevap senaryoyu notunla yeniden yazdırır (en fazla iki kez).
-- Biten video sayfanın **Stüdyo** panelinde oynar; rapor notu `Office/Studio/` altına yazılır.
-- Motor, Claude kullanımından farklı olarak **gerçek para** harcar: varsayılan sınırlar video başına $2 ve ayda $20;
-  istekte, onayda ve başlangıçta kontrol edilir, her ücretli çalışmadan önce para ayrılır; sayfa bunu kullanımdan ayrı
-  gösterir.
-- 1. sürüm hiçbir şey yüklemez; YouTube'a yayın (ikinci bir onayla) planlandı.
-- `studio.fake: true` tüm akışı sahte görsel ve sesle, $0'a çalıştırır (motor yine gerekir).
+Bir proje için video yapan oda (OpenAI ile senaryo ve görsel, ElevenLabs ile ses ve müzik, ffmpeg): senin onayladığın
+bir senaryo kartıyla çalışır, gerçek para sınırları vardır (varsayılan video başına $2, ayda $20). **Henüz açık olmayan**
+bir motor kullandığı için **kapalıdır** (`office.json` `studio.enabled`) ve şimdilik yazarın makinesi dışında
+kullanılamaz; sayfa odayı yine gösterir. YouTube'a hiçbir şey yüklenmez.
 
 ### Ofis sayfası
 
@@ -480,10 +470,17 @@ işler kanıtları ve kullanımlarıyla, bekleyen kararlar, takılan işler, bug
 **Harcama değil, kullanım.** Her tutar **önce token, sonra API karşılığı dolar** olarak gösterilir, ör.
 `182 bin token · API karşılığı ~$0.41`. Claude aboneliğinde iş başına bir şey ödemezsin; dolarlar API liste fiyatıyla
 bir tahmindir ve sınırlar kullanım sınırıdır. İstersen üst çubuk, planının 5 saatlik ve haftalık kullanım sınırlarını da
-gösterebilir ve %80 ile %95'te CEO'yu uyarabilir (`plan_limits`, örnekte açık; eşikler `warn`). Kendi Claude Code
-durum satırı betiğin `~/.claude/ofis/limitler.json` dosyasını (`{"five_hour": {"used_percentage", "resets_at"},
-"seven_day": {…}, "saved_at"}`) yazana kadar hiçbir şey görünmez (`plan_limits.file` yolu değiştirir); ofis bu dosyayı
-yalnız okur, dosya yoksa ayarın bir etkisi olmaz.
+gösterebilir ve %80 ile %95'te CEO'yu uyarabilir (`plan_limits`, örnekte açık; eşikler `warn`). Claude Code bu
+sayıları yalnız durum satırı (statusline) komutuna verir; bu yüzden `~/.claude/settings.json` içinde `bin/statusline.py`'ı
+durum satırın yap (sayıları yalnız senin okuyabileceğin `~/.claude/ofis/limitler.json` dosyasına yazar ve
+`5h 42% · week 18%` gösterir):
+
+```json
+"statusLine": { "type": "command", "command": "python3 /path/to/office/bin/statusline.py" }
+```
+
+Zaten bir durum satırı betiğin varsa içine `echo "$input" | python3 /path/to/office/bin/statusline.py --quiet` ekle.
+Dosya oluşana kadar gösterge gizli kalır; ofis onu yalnız okur.
 
 **Obsidian.** İş notları, kararlar (`Office/Decisions/`), raporlar ve karne `[[wikilink]]`'li düz Markdown dosyalarıdır;
 sayfadaki bağlantılar onları Obsidian'da açar. Sunucunun yazdığı notlar okumak içindir — durumu yalnız sayfadan ya da

@@ -1637,7 +1637,7 @@ def build_parser():
     D = names.DURATION
     flag(du, fe["UNTIL"], default=D.NOW, help=f"{D.NOW} (default), {D.TODAY}, {D.WEEK} or a date YYYY-MM-DD")
     ya = command(sub, entries["CAPTURE"], help="the owner's captured link -> one Ar-Ge research job (the CEO runs it "
-                 "when the owner writes 'yakala: <url>' in the chat)")
+                 "when the owner writes 'capture: <url>' or 'yakala: <url>' in the chat)")
     flag(ya, fe["URL"], required=True)
     flag(ya, fe["NOTE"], dest="not_", help="the owner's one-line note (data)")
     flag(ya, fe["NOTE_FILE"], help=f"the note as a text file in {drafts} (deleted on success)")

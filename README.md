@@ -211,27 +211,16 @@ The built-in `arge` project ("Ar-Ge" is Turkish for R&D; the **R&D room** on the
   list of free OpenCode models, compared with the previous day.
 - Research jobs (a daily schedule, if you set one up) write an Ar-Ge report to `Office/Research/`; every claim must have a
   source link.
-- **Capture** (Yakala): write `yakala: <url>` in the chat (Turkish for "capture"; the English word is not recognised
-  yet), or use the Capture box on the Command desk for a link or a
-  small `.txt` / `.md` / `.pdf` file, and one research job reads it and recommends *kullan* (use), *fikir al* (take the
-  idea) or *geç* (skip).
+- **Capture** (Yakala): write `capture: <url>` in the chat (`yakala: <url>` in Turkish), or use the Capture box on the
+  Command desk for a link or a small `.txt` / `.md` / `.pdf` file, and one research job reads it and recommends
+  *kullan* (use), *fikir al* (take the idea) or *geç* (skip).
 
 ### The Video Studio
 
-A room that makes videos for any project, using an external engine (OpenAI script and images, ElevenLabs voice and
-music, ffmpeg). It is **off by default** (`office.json` `studio.enabled`). The engine is not public yet, so the studio
-cannot be used outside the author's machine for now.
-
-- Each project that may ask for videos has a **studio profile** on the Settings tab: its YouTube channel, its content
-  types (name, description, Shorts 9:16 or long 16:9), style, voice and language. A request names one of its types.
-- Ask the CEO ("make a video for myapp about …"). The server writes the script and a cost estimate and opens a card;
-  the video is made **only after your yes** on that card. Any other answer re-writes the script with your note (at most
-  twice).
-- The finished video plays in the page's **Studio** (Stüdyo) panel, and a report note goes to `Office/Studio/`.
-- The engine spends **real money**, unlike Claude usage: caps of $2 per video and $20 per month by default, checked
-  at request, approval and start, with the money reserved before every paid run; the page shows it apart from usage.
-- v1 never uploads anything; YouTube publishing (with a second approval) is planned.
-- `studio.fake: true` runs the whole flow with stub images and voice, for $0 (it still needs the engine).
+A room that makes videos for a project (script and images from OpenAI, voice and music from ElevenLabs, ffmpeg),
+behind a script card you approve, with real-money caps ($2 per video, $20 a month by default). It runs on an engine
+that is **not public yet**, so it is **off** (`office.json` `studio.enabled`) and cannot be used outside the author's
+machine for now; the page still shows the room. Nothing is ever uploaded to YouTube.
 
 ### The office page
 
@@ -482,10 +471,16 @@ it adds one review job whose suggestions go into `Office/EndOfDay/`; code fixes 
 **Usage, not spending.** Every amount is shown as **tokens first, then the API-equivalent dollars**, e.g.
 `182K tokens · API equivalent ~$0.41`. On a Claude subscription nothing is billed per job; the dollars are an estimate
 at API list prices and budgets are usage caps. Optionally, the top bar can show your plan's 5-hour and weekly usage
-limits and warn the CEO at 80 % and 95 % (`plan_limits`, on in the example; `warn` sets the thresholds). Nothing
-shows until your own Claude Code statusline script writes `~/.claude/ofis/limitler.json` (`plan_limits.file` changes
-the path) as `{"five_hour": {"used_percentage", "resets_at"}, "seven_day": {…}, "saved_at"}`; the office only reads
-that file, and without it the setting has no effect.
+limits and warn the CEO at 80 % and 95 % (`plan_limits`, on in the example; `warn` sets the thresholds). Claude Code
+hands these numbers only to a statusline command, so set `bin/statusline.py` as yours in `~/.claude/settings.json`
+(it saves them to `~/.claude/ofis/limitler.json`, private to you, and shows `5h 42% · week 18%`):
+
+```json
+"statusLine": { "type": "command", "command": "python3 /path/to/office/bin/statusline.py" }
+```
+
+Already have a statusline script? Add `echo "$input" | python3 /path/to/office/bin/statusline.py --quiet` to it.
+Until the file exists the pill stays hidden; the office only reads it.
 
 **Obsidian.** Job notes, decisions (`Office/Decisions/`), reports and the scorecard are all plain Markdown with
 `[[wikilinks]]`; links on the page open them in Obsidian. Notes the server writes are for reading — change state only
