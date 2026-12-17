@@ -128,6 +128,26 @@ class Clean(Base):
         self.assertEqual(self.tara(), [])
 
 
+class NoOldNameNoise(Base):
+    def test_a_scan_reads_no_old_folder_name_of_its_own(self):
+        # a fresh office logged eleven "eski ad okundu" rows (Karne, Raporlar, …) into its server record on the first
+        # health check: the check's own list of folders holds every spelling, and turning each into the write form
+        # counted as reading an old name. Only a folder really spelled the old way on disk may count.
+        fresh = os.path.join(self.tmp.name, "new-vault", "Office")  # what a new office has: English folders only
+        os.makedirs(os.path.join(fresh, "Projects"))
+        with open(os.path.join(fresh, "Projects", "arge.md"), "w", encoding="utf-8") as f:
+            f.write("---\nproject: arge\nkind: project-lead\nstatus: active\n---\n\n# arge lead\n")
+        hits = []
+        names._reset_legacy()
+        old = names.set_legacy_hook(lambda area, value, canon: hits.append((area, value)))
+        try:
+            hs.tara(fresh, NOW, 30)
+        finally:
+            names.set_legacy_hook(old)
+            names._reset_legacy()
+        self.assertEqual(hits, [])
+
+
 class Links(Base):
     def test_broken_link_found_once_per_note(self):
         self.write("Raporlar/grup.md", "---\ngrup: g\ndurum: tamam\n---\n\n[[Duzeltmeler-yok]] [[Duzeltmeler-yok|x]]\n"

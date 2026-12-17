@@ -643,7 +643,9 @@ class Channel:
                 self._rewrite_queue()  # finish an earlier failed rewrite
             if not items or self.clock() < self._retry_after:
                 return False
-            item = items[0]
+            item = self._next(items)
+            if item is None:
+                return False
             self._delivering = True
             try:
                 st = self._ready_status()
@@ -666,6 +668,10 @@ class Channel:
                 self._delivering = False
             self._drop_delivered(item)
             return delivered
+
+    def _next(self, items):
+        """The queued item drain_once delivers now (items: the pending ones, oldest first), or None to wait."""
+        return items[0]
 
     def run_drainer(self, stop_event, interval=1.5):
         while not stop_event.wait(interval):

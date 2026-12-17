@@ -423,7 +423,14 @@ class CeoKeyedEnqueueTest(unittest.TestCase):
         self.assertEqual(self.ctl.unconfirmed_file, os.path.join(self.durum, "ceo-unconfirmed.jsonl"))
         self.assertIs(ceo.CeoUnavailable, channel.ChannelUnavailable)
 
+    def ran_before(self):
+        # a CEO that has run before and is gone now (a new office's first notices wait for the owner: test_ceo)
+        os.makedirs(self.durum, exist_ok=True)
+        with open(os.path.join(self.durum, "ceo.json"), "w") as f:
+            json.dump({"session_id": "0123abcd-0000-1111-2222-333344445555"}, f)
+
     def test_keyed_notice_is_queued_once_and_started_when_absent(self):
+        self.ran_before()
         self.assertEqual(self.ctl.enqueue("[Ofis · sistem]\nblog işi bitti", "gelen-1"), "queued")
         self.assertEqual(self.ctl.enqueue("[Ofis · sistem]\nblog işi bitti", "gelen-1"), "duplicate")
         self.assertTrue(self.ctl.drain_once())
@@ -432,6 +439,7 @@ class CeoKeyedEnqueueTest(unittest.TestCase):
 
     def test_every_ceo_message_ends_with_the_turkish_reminder_once(self):
         # The owner's test: a resumed CEO does not re-read CLAUDE.md and answered a notice in English.
+        self.ran_before()
         self.ctl.enqueue("[Ofis · sistem]\nblog işi bitti", "gelen-1")
         self.ctl.drain_once()
         self.assertEqual(self.ctl.deliver("[Sahip · ofis sayfası]\nselam\n" + sahip.hatirlatma("Selin")), "queued")

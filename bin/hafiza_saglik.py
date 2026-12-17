@@ -76,9 +76,10 @@ def _tum(*folders):
     return tuple(x for f in folders for x in names.dirs(f, "vault_dirs"))
 
 
-# server-written families (CLAUDE.md "Vault rules"), in every spelling: an empty body there means a write went wrong
-SUNUCU_AILELERI = _tum(V.SCORECARD, V.REPORTS, V.PROJECTS, V.STAFF, V.SUMMARIES, V.RESEARCH, V.SCHEDULES,
-                       V.ANNOUNCEMENTS, V.SERVER, V.END_OF_DAY, V.HEALTH)
+# server-written families (CLAUDE.md "Vault rules"), in the write form (a note's folder is turned into it by _klasor,
+# so every spelling on disk matches): an empty body there means a write went wrong
+SUNUCU_AILELERI = (V.SCORECARD, V.REPORTS, V.PROJECTS, V.STAFF, V.SUMMARIES, V.RESEARCH, V.SCHEDULES,
+                   V.ANNOUNCEMENTS, V.SERVER, V.END_OF_DAY, V.HEALTH)
 # the frontmatter fields the server reads, per family (top folder, any spelling; Isler by its job folder), as
 # names.FM_KEYS attributes: jobs.parse gives the keys in the write form
 _ALAN_ADLARI = ((V.PROJECTS, ("PROJECT", "STATUS")), (V.REPORTS, ("GROUP", "STATUS")), (V.STAFF, ("SPECIALTY", "STATUS")),
@@ -289,7 +290,7 @@ def tara(vault_ofis, now, eski_gun=DEFAULT_ESKI_GUN, cfg="tr"):
     v = ozet._veri
     is_notlari = {_anahtar_ad(n["ad"]) for n in notes if n["aile"] == V.JOBS}
     sinir = now - timedelta(days=eski_gun)
-    sunucu = {_klasor(a) for a in SUNUCU_AILELERI}
+    sunucu = set(SUNUCU_AILELERI)  # not canon() of every spelling: that counted as reading an old name
     hafiza_son = names.spellings(names.NOTE_PREFIXES, names.NOTE_PREFIXES.MEMORY)  # -hafiza, -memory
 
     for n in notes:

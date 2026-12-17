@@ -10,10 +10,15 @@ brings you their questions and results. The server proves every piece of work wi
 it calls the work done, sends code changes to independent reviewers, and keeps every job, question, answer and report
 as a note in your Obsidian vault.
 
+Claude Code is Claude working on your Mac: it reads and changes the files in the folders you give it. The office lets
+you hand work to several such projects from one chat: you say what you want and make the decisions; the office spreads
+the work, proves it and keeps the record.
+
 It is a local Python server (standard library only) plus a single web page with a 3D view of the office.
 
 **Needs:** macOS · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 or newer, logged in (a Max plan is the
-realistic minimum) · a folder in an Obsidian vault. **Status: experimental** — one person's working tool, shared as it is.
+realistic minimum) · a folder for the notes, ideally inside an Obsidian vault (the Obsidian app itself is optional).
+**Status: experimental** — one person's working tool, shared as it is.
 
 **See it first, without installing anything.** The page has a demo office with fake data; it needs no server, no
 Claude and no settings:
@@ -23,19 +28,14 @@ git clone https://github.com/denizaydogdu/office.git && cd office
 python3 -m http.server 8000 --directory web
 ```
 
-Then open <http://127.0.0.1:8000/?demo=1&dil=en>. The **TR | EN** switch at the top left changes the language,
-including the demo's projects, jobs, cards and chat.
+Then open <http://127.0.0.1:8000/?demo=1&dil=en> (`dil` = language). The **TR | EN** switch at the top left changes
+the language, including the demo's projects, jobs, cards and chat.
 
-> **Language:** the commands, settings keys, vault folders and job states are English. The office's display language is
-> `language` in `office.json`: `en` (the installer's default) or `tr` (Settings › General › Language). With `en`, the
-> **page**, the **CEO's replies**, **every notice the server sends the CEO** (jobs, workflows, managers, the morning
-> summary, the end-of-day review, model cards, Ar-Ge, Yakala, schedules, the server room, the Video Studio, ...), the
-> **prompts of the project sessions and reviewers**, the role instructions in [`roles/`](roles) and the CEO's own rules
-> are English. The demo office (`?demo=1`) shows all its data in the page's language.
-> The **notes and reports the server writes into Obsidian** follow the language too (a Turkish office's notes are
-> unchanged); quoted project text, frontmatter keys and status codes stay as written.
-> **Still Turkish for now:** most code identifiers; code comments and the developer docs
-> are English.
+> **Language:** the installer asks for the language first: `en` (English, the default) or `tr` (Turkish). You can
+> change it later on Settings › General › Language. It sets the language of the page, the CEO's replies, the notices
+> and the notes: with `tr` they are Turkish. The commands, the settings keys, the folder names inside `Office/` and the
+> job statuses stay English; a few file names are still Turkish (e.g. `test/hepsi.py`). Code comments and the
+> developer docs are English.
 
 ## Contents
 
@@ -48,6 +48,8 @@ including the demo's projects, jobs, cards and chat.
 - [Install and first run](#install-and-first-run)
 - [Adding projects (the Settings tab)](#adding-projects-the-settings-tab)
 - [Daily use](#daily-use)
+- [Updating](#updating)
+- [Uninstall](#uninstall)
 - [Privacy and safety](#privacy-and-safety)
 - [Configuration reference](#configuration-reference)
 - [Running the tests](#running-the-tests)
@@ -61,7 +63,7 @@ including the demo's projects, jobs, cards and chat.
 
 A 70-second tour of the demo office: [office-demo.mp4](docs/screenshots/office-demo.mp4).
 
-All three show the demo office (`?demo=1`: fake data, no backend calls) in Turkish and in English (`?dil=en`).
+All of them show the demo office (`?demo=1`: fake data, no backend calls) in Turkish and in English (`?dil=en`).
 
 **The 3D office** — every project a team bay, every job a robot at a desk, the staff rooms and the common areas
 (the tea corner, the canteen, the game room) around them:
@@ -247,6 +249,19 @@ robot at a desk. Around it:
 
 ## Requirements
 
+**Before you start.** Type the commands in this README in the **Terminal** app (Applications › Utilities). On a new Mac
+the first `git` or `python3` command opens Apple's "Command Line Developer Tools" installer: click **Install**, wait
+until it finishes, then run the command again. Install Claude Code with the command on <https://code.claude.com>.
+Then check both versions:
+
+```sh
+claude --version     # 2.1.322 or newer
+python3 --version    # 3.9 or newer
+```
+
+`command not found` means the program is not installed, or it is installed but not on your `PATH` (the folders the
+Terminal looks in for commands). Right after installing, open a new Terminal window and try again.
+
 - **macOS.** Autostart uses a launchd LaunchAgent, and parts of the server use macOS commands. Other systems are not
   supported.
 - **Python 3.9 or newer**, standard library only: the office itself needs nothing from `pip`. The one exception is the
@@ -273,7 +288,9 @@ your own login; it never reads, stores or forwards your Claude login or its toke
 - **Usage.** Ofis runs several sessions at once (the CEO, up to three jobs, reviewers, daily Ar-Ge runs). Anthropic
   states that Pro and Max usage limits assume ordinary, individual use, so a busy office reaches your plan's limits
   quickly. A Max plan is the realistic minimum. For heavy use you can run jobs on your own API key instead
-  ([the API credit](#optional-the-api-credit), off by default), which Anthropic bills to you.
+  ([the API credit](#optional-the-api-credit), off by default), which Anthropic bills to you. If `claude` is logged in
+  to an Anthropic Console account, the dollars the page shows are real charges, not only an "API equivalent". The CEO
+  runs on your Claude Code default model.
 - **Claude Code versions.** Ofis uses Claude Code background sessions (`claude --bg`, `claude agents`, `claude stop`).
   A Claude Code update can change them and break Ofis until it is adapted.
 
@@ -327,15 +344,19 @@ git clone https://github.com/denizaydogdu/office.git
 cd office
 ```
 
-Then one command does steps 1–3 and 6 below. It asks the language first (English by default, or Turkish), then the paths and
-the two names (`Owner` and `Office` by default in English), creates the folders and offers to start the server; an
-existing `office.json` is personal and never overwritten:
+If you already cloned it for the demo, skip this and just `cd office`.
+
+Then run one command. It asks the language first (English by default, or Turkish), then the paths and the two names
+(`Owner` and `Office` by default in English), creates the folders and offers to start the server; an existing
+`office.json` is personal and never overwritten:
 
 ```sh
 bash install.sh
 ```
 
-Steps 4 and 5 (trusting the folders and the permissions) are yours either way. Or by hand, inside the clone:
+The script does steps 1–3 and 6 below. Steps 4, 5 and 7 are yours, before your first chat message. If the script
+started the server in this terminal (its default), open a second Terminal window for them and `cd` into the clone
+there. Or do steps 1–7 by hand, in order, inside the clone:
 
 1. Create your settings file:
 
@@ -367,28 +388,52 @@ Steps 4 and 5 (trusting the folders and the permissions) are yours either way. O
    The Ar-Ge folder does not need to be a git repository.
 
 4. Trust the folders in Claude Code. Claude Code refuses a background session in a folder you have not trusted, so run
-   `claude` once in each folder and accept the trust prompt: this repository (the CEO runs here), the Ar-Ge folder, and
-   later every project folder you add.
+   `claude` once in each folder, accept the trust prompt, then type `/exit`: this repository (the CEO runs here), the
+   Ar-Ge folder, and later every project folder you add.
 
    ```sh
-   claude                       # in this repository: accept the trust prompt, then exit
-   cd ~/ofis-arge && claude     # the same in the Ar-Ge folder
+   claude                       # in this repository: accept the trust prompt, then type /exit
+   cd ~/ofis-arge && claude     # the Ar-Ge folder: accept the trust prompt, then type /exit
+   cd -                         # back to this repository
    ```
 
    A job for an untrusted folder is not lost: it stays queued and starts by itself once you accept the prompt.
 
 5. Let the sessions work without you at the keyboard. The CEO and the jobs are background sessions: nobody is there
    to answer a permission prompt, so a session that hits one just waits (the page shows *waiting for permission*). The
-   author runs Claude Code in **auto mode**, set once in `~/.claude/settings.json`:
+   office does not change Claude Code's permission mode: the CEO and every job use your own Claude Code permission
+   settings. The author uses **auto mode**: sessions work without asking you, and Claude Code's own safety check still
+   stops risky actions.
 
-   ```json
-   { "permissions": { "defaultMode": "auto" } }
+   The simplest place for it is `~/.claude/settings.json`. Note that this file applies to **every** Claude Code session
+   on this Mac, not only the office's. If the file does not exist yet, this creates it (and changes nothing if it
+   exists):
+
+   ```sh
+   test -f ~/.claude/settings.json || echo '{ "permissions": { "defaultMode": "auto" } }' > ~/.claude/settings.json
    ```
 
-   The office still gives every job session its own deny rules and runs its guard hook in this folder
-   ([Privacy and safety](#privacy-and-safety)). Without auto mode, allow at least `Bash(python3 bin/office.py:*)` and
-   Read/Edit/Write on your `vault_folder` in this folder's `.claude/settings.local.json`, and in each project what its
-   jobs need.
+   If it already exists, open it (`open -a TextEdit ~/.claude/settings.json`) and add `"defaultMode": "auto"` inside
+   its `"permissions"` block (add that block if there is none; mind the commas between entries).
+
+   Narrower: put the same `{ "permissions": { "defaultMode": "auto" } }` into `.claude/settings.local.json` inside this
+   repository and inside each project folder; it then applies only there.
+
+   Without auto mode, the CEO needs at least these rules in this repository's `.claude/settings.local.json` (the paths
+   are the default vault; use yours; an `Edit` rule also covers writing new files):
+
+   ```json
+   { "permissions": { "allow": [
+       "Bash(python3 bin/office.py:*)", "Bash(claude agents:*)", "Edit(./state/drafts/**)",
+       "Read(~/Documents/Obsidian Vault/**)", "Edit(~/Documents/Obsidian Vault/Office/**)",
+       "Edit(~/Documents/Obsidian Vault/log.md)", "Edit(~/Documents/Obsidian Vault/index.md)" ] } }
+   ```
+
+   Each project folder then needs what its jobs do (e.g. its test command and editing its files). Auto mode is the
+   simpler way.
+
+   Either way, the office still gives every job session its own deny rules and runs its guard hook in this folder
+   ([Privacy and safety](#privacy-and-safety)).
 
 6. Start the server:
 
@@ -409,24 +454,26 @@ Steps 4 and 5 (trusting the folders and the permissions) are yours either way. O
    The autostarted server logs to `~/Library/Logs/office/server.log`. Run `install` again after `claude` or `codex` move
    or your `PATH` changes.
 
-7. Open `http://127.0.0.1:8800`, add a project on the **Settings** tab and say hello to the CEO in the chat. The first
-   message starts the CEO session. A good first request: *"In project blog, list the TODO comments in src/ and tell me
+7. Open `http://127.0.0.1:8800` and add a project on the **Settings** tab. If its card shows a trust command for
+   the folder (`cd <folder> && claude`), run it once, accept the prompt, then type `/exit`. Then say hello to the CEO in
+   the chat. The first message starts the CEO session. A good first request: *"In project blog, list the TODO comments in src/ and tell me
    what they say."* The CEO adds a small read-only job; you see it on the **Jobs** tab, and its result comes back in the
    chat. A request for a new feature first gets three short questions: who needs it, how we will know it worked, and
    what is out of scope.
 
 ### Optional: the API credit
 
-By default every Claude session runs on your Claude subscription. With `api_credit` the office can run jobs (and, if
-you choose it as the default, the CEO, the managers and the reviewers' Claude calls) on prepaid Anthropic API credit
-instead — real money, shown apart from subscription usage. It needs three things the repository cannot set up for
-you:
+By default every Claude session runs on the account `claude` is logged in to (your subscription or a Console account).
+With `api_credit` the office can run jobs (and, if you choose it as the default, the CEO, the managers and the
+reviewers' Claude calls) on prepaid Anthropic API credit instead — real money, shown apart from subscription usage. It
+needs three things the repository cannot set up for you:
 
-1. A Python virtual environment with the Claude Agent SDK (the SDK needs a newer Python than the office; see its
-   documentation):
+1. A Python virtual environment with the Claude Agent SDK. The SDK needs Python 3.10 or newer, but macOS's own
+   `python3` is 3.9 (check with `python3 --version`); `brew install python@3.12` ([Homebrew](https://brew.sh)) gives
+   you a newer one:
 
    ```sh
-   python3 -m venv ~/.venvs/claude-sdk
+   python3.12 -m venv ~/.venvs/claude-sdk
    ~/.venvs/claude-sdk/bin/pip install claude-agent-sdk
    ```
 
@@ -441,10 +488,11 @@ you:
    [`docs/developer/security.md`](docs/developer/security.md) for what protects it and what does not. A key of a
    dedicated Console workspace with a low monthly spend limit is the safest choice.
 
-3. The `api_credit` block in `office.json`: `enabled: true`, `python` = the venv's python
-   (`~/.venvs/claude-sdk/bin/python`), `total_usd` = the credit you bought and `expires` (optional) — the page shows an
-   **estimate** of what is left, since no API returns the balance. `default` (`subscription` or `api`) is what a new
-   job uses; a queued job can be switched on the page. A job whose credit cannot cover it starts on the subscription.
+3. One key by hand in `office.json`: `api_credit.python` = the venv's python, `~/.venvs/claude-sdk/bin/python` (the
+   example's `~/EDIT-ME/…` placeholder does not work). Everything else is on **Settings › Payment**: the on/off
+   switch, the default for new jobs (subscription or API; a queued job can be switched on the page), the credit you
+   bought (`total_usd`) and when it expires — the page shows an **estimate** of what is left, since no API returns the
+   balance. A job whose credit cannot cover it starts on the subscription.
 
 This path is newer and less tested than the subscription path; start with a small credit.
 
@@ -517,7 +565,9 @@ it adds one review job whose suggestions go into `Office/EndOfDay/`; code fixes 
 at API list prices and budgets are usage caps. Optionally, the top bar can show your plan's 5-hour and weekly usage
 limits and warn the CEO at 80 % and 95 % (`plan_limits`, on in the example; `warn` sets the thresholds). Claude Code
 hands these numbers only to a statusline command, so set `bin/statusline.py` as yours in `~/.claude/settings.json`
-(it saves them to `~/.claude/ofis/limitler.json`, private to you, and shows `5h 42% · week 18%`):
+(it saves them to `~/.claude/ofis/limitler.json`, private to you, and shows `5h 42% · week 18%`). Add this key inside
+the top-level `{}` of `~/.claude/settings.json`, and replace `/path/to/office` with the full path of the clone (`pwd`
+in it prints it):
 
 ```json
 "statusLine": { "type": "command", "command": "python3 /path/to/office/bin/statusline.py" }
@@ -529,6 +579,46 @@ Until the file exists the pill stays hidden; the office only reads it.
 **Obsidian.** Job notes, decisions (`Office/Decisions/`), reports and the scorecard are all plain Markdown with
 `[[wikilinks]]`; links on the page open them in Obsidian. Notes the server writes are for reading — change state only
 through the page or the CEO.
+
+**Stopping work.** To stop a job, ask the CEO in the chat ("cancel the blog job"). To stop the server, press Ctrl-C in
+its terminal, or run `python3 bin/autostart.py uninstall` if it starts at login. `claude agents` lists the background
+sessions (the office's are named `office-…`), and `claude stop <id>` stops one.
+
+## Updating
+
+Inside the clone:
+
+```sh
+git pull
+```
+
+Then restart the server: press Ctrl-C in its terminal and run `python3 bin/server.py` again, or, if it starts at
+login, run `python3 bin/autostart.py install` again (it reloads the server). Your `office.json`, the `state/` folder and
+your notes stay as they are, and the CEO picks up its new instructions by itself.
+
+## Uninstall
+
+The office keeps most of what it needs inside the clone. To remove everything, in this order:
+
+1. Stop the server: `python3 bin/autostart.py uninstall` if it starts at login (this removes its file in
+   `~/Library/LaunchAgents/`), otherwise Ctrl-C in its terminal.
+2. Stop the office's background sessions: `claude agents` lists them (named `office-…`), `claude stop <id>` stops
+   one.
+3. If you added the usage pill's `statusLine` entry to `~/.claude/settings.json` (or its line to your own statusline
+   script), remove it. If you turned on auto mode only for the office, remove `"defaultMode": "auto"` there too.
+4. Delete the clone, the Ar-Ge folder (`~/ofis-arge` by default), the saved usage limits and the autostart log:
+
+   ```sh
+   rm -rf ~/ofis-arge ~/.claude/ofis ~/Library/Logs/office    # then delete the clone folder itself
+   ```
+
+5. Your notes: keep or delete the vault's `Office/` folder and the `log.md` and `index.md` at the vault's top level
+   (look inside the last two first if your vault had files with these names before).
+6. If you stored an API key for the API credit, remove it from the Keychain:
+
+   ```sh
+   security delete-generic-password -a anthropic -s anthropic-api-key
+   ```
 
 ## Privacy and safety
 
@@ -669,14 +759,13 @@ for something.
 
 While `office.json` is broken, the guard hook also blocks the tool calls of Claude Code sessions in this folder.
 
-**The CEO still follows old rules.** A running CEO session keeps the `CLAUDE.md` it started with. After you change
-`CLAUDE.md`, run:
+**The CEO still follows old rules.** Nothing to do after an update or an edit of `CLAUDE.md`: the office notices the
+change and the next message to the CEO starts a fresh session with a handoff note. To force a fresh session anyway
+(for example after you changed something else it reads only at start), run:
 
 ```sh
 python3 bin/office.py ceo-renew
 ```
-
-The next message to the CEO then starts a fresh session with a handoff note.
 
 **Where to look.** `python3 bin/office.py status` prints the job table. The server's errors and important events are in
 `Office/Server/Errors-<YYYY-MM>.md` in your vault, and in the terminal or `~/Library/Logs/office/server.log`.

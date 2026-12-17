@@ -160,6 +160,48 @@ class CeoTest(unittest.TestCase):
         self.assertTrue(self.ctl.drain_once())
         self.assertEqual(self.mutating_calls()[-1][-1], R("[Sahip · ofis sayfası]\nbir"))
 
+    def test_a_notice_does_not_start_the_ceo_before_the_owners_first_message(self):
+        # a new office: no CEO session was ever recorded. The server's first morning summary must not start one on its
+        # own (usage the owner did not ask for; in a folder Claude does not trust yet, an error as the first thing seen)
+        self.assertEqual(self.ctl.enqueue("[Office · system]\nMorning summary ready", "sabah-1"), "queued")
+        self.assertFalse(self.ctl.drain_once())
+        self.t += 60
+        self.assertFalse(self.ctl.drain_once())
+        self.assertEqual(self.mutating_calls(), [])
+        self.assertEqual(self.ctl.enqueue("[Office · system]\nMorning summary ready (day 2)", "sabah-2"), "queued")
+        self.assertEqual(self.ctl.deliver("[Owner · office page]\nhello"), "queued")  # never overtakes at once
+        self.assertTrue(self.ctl.drain_once())  # the owner's first message goes first, before the waiting notices
+        self.assertEqual(self.mutating_calls()[0][:3], ["--bg", "--name", "ofis-ceo"])
+        self.assertEqual(self.mutating_calls()[0][-1], R("[Owner · office page]\nhello"))
+        self.assertEqual([i["id"] for i in self.ctl.queue()], ["sabah-1", "sabah-2"])  # then the notices, in order
+        self.assertTrue(self.ctl.ever_started())
+
+    def test_a_start_whose_launch_line_was_not_recognised_still_counts_as_started(self):
+        self.fake.flag("no-agent-on-start")
+        self.ctl.deliver("[Owner · office page]\nhello")
+        with open(os.path.join(self.durum, "ceo.json")) as f:
+            record = json.load(f)
+        record.pop("short_id", None)  # as if claude printed a line the office did not recognise
+        with open(os.path.join(self.durum, "ceo.json"), "w") as f:
+            json.dump(record, f)
+        self.assertTrue(self.ctl.ever_started())
+
+    def test_a_notice_waits_not_for_a_ceo_whose_start_is_not_listed_yet(self):
+        self.fake.flag("no-agent-on-start")
+        self.ctl.deliver("[Owner · office page]\nhello")  # started; only the short id is known so far
+        self.assertIsNone(self.ctl.session_id())
+        self.assertEqual(self.ctl.enqueue("[Office · system]\nMorning summary ready", "sabah-1"), "queued")
+        self.t += 60
+        self.ctl.drain_once()
+        self.assertEqual(len(self.mutating_calls()), 2)  # the notice went on (start, then the notice's delivery)
+
+    def test_a_notice_still_wakes_a_ceo_that_has_run_before(self):
+        self.record()
+        self.fake.set_agents([fakes.agent("ofis-ceo", self.root, SID, "idle")])
+        self.assertEqual(self.ctl.enqueue("[Office · system]\nMorning summary ready", "sabah-1"), "queued")
+        self.assertTrue(self.ctl.drain_once())
+        self.assertEqual(self.mutating_calls()[-1], ["--bg", "--resume", SID, R("[Office · system]\nMorning summary ready")])
+
     def test_queue_survives_restart(self):
         self.record()
         self.fake.set_agents([fakes.agent("ofis-ceo", self.root, SID, "busy")])

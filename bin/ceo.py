@@ -213,7 +213,7 @@ class CeoController(Channel):
             ids.append(sid)
         if ids:
             record["session_ids"] = ids[-MAX_IDS:]
-        for key in ("yenilemeler", "baslangic", "devir_kimlikleri", "talimat_ozeti") + SDK_KEYS:
+        for key in ("yenilemeler", "baslangic", "devir_kimlikleri", "talimat_ozeti", "basladi") + SDK_KEYS:
             if key not in record and key in old:
                 record[key] = old[key]
         os.makedirs(os.path.dirname(self.id_file), exist_ok=True)
@@ -496,7 +496,10 @@ class CeoController(Channel):
         self.start_args = ["--append-system-prompt", ceo_system_prompt(self.sahip_adi(), self.dil())]
         before = self._read_record()
         ozet = talimat_ozeti(self.root)  # read before the start: the new session reads this CLAUDE.md (or a newer one)
-        warning = self._launch(text)
+        try:
+            warning = self._launch(text)
+        finally:  # also when the launch timed out or its line was not recognised: the CEO may run now
+            self._update_record(basladi=True)
         if ozet is not None:
             self._update_record(talimat_ozeti=ozet)
         for path in _yenile_yollari(self.durum_dir):  # a fresh session reads the current CLAUDE.md: a forced rotation is done
@@ -628,6 +631,22 @@ class CeoController(Channel):
 
     def deliver(self, text):
         return super().deliver(with_reminder(text, self.sahip_adi(), self.dil()))
+
+    def ever_started(self):
+        """True once the CEO was ever started: a recorded id (also after ceo-renew or a rotation), a short id not
+        resolved yet, or `basladi`, written by every start attempt (also one whose launch line was not recognised or
+        that timed out)."""
+        record = self._read_record()
+        return bool(self.known_ids() or record.get("short_id") or record.get("basladi"))
+
+    def _next(self, items):
+        """Channel._next, except in a new office: until the CEO was ever started, the server's own notices (queued
+        with a key: the morning summary, a health check) never start it by themselves — that would spend the owner's
+        usage before they said a word and, in a folder Claude does not trust yet, show an error as the first thing they
+        see. The owner's first message (queued without a key) goes first; the notices follow it, oldest first."""
+        if self.ever_started():
+            return items[0]
+        return next((i for i in items if not i.get("keyed")), None)
 
     def enqueue(self, text, key):
         return super().enqueue(with_reminder(text, self.sahip_adi(), self.dil()), key)

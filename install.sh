@@ -14,7 +14,8 @@
 #   2. The Ar-Ge (research) working folder (projects.arge.path)
 #   3. The name the office calls you (owner_name, 1-40 characters)
 #   4. The office name shown on the page (office_name, 1-40 characters)
-# At the end: reminds you to trust the folders in Claude Code and starts the server.
+# At the end: lists the two steps left for you (trust the folders in Claude Code, let the sessions work unattended)
+# and offers to start the server.
 
 set -u
 
@@ -56,23 +57,23 @@ t "------------" "-------------"
 # --- requirements ---
 if ! command -v python3 >/dev/null 2>&1; then
   t "ERROR: python3 was not found. Python 3.9 or newer is required (README: Requirements)." \
-    "HATA: python3 bulunamadı. Python 3.9 ya da üstü gerekli (README: Gereksinimler)."
+    "HATA: python3 bulunamadı. Python 3.9 ya da üstü gerekli (README.tr.md: Gereksinimler)."
   exit 1
 fi
 if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)'; then
   t "ERROR: python3 is $(python3 -V 2>&1 | cut -d' ' -f2); Python 3.9 or newer is required (README: Requirements)." \
-    "HATA: python3 sürümü $(python3 -V 2>&1 | cut -d' ' -f2); Python 3.9 ya da üstü gerekli (README: Gereksinimler)."
+    "HATA: python3 sürümü $(python3 -V 2>&1 | cut -d' ' -f2); Python 3.9 ya da üstü gerekli (README.tr.md: Gereksinimler)."
   exit 1
 fi
 if [ "$(uname -s)" != "Darwin" ]; then
   t "WARNING: this is not macOS. The office is built and tested on macOS; login autostart (launchd) is macOS only." \
-    "UYARI: bu bilgisayar macOS değil. Ofis macOS'ta yazılıp sınandı; oturum açılışında başlatma (launchd) yalnız macOS'ta var."
+    "UYARI: bu bilgisayar macOS değil. Ofis macOS'ta yazılıp sınandı; Mac'e her girişte başlatma (launchd) yalnız macOS'ta var."
 fi
 if ! command -v claude >/dev/null 2>&1; then
   t "WARNING: the 'claude' command is not on PATH. The CEO session and jobs cannot start;" \
     "UYARI: 'claude' komutu PATH'te değil. CEO oturumu ve işler başlamaz;"
   t "         install Claude Code and put 'claude' on PATH (README: Requirements)." \
-    "         Claude Code'u kurup 'claude' komutunu PATH'e ekle (README: Gereksinimler)."
+    "         Claude Code'u kurup 'claude' komutunu PATH'e ekle (README.tr.md: Gereksinimler)."
 fi
 
 # --- office.json ---
@@ -213,18 +214,21 @@ done
 # --- Claude Code trust ---
 echo
 t "Log in to Claude Code if you have not: run claude, then /login (your Claude subscription, or an Anthropic Console account; README: Connecting Claude)." \
-  "Claude Code'a giriş yapmadıysan: claude çalıştır, sonra /login (Claude aboneliğin ya da bir Anthropic Console hesabı; README: Claude'u bağlamak)."
+  "Claude Code'a giriş yapmadıysan: claude çalıştır, sonra /login (Claude aboneliğin ya da bir Anthropic Console hesabı; README.tr.md: Claude'u bağlamak)."
 echo
-t "One last manual step: tell Claude Code to trust the folders." \
-  "Son bir elle yapılan adım: klasörleri Claude Code'a güvenilir tanıtmak."
-t "Claude Code does not start a session in a folder it does not trust; once per folder:" \
-  "Claude Code güvenmediği bir klasörde oturum başlatmaz; her klasörde bir kez:"
+t "Two steps are left for you, before your first chat message (in a second Terminal window if the server runs here):" \
+  "İlk sohbet mesajından önce iki adım sana kalıyor (sunucu bu terminalde çalışıyorsa ikinci bir Terminal penceresinde):"
 echo
-t "  cd \"$KLASOR\" && claude     # this repository (the CEO works here), then exit" \
-  "  cd \"$KLASOR\" && claude     # bu depo (CEO burada çalışır), sonra çık"
+t "1) Trust the folders in Claude Code. It does not start a session in a folder it does not trust; once per folder," \
+  "1) Klasörleri Claude Code'a güvenilir tanıt. Claude Code güvenmediği bir klasörde oturum başlatmaz; her klasörde"
+t "   run claude, accept the trust prompt, then type /exit:" \
+  "   bir kez claude çalıştır, güven sorusunu onayla, sonra /exit yaz:"
+echo
+t "  cd \"$KLASOR\" && claude     # this repository (the CEO works here), then /exit" \
+  "  cd \"$KLASOR\" && claude     # bu depo (CEO burada çalışır), sonra /exit"
 if [ -n "$ARGE_YOL" ]; then
-  t "  cd \"$ARGE_YOL\" && claude    # the Ar-Ge folder, then exit" \
-    "  cd \"$ARGE_YOL\" && claude    # Ar-Ge klasörü, sonra çık"
+  t "  cd \"$ARGE_YOL\" && claude    # the Ar-Ge folder, then /exit" \
+    "  cd \"$ARGE_YOL\" && claude    # Ar-Ge klasörü, sonra /exit"
 fi
 echo
 t "A job in a folder that is not trusted yet is not lost: it waits in the queue and starts once you accept." \
@@ -232,16 +236,20 @@ t "A job in a folder that is not trusted yet is not lost: it waits in the queue 
 t "The same holds for every project folder you add later (the Settings tab shows the command)." \
   "Sonradan eklediğin her proje klasörü için de aynısı geçerli (Ayarlar sekmesi komutu gösterir)."
 echo
-t "Background sessions cannot answer a permission prompt; let them work unattended (README: Install, step 5)." \
-  "Arka plan oturumları izin sorusunu cevaplayamaz; gözetimsiz çalışabilmelerini sağla (README: Kurulum, 5. adım)."
+t "2) Let the sessions work unattended: background sessions cannot answer a permission prompt (README: Install, step 5)." \
+  "2) Oturumların gözetimsiz çalışabilmesini sağla: arka plan oturumları izin sorusunu cevaplayamaz (README.tr.md: Kurulum ve ilk çalıştırma, 5. adım)."
 
 # --- server ---
 GUNLUK="$(python3 -c 'import sys; sys.path.insert(0, "bin"); import autostart, names; print(names.AUTOSTART_LOG_DIR + "/" + autostart.LOG_NAME)')"
 echo
+t "Choice 1 takes this terminal: do the two steps above in a second window." \
+  "1. seçenek bu terminali meşgul eder: yukarıdaki iki adımı ikinci bir pencerede yap."
 t "How should the server start?" "Sunucu nasıl başlasın?"
 t "  1) Now, in this terminal    (Ctrl-C stops it)" "  1) Şimdi, bu terminalde   (kapatmak için Ctrl-C)"
 t "  2) At login                 (macOS launchd; log: $GUNLUK)" \
-  "  2) Oturum açılışında       (macOS launchd; günlüğü $GUNLUK)"
+  "  2) Mac'e her girişte       (macOS launchd; günlüğü $GUNLUK)"
+t "                              (a vault under ~/Documents or iCloud needs Full Disk Access: README, Troubleshooting)" \
+  "                             (~/Documents ya da iCloud'daki bir Obsidian klasörü Tam Disk Erişimi ister: README.tr.md, Sorun giderme)"
 t "  3) Do not start it — I will start it myself" "  3) Başlatma — kendim başlatacağım"
 SECIM="$(sor "$(t 'Choice (1): ' 'Seçim (1): ')" '1')"
 case "$SECIM" in
@@ -251,7 +259,7 @@ case "$SECIM" in
       python3 bin/autostart.py status
       echo
       t "The server starts at login; page: http://127.0.0.1:8800" \
-        "Sunucu oturum açılışında başlar; sayfa: http://127.0.0.1:8800"
+        "Sunucu Mac'e her girişte başlar; sayfa: http://127.0.0.1:8800"
     else
       t "WARNING: autostart could not be installed; start the server yourself: python3 bin/server.py" \
         "UYARI: otomatik başlatma kurulamadı; sunucuyu kendin başlat: python3 bin/server.py"

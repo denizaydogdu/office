@@ -142,7 +142,14 @@ class PostOfficeTest(unittest.TestCase):
         self.po.process_inbox()
         self.assertTrue(any("blog job stuck:" in n for n in self.ceo_queue()), self.ceo_queue())
 
+    def ceo_ran_before(self):
+        # a job runs only after the CEO added it: the CEO has been started (a new office's notices wait: test_ceo)
+        os.makedirs(self.durum, exist_ok=True)
+        with open(os.path.join(self.durum, "ceo.json"), "w", encoding="utf-8") as f:
+            json.dump({"basladi": True}, f)
+
     def test_the_notice_is_delivered_by_starting_the_ceo(self):
+        self.ceo_ran_before()
         self.running_job()
         self.report("bitti", "Tamam.")
         self.po.tick()
@@ -258,6 +265,7 @@ class PostOfficeTest(unittest.TestCase):
         self.assertEqual(len(self.ceo_queue()), 1)
 
     def test_notice_already_delivered_is_not_queued_again_after_restart(self):
+        self.ceo_ran_before()
         self.running_job()
         msg_id = self.report("bitti", "Tamam.")
         path = os.path.join(self.durum, names.STATE_DIRS.INBOX, msg_id + ".json")
