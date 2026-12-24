@@ -197,6 +197,12 @@ def options_of(sdk, req, state, command):
         extra["effort"] = req["effort"]
     if req.get("danisman"):
         extra["advisor"] = req["danisman"]
+    if req.get("hafif"):  # launch.light_options; a request written before it runs as before
+        extra["strict-mcp-config"] = None
+        if req.get("mcp"):
+            extra["mcp-config"] = req["mcp"]
+        if not req.get("skiller"):
+            extra["disable-slash-commands"] = None
     kw = {"cwd": req["cwd"], "model": req.get("model") or None, "permission_mode": req.get("izin_modu") or None,
           "system_prompt": {"type": "preset", "preset": "claude_code", "append": req["ek_sistem"]},
           "disallowed_tools": list(req.get("yasak_araclar") or []),

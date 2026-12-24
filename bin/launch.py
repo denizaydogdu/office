@@ -24,6 +24,8 @@ The office normally starts jobs with `bin/office.py add` (a `queued` job note in
   under both command files, office.py and ofis.py: DENIED_COMMANDS), and the EnterWorktree tool (the
   contract forbids creating a worktree), and the macOS `security` command (KEYCHAIN_DENY: the API credit's key is in
   the Keychain; a text rule, see docs/developer/security.md for what it does not cover).
+  A session starts light (LIGHT_DENY, light_options): without the tools no job uses, the skill list and the owner's MCP
+  servers, which took about half of every session's first context (measured 2026-12-24).
   session_flags() builds these options once; the post office passes the same ones (resume_flags) on every resume,
   with the job's model, effort and permission mode, and — only for arm B of a running advisor pilot, a tier with a
   mapped advisor, or a hard job under `hard_job_advisor` (bin/danisman.py advisor_for, from the server record and the
@@ -585,6 +587,45 @@ def deny_rules(vault_ofis=None):
 KEYCHAIN_DENY = ["Bash(security:*)", "Bash(/usr/bin/security:*)", "Bash(security *)", "Bash(/usr/bin/security *)"]
 
 
+# Tools no job session needs: nobody is at the screen, and the office itself plans, schedules and reviews. Their
+# definitions alone took about 10,000 tokens of every session (51 jobs measured, 2026-12-24: one Skill call in all).
+LIGHT_DENY = ["Workflow", "ScheduleWakeup", "AskUserQuestion", "ListAgents", "ReportFindings"]
+OWN_SKILLS = (os.path.join(".claude", "skills"), os.path.join(".claude", "commands"))
+FETCH = "fetch"  # the owner's web page reader (MCP), kept for the research project
+
+
+def _fetch_server(config=None):
+    """The owner's own `fetch` MCP server as an --mcp-config JSON, "" when there is none. Only a plain local command:
+    an environment, headers, arguments or an address may hold a secret, and a command line is readable by every process."""
+    try:
+        with open(config or claude_config_path(), encoding="utf-8") as f:
+            server = json.load(f)["mcpServers"][FETCH]
+        command = server["command"]
+        if not isinstance(command, str) or not command or any(server.get(k) for k in server if k not in ("type", "command")):
+            return ""
+        return json.dumps({"mcpServers": {FETCH: {"type": "stdio", "command": command}}}, ensure_ascii=False)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+
+
+def keeps_skills(cfg, project, job_name=None, durum_dir=None):
+    """True when the job's session keeps the skill list: the registered project folder has skills or commands of its own,
+    or the job is the prompt audit (its brief uses one). The same answer at the start and on every resume."""
+    rec = (records.load(durum_dir, job_name) or {}) if job_name and durum_dir else {}
+    if rec.get(names.RECORD_KEYS.PROMPT_AUDIT):
+        return True
+    entry = ((cfg or {}).get(names.CONFIG.PROJECTS) or {}).get(project)
+    path = entry.get(names.CONFIG.PROJECTS.PATH) if isinstance(entry, dict) else None
+    return isinstance(path, str) and any(os.path.isdir(os.path.join(os.path.expanduser(path), d)) for d in OWN_SKILLS)
+
+
+def light_options(project, skiller=False):
+    """{hafif, mcp, skiller}: a job session loads none of the owner's MCP servers (also none set up for one project) and,
+    unless keeps_skills, no skill list. The research project keeps the page reader."""
+    import arge  # lazy: only its project name is needed
+    return {"hafif": True, "mcp": _fetch_server() if project == arge.PROJE else "", "skiller": bool(skiller)}
+
+
 BG_SETTINGS = '{"worktree": {"bgIsolation": "none"}}'
 LIMIT_HOOK = os.path.join(ROOT, "bin", "sinir_kancasi.py")
 
@@ -618,20 +659,23 @@ ADVISOR_VALUE = re.compile(r"(?:opus|sonnet|fable|claude-[a-z0-9][a-z0-9.-]{1,60
 
 
 def session_parts(project, session, model=None, effort=None, permission_mode=None, vault_ofis=None, tier=None,
-                  duyurular=None, kurallar=None, rol=None, dersler=None, danisman=None, dosyalar=False):
+                  duyurular=None, kurallar=None, rol=None, dersler=None, danisman=None, dosyalar=False, skiller=False):
     """The options every start and every resume of a project session carries, as values: {model, effort, danisman,
-    izin_modu, ayarlar (--settings), yasak_araclar (--disallowedTools), ek_sistem (--append-system-prompt)}.
+    izin_modu, ayarlar (--settings), yasak_araclar (--disallowedTools), ek_sistem (--append-system-prompt)} and
+    light_options (skiller: keeps_skills).
     session_flags() turns them into claude's arguments; the API credit's runner (bin/sdk_kosucu.py) passes the very
     same values to the Agent SDK, so both billing routes run under one contract, one deny list and one hook."""
     if danisman and not ADVISOR_VALUE.fullmatch(danisman):
         raise Refused(f"invalid advisor model: {danisman!r}")
-    return {"model": model or "", "effort": effort or "", "danisman": danisman or "",
+    light = light_options(project, skiller)
+    return {"model": model or "", "effort": effort or "", "danisman": danisman or "", **light,
             "izin_modu": permission_mode or "",
             # The owner's decision (2026-11-12): Claude Code isolates a background session's edits in a worktree it
             # must enter first (EnterWorktree, which the contract denies), so Edit/Write were refused in the job's
             # folder. The office already chose that folder and reviews only it: the isolation is off for office
             # sessions only.
-            "ayarlar": bg_settings(session), "yasak_araclar": deny_rules(vault_ofis),
+            "ayarlar": bg_settings(session),
+            "yasak_araclar": deny_rules(vault_ofis) + LIGHT_DENY + ([] if light["skiller"] else ["Skill"]),
             "ek_sistem": contract(project, session, tier, duyurular, kurallar, rol, dersler, dosyalar=dosyalar)}
 
 
@@ -647,6 +691,9 @@ def flags_of(parts):
         flags += ["--advisor", parts["danisman"]]
     if parts["izin_modu"]:
         flags += ["--permission-mode", parts["izin_modu"]]
+    if parts["mcp"]:
+        flags += ["--mcp-config", parts["mcp"]]  # variadic: always closed by the next option
+    flags += ["--strict-mcp-config"] + ([] if parts["skiller"] else ["--disable-slash-commands"])
     flags += ["--settings", parts["ayarlar"]]
     flags += ["--disallowedTools", *parts["yasak_araclar"]]
     flags += ["--append-system-prompt", parts["ek_sistem"]]
@@ -654,13 +701,13 @@ def flags_of(parts):
 
 
 def session_flags(project, session, model=None, effort=None, permission_mode=None, vault_ofis=None, tier=None,
-                  duyurular=None, kurallar=None, rol=None, dersler=None, danisman=None, dosyalar=False):
+                  duyurular=None, kurallar=None, rol=None, dersler=None, danisman=None, dosyalar=False, skiller=False):
     """The options every start and every resume of a project session carries (session_parts as claude's arguments).
     tier: the job's tier (a `kod` job's contract asks for its decisions and assumptions); duyurular: the unexpired
     announcements; danisman: the advisor model (`--advisor`, bin/danisman.py: arm B of the advisor pilot, the mapped
     advisor or the hard-job advisor)."""
     return flags_of(session_parts(project, session, model, effort, permission_mode, vault_ofis, tier, duyurular,
-                                  kurallar, rol, dersler, danisman, dosyalar))
+                                  kurallar, rol, dersler, danisman, dosyalar, skiller))
 
 
 def resume_parts(job, vault_ofis, durum_dir=None, now=None, cfg=None):
@@ -684,7 +731,8 @@ def resume_parts(job, vault_ofis, durum_dir=None, now=None, cfg=None):
                          tier=tier, duyurular=duyuru.gecerli(durum_dir, now),
                          kurallar=sorumlu.sozlesme_bolumu(cfg, project, tier) if cfg else None,
                          rol=role_section(job, durum_dir, model), dersler=lessons_section(job, durum_dir, cfg),
-                         danisman=advisor, dosyalar=has_files(job, durum_dir))
+                         danisman=advisor, dosyalar=has_files(job, durum_dir),
+                         skiller=keeps_skills(cfg, project, job.name, durum_dir))
 
 
 def resume_flags(job, vault_ofis, durum_dir=None, now=None, cfg=None):
@@ -1108,7 +1156,8 @@ def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=Fa
                            tier=job.meta.get(K.TIER) or None, duyurular=duyuru.gecerli(durum_dir, now),
                            kurallar=sorumlu.sozlesme_bolumu(cfg, project, job.meta.get(K.TIER) or None),
                            rol=role_section(job, durum_dir, model), dersler=lessons_section(job, durum_dir, cfg),
-                           danisman=advisor, dosyalar=has_files(job, durum_dir))
+                           danisman=advisor, dosyalar=has_files(job, durum_dir),
+                           skiller=keeps_skills(cfg, project, job.name, durum_dir))
     command = [claude, "--bg", "--name", name, *flags, task]
     try:
         proc = subprocess.run(command, cwd=calisma or path, capture_output=True, text=True, timeout=LAUNCH_TIMEOUT,
@@ -1310,10 +1359,11 @@ def devral(cfg, job_name, durum_dir, claude_bin=None, now=None):
     check_options(model, effort, None)
     now = now or datetime.now()
     tier = rec.get(R.TIER) or None
+    skills = keeps_skills(cfg, project, job.name, durum_dir)
     flags = session_flags(project, session, model, effort, None, vault_ofis=vault, tier=tier,
                           duyurular=duyuru.gecerli(durum_dir, now), kurallar=sorumlu.sozlesme_bolumu(cfg, project, tier),
                           rol=role_section(job, durum_dir, model), dersler=lessons_section(job, durum_dir, cfg),
-                          dosyalar=has_files(job, durum_dir))
+                          dosyalar=has_files(job, durum_dir), skiller=skills)
     advisor = None
     try:
         import danisman  # imports this module
@@ -1325,7 +1375,7 @@ def devral(cfg, job_name, durum_dir, claude_bin=None, now=None):
                               duyurular=duyuru.gecerli(durum_dir, now),
                               kurallar=sorumlu.sozlesme_bolumu(cfg, project, tier),
                               rol=role_section(job, durum_dir, model), dersler=lessons_section(job, durum_dir, cfg),
-                              danisman=advisor, dosyalar=has_files(job, durum_dir))
+                              danisman=advisor, dosyalar=has_files(job, durum_dir), skiller=skills)
     claude = claude_bin or shutil.which("claude") or "claude"
     # under the job lock, the status again and the record first: a cancel in between wins, and a second pass never
     # launches a second session, whatever happens below

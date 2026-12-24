@@ -308,7 +308,7 @@ class LaunchTest(unittest.TestCase):
         files = [launch.OFIS_PY] + [f for f in launch.CMD_FILES if f != launch.OFIS_PY]
         full = expected[:4] + [f"Bash(python3 {f} {c}:*)" for f in files for c in launch.DENIED_COMMANDS] + \
             expected[-5:]
-        self.assertEqual(rules, full)
+        self.assertEqual(rules, full + launch.LIGHT_DENY + ["Skill"])
         for rule in expected:
             self.assertIn(rule, rules)
         self.assertTrue(argv[i + 1 + len(rules)].startswith("--"), "the variadic list is closed by another option")
@@ -645,6 +645,47 @@ class LaunchTest(unittest.TestCase):
         self.assertIn("sinir_kancasi.py", settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"])  # 2026-11-25
         # it comes before the variadic --disallowedTools list, so it is never read as a rule
         self.assertLess(flags.index("--settings"), flags.index("--disallowedTools"))
+
+    def test_a_job_session_starts_without_skills_and_the_owners_mcp_servers(self):
+        flags = launch.session_flags("blog", "ofis-blog-x")
+        self.assertIn("--strict-mcp-config", flags)
+        self.assertIn("--disable-slash-commands", flags)
+        self.assertNotIn("--mcp-config", flags)
+        self.launch("blog", "x")  # the real start carries them too, before the prompt
+        self.assertLess(self.argv().index("--strict-mcp-config"), self.argv().index("--append-system-prompt"))
+
+    def test_a_projects_own_skills_keep_the_list(self):
+        durum = os.path.join(self.tmp.name, "durum")
+        for own in (True, False):  # the start and the resume decide from the same registered folder
+            folder = os.path.join(self.tmp.name, "own" if own else "plain")
+            os.makedirs(os.path.join(folder, ".claude", "skills") if own else folder)
+            cfg = {**self.cfg, "projects": {**self.cfg["projects"], "blog": {"path": folder}}}
+            job = launch.create_job(cfg, "blog", "Form", {"hedef": "Düzelt."}, now=self.now, durum_dir=durum)
+            launch.start_job(cfg, job.name, claude_bin=self.claude, now=self.now, suffix="ab12", durum_dir=durum)
+            resumed = launch.resume_flags(launch.jobs.load(self.vault_ofis, job.name), self.vault_ofis, durum_dir=durum, cfg=cfg)
+            for flags in (self.argv(), resumed):
+                self.assertEqual("--disable-slash-commands" in flags, not own)
+                self.assertEqual("Skill" in flags, not own)
+                self.assertIn("Workflow", flags)
+                self.assertIn("--strict-mcp-config", flags)
+            if not own:  # the prompt audit's brief uses a skill
+                launch.records.update(durum, job.name, {names.RECORD_KEYS.PROMPT_AUDIT: "x"})
+                self.assertTrue(launch.keeps_skills(cfg, "blog", job.name, durum))
+
+    def test_only_research_keeps_the_page_reader_and_never_one_with_a_secret(self):
+        config = os.path.join(self.tmp.name, "claude.json")
+        servers = {"fetch": {"type": "stdio", "command": "mcp-server-fetch"}, "github": {"command": "gh", "env": {"T": "x"}}}
+        for extra, kept in (({"args": []}, True), ({"env": {"T": "x"}}, False), ({"args": ["--token", "x"]}, False)):
+            with open(config, "w") as f:
+                json.dump({"mcpServers": {**servers, "fetch": {**servers["fetch"], **extra}}}, f)
+            with mock.patch.dict(os.environ, {"OFIS_CLAUDE_JSON": config}):
+                self.assertNotIn("--mcp-config", launch.session_flags("blog", "ofis-blog-x"))
+                flags = launch.session_flags("arge", "ofis-arge-x")
+            self.assertEqual("--mcp-config" in flags, kept)
+            if kept:
+                i = flags.index("--mcp-config")
+                self.assertEqual(list(json.loads(flags[i + 1])["mcpServers"]), ["fetch"])
+                self.assertTrue(flags[i + 2].startswith("--"), "the variadic option is closed")
 
     def test_bad_options_are_refused_before_launch(self):
         for kwargs in ({"model": "--dangerously-skip-permissions"}, {"model": "opus; rm"}, {"model": ""},

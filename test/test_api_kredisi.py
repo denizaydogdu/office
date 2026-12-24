@@ -344,12 +344,25 @@ class RunTest(Base):
         self.assertEqual(call["system_prompt"]["type"], "preset")
         self.assertIn(names.CMD_FILE, call["system_prompt"]["append"])  # the very contract of a subscription session
         self.assertEqual(call["extra_args"]["name"], rec[names.RECORD_KEYS.SESSION])
+        self.assertEqual({k: v for k, v in call["extra_args"].items() if k != "name" and v is None},
+                         {"strict-mcp-config": None, "disable-slash-commands": None})  # launch.light_options
+        self.assertIn("Workflow", call["disallowed_tools"])
         self.assertIsNone(call["setting_sources"])  # all sources: the project's CLAUDE.md and settings too
         self.assertTrue(0 < call["max_budget_usd"] <= 1.5)
         self.assertEqual(api.defter(self.durum)[0]["usd"], 0.05)
         # the secret rule: not one byte of the key in durum/, the vault or a runner log
         self.assertEqual(self.files_holding(fakes.FAKE_KEY), [])
         self.assertEqual(self.files_holding("inherited-key-from-the-shell"), [])
+
+    def test_the_light_start_reaches_the_sdk_and_an_older_request_runs_as_before(self):
+        import types
+        import sdk_kosucu
+        sdk = types.SimpleNamespace(ClaudeAgentOptions=lambda **kw: kw, PermissionResultDeny=None)
+        req = {"oturum": "office-x", "cwd": self.tmp.name, "ek_sistem": "", "ayarlar": "{}"}
+        state = {"izinler": [], "stderr": []}
+        self.assertEqual(sdk_kosucu.options_of(sdk, req, state, ["k"])["extra_args"], {"name": "office-x"})
+        got = sdk_kosucu.options_of(sdk, {**req, "hafif": True, "mcp": '{"mcpServers": {}}', "skiller": True}, state, ["k"])
+        self.assertEqual(got["extra_args"], {"name": "office-x", "strict-mcp-config": None, "mcp-config": '{"mcpServers": {}}'})
 
     def test_an_answer_resumes_the_session_as_run_two_and_books_only_the_delta(self):
         name, _ = self.start()

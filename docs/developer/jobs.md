@@ -440,6 +440,24 @@ Projects never message the CEO directly and the CEO never messages them; the ser
   job's session is dropped, `PostOffice.clear_final_errors`). `PostOffice.delivery_errors()` is what the page and the
   error record see per session.
 
+## What a job session loads at its start
+
+The first context of a session is paid for again on every call. On 2026-12-24 the records of 51 jobs showed a median of about
+58,000 to 66,000 tokens at the start of an easy, general or code job; for an easy job that was about 90% of its whole usage. Of
+the skills, the owner's MCP servers and six built-in tools, the 51 jobs had used one skill and one page reader (twice).
+
+So a job session starts without them (`launch.light_options`, `LIGHT_DENY`), on the subscription and on the API credit, at the
+start, on every resume and at a takeover: `--strict-mcp-config`, `--disable-slash-commands` and six denied tools. In an empty
+folder this took the second call from 45,000 to 23,000 tokens (one Haiku run each). This also leaves out a server set up for
+one project only. Three exceptions, decided by the office:
+
+- A project with its own `.claude/skills` or `.claude/commands` keeps the skill list (all of it: Claude Code has no finer switch).
+- The prompt audit keeps the skill list: its brief uses a skill.
+- The research project keeps the owner's `fetch` server when it is a plain local command. One with an environment, headers,
+  arguments or an address is left out: they could hold a secret, and a command line is readable by every process.
+
+The CEO, the external coder and the owner's own sessions are not affected.
+
 ## Managers answer technical questions (company structure step 4, owner decision 2026-11-12)
 The owner: "Teknik kararları müdür verir", "Rol + kural", "Adım adım". Code: `bin/mudur.py` (module doc = the full rules);
 tests: `test/test_mudur.py`.
