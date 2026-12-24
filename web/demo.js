@@ -814,6 +814,7 @@ export function createDemo({ onState, onChat, onSahne = null, baslangic = 0, mol
     // the Video Studio (bin/studyo.py sayfa): an empty studio in the demo (no video is served without a server)
     if (path === '/api/studyo') return { status: 200, data: { acik: true, sahte: true, video_usd: 2, aylik_usd: 20, ay_harcanan_usd: 0, profilli_projeler: [], istekler: [] } };
     if (path === '/api/ayarlar') return { status: 200, data: demoAyarlar(s) }; // the Ayarlar tab: read only in the demo
+    if (path.startsWith('/api/modeller')) return { status: 200, data: { modeller: null } };
     if (path === '/api/programlar') {
       return { status: 200, data: { claude: { kurulu: true, surum: '2.1.325', giris: true, plan: 'max' },
         codex: { kurulu: true, surum: '0.156.0', giris: true, plan: 'chatgpt' }, opencode_go: { kurulu: false, surum: '', giris: null, plan: '' }, openrouter: { kurulu: false, surum: '', giris: null, plan: '' } } };

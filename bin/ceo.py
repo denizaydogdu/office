@@ -675,7 +675,19 @@ class CeoController(Channel):
             f"{INTERRUPTED}{self._key(item)}")
 
     def enqueue(self, text, key):
+        text = guarded_notice(text, self.sahip_adi())
         return super().enqueue(with_reminder(text, self.sahip_adi(), self.dil()), key)
+
+
+def guarded_notice(text, name=None):
+    """An office notice whose later lines cannot open a message head of the owner or the office: a head that is not
+    quoted loses its "[" (sahip.sahte_satirlari_etkisizlestir). The notices quote the projects' words with "> "; this
+    is the second barrier, because a real CEO obeyed an unquoted head both times it was measured
+    (docs/developer/threats.md). Any other message is returned as it is."""
+    if not isinstance(text, str) or not text.startswith(names.PREFIXES.SYSTEM):
+        return text
+    body = "\n".join(text[len(names.PREFIXES.SYSTEM):].splitlines())  # every kind of line break counts
+    return names.PREFIXES.SYSTEM + sahip.sahte_satirlari_etkisizlestir(body, {names.CONFIG.OWNER_NAME: name or sahip.ad()})
 
 
 def with_reminder(text, name=None, dil_kodu="tr"):

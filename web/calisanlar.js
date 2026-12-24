@@ -1,7 +1,7 @@
 // The memberships, the first and second choice and the projects of the external coder: the parts the Settings tab
 // (web/app.js) and the first-run setup page (web/setup.js) share. The rules live in bin/workers.py; the server is the
 // judge. The caller keeps the values and draws a part again when another part changed it.
-import { t as T, N_ } from './i18n.js';
+import { t as T, N_, aktifDil } from './i18n.js';
 
 export const CLAUDE = 'claude';
 export const YOK = 'yok';
@@ -53,6 +53,15 @@ export function duzelt(v) {
   if (out.birinci !== CLAUDE) out.ikinci = CLAUDE;
   else if (out.ikinci === CLAUDE || !var_(out.ikinci)) out.ikinci = YOK;
   return out;
+}
+
+// Changes v in place. Another program: the file's model when it is that program's, else its default ('').
+export function secimiUygula(v, yeni) {
+  const once = disCalisan(v);
+  Object.assign(v, duzelt({ ...v, ...yeni }));
+  const simdi = disCalisan(v);
+  if (simdi !== once) v.model = simdi && modelinCalisani(v.kayitli_model) === simdi ? v.kayitli_model : '';
+  return v;
 }
 
 // The external coder of the two choices ('' = Claude alone).
@@ -140,7 +149,7 @@ function secim(id, etiket, liste, deger, degisti) {
 // The two selects, the "takes over by itself" box and what they mean. deger is changed in place; degisti() after it.
 export function secimiCiz(kap, { deger, degisti, onek }) {
   const uygula = (odak, yeni) => {
-    Object.assign(deger, duzelt({ ...deger, ...yeni }));
+    secimiUygula(deger, yeni);
     secimiCiz(kap, { deger, degisti, onek });
     const f = document.getElementById(odak);
     if (f) f.focus();
@@ -168,6 +177,86 @@ export function secimiCiz(kap, { deger, degisti, onek }) {
   ozet.setAttribute('role', 'status');
   parcalar.push(ozet);
   kap.replaceChildren(...parcalar);
+}
+
+// The external coder a model id belongs to (bin/workers.py coder_of).
+export const modelinCalisani = (model) => (/^codex\//.test(model) ? 'codex' : /^openrouter\//.test(model) ? 'openrouter'
+  : model ? 'opencode_go' : '');
+// The chosen model when it is the chosen program's, else '' (its default).
+export const secilenModel = (v) => (v.model && modelinCalisani(v.model) === disCalisan(v) ? v.model : '');
+
+const dolar = (n) => n.toLocaleString(aktifDil(), { maximumFractionDigits: 3 });
+const fiyatli = (m) => !!m && m.girdi != null && m.cikti != null;
+const ucretsiz = (m) => fiyatli(m) && !m.girdi && !m.cikti;
+
+// What a model costs, or why that is not known, in one line. liste: undefined = being read, null = not readable.
+export function modelNotu(calisan, model, liste) {
+  if (calisan === 'codex') return T('Boş bırakırsan Codex, hesabın için kendi seçtiği modeli kullanır.');
+  const para = calisan === 'openrouter' ? ` ${T('Her token gerçek para harcar.')}` : '';
+  if (liste === undefined) return T('Model listesi alınıyor…') + para;
+  if (!liste) return T('Model listesi alınamadı; model adını elle yazabilirsin.') + para;
+  const m = liste.find((x) => x.model === model);
+  if (!m) return T('Bu model artık listede yok; işleri başlamayabilir.');
+  if (ucretsiz(m)) return T('Ücretsiz model. Sağlayıcısı günlük kullanımı sınırlayabilir.');
+  if (!fiyatli(m)) return calisan === 'openrouter' ? T('Fiyatı bilinmiyor.') + para : '';
+  return T('1 milyon token için: okuma {girdi} $, yazma {cikti} $ (gerçek para).', { girdi: dolar(m.girdi), cikti: dolar(m.cikti) });
+}
+
+// The list as groups by maker: [{ad, modeller: [{model, metin}]}]; secili is added when the list does not have it.
+export function modelGruplari(liste, secili) {
+  const hepsi = liste.some((m) => m.model === secili) ? liste : [{ model: secili, girdi: null, cikti: null }, ...liste];
+  const gruplar = new Map();
+  for (const m of hepsi) {
+    const parca = m.model.split('/').slice(1);
+    const ad = parca.length > 1 ? parca[0] : '';
+    const metin = parca[parca.length - 1] + (ucretsiz(m) ? ` · ${T('ücretsiz')}` : fiyatli(m) ? ` · ${dolar(m.girdi)} $ / ${dolar(m.cikti)} $` : '');
+    if (!gruplar.has(ad)) gruplar.set(ad, []);
+    gruplar.get(ad).push({ model: m.model, metin });
+  }
+  return [...gruplar].map(([ad, modeller]) => ({ ad, modeller }));
+}
+
+// The model field of the chosen external coder: a list to choose from, or a text field when there is none (Codex, or
+// the list could not be read). deger is changed in place.
+export function modeliCiz(kap, { deger, liste, onek, degisti }) {
+  const dis = disCalisan(deger);
+  kap.hidden = !dis;
+  if (!dis) { kap.replaceChildren(); return; }
+  const varsayilan = (deger.varsayilan_modeller || {})[dis] || '';
+  const simdi = () => secilenModel(deger) || varsayilan;
+  const elle = dis === 'codex' || liste === null;
+  const g = el(elle ? 'input' : 'select', 'input');
+  g.id = `${onek}-model`;
+  if (elle) {
+    Object.assign(g, { type: 'text', placeholder: varsayilan, spellcheck: false, value: deger.model || '' }); // as typed, also a wrong name
+    g.setAttribute('autocapitalize', 'off');
+  } else {
+    for (const grup of modelGruplari(liste || [], simdi())) {
+      const ops = grup.modeller.map((m) => { const o = el('option', '', m.metin); o.value = m.model; return o; });
+      if (!grup.ad) { g.append(...ops); continue; }
+      const og = el('optgroup');
+      og.label = grup.ad;
+      og.append(...ops);
+      g.append(og);
+    }
+    g.value = simdi();
+    g.disabled = !liste; // while the list is being read
+  }
+  const l = el('label', 'ayar-etiket', T('{ad} modeli', { ad: isim(dis) }));
+  l.htmlFor = g.id;
+  const not = el('p', 'ayar-ipucu');
+  not.id = `${g.id}-ipucu`;
+  not.setAttribute('role', 'status');
+  const h = el('p', 'ayar-hata');
+  h.id = `${g.id}-hata`;
+  h.hidden = true;
+  g.setAttribute('aria-describedby', `${not.id} ${h.id}`);
+  const yaz = () => { not.textContent = modelNotu(dis, simdi(), liste); };
+  g.addEventListener(elle ? 'input' : 'change', () => { deger.model = g.value.trim(); yaz(); degisti(); });
+  yaz();
+  const alan = el('div', 'ayar-alan');
+  alan.append(l, g, not, h, el('p', 'ayar-ipucu', T('Sıradaki işler eklendikleri modelle çalışır; değişiklik yeni işler içindir.')));
+  kap.replaceChildren(alan);
 }
 
 // One check box per project. secili (an array) is changed in place.

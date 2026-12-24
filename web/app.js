@@ -34,8 +34,8 @@ import {
   kirli, dilGovdesi, genelGovdesi, npcSohbetGovdesi, ofisAdiKirli, silmeSorusu, sonucMetni, sunucuHatalari, bosForm, FORM_ALANLARI,
 } from './ayarlar.js';
 import {
-  GIZLILIK_ALANLARI, SINIR_ALANLARI, alanHatalari, disCalisan, duzelt, gizliligiCiz, gizlilikDegerleri, isim, projeleriCiz, projesizUyarisi,
-  secimiCiz, sinirDegerleri, sinirlariCiz, uyelikleriCiz,
+  GIZLILIK_ALANLARI, SINIR_ALANLARI, alanHatalari, disCalisan, gizliligiCiz, gizlilikDegerleri, isim, modeliCiz, projeleriCiz, projesizUyarisi,
+  secimiCiz, secimiUygula, sinirDegerleri, sinirlariCiz, uyelikleriCiz,
 } from './calisanlar.js';
 import { profilFormDegerleri, profilGovdesi, profilOzeti, studyoKartSatiri, studyoOzeti } from './studyo.js';
 // the codes the page compares (job status, tier, kinds, …) in any spelling -> the write form (web/names.js), once at
@@ -2929,8 +2929,9 @@ async function ayarGonder(govde) {
 function renderAyarCalisanlari(data) {
   const adlar = (Array.isArray(data.projeler) ? data.projeler : []);
   if (!ayarBolumKirli.calisanlar || !ayarCalisan) ayarCalisan = structuredClone(data.calisanlar || {
-    uyelikler: { codex: false, opencode_go: false, openrouter: false }, birinci: 'claude', ikinci: 'yok', kendiliginden: false, projeler: [], ucretsiz_projeler: [] });
+    uyelikler: { codex: false, opencode_go: false, openrouter: false }, birinci: 'claude', ikinci: 'yok', kendiliginden: false, projeler: [], ucretsiz_projeler: [], model: '' });
   for (const k of ['projeler', 'ucretsiz_projeler']) ayarCalisan[k] = ayarCalisan[k].filter((ad) => adlar.some((p) => p.ad === ad));
+  unutBasarisizListeleri();
   calisanlariCiz();
   if (ayarProgramlar === null) programlaraBak();
 }
@@ -2940,12 +2941,34 @@ function calisanlariCiz(bolum) {
   const projeler = ((ayarlar && ayarlar.projeler) || []).filter((p) => !p.yerlesik).map((p) => p.ad);
   if (!bolum || bolum === 'uyelik') {
     uyelikleriCiz($('ayar-w-uyelikler'), { programlar: ayarProgramlar, uyelikler: ayarCalisan.uyelikler, onek: 'ayar-w',
-      degisti: () => { kirlet(); Object.assign(ayarCalisan, duzelt(ayarCalisan)); calisanlariCiz('secim'); } });
+      degisti: () => { kirlet(); secimiUygula(ayarCalisan, {}); calisanlariCiz('secim'); } });
   }
   if (bolum === 'uyelik') return;
-  secimiCiz($('ayar-w-secim'), { deger: ayarCalisan, onek: 'ayar-w', degisti: () => { kirlet(); disProjeleriCiz(projeler, kirlet); } });
+  secimiCiz($('ayar-w-secim'), { deger: ayarCalisan, onek: 'ayar-w', degisti: () => { kirlet(); disModeliCiz(kirlet); disProjeleriCiz(projeler, kirlet); } });
+  disModeliCiz(kirlet);
   disProjeleriCiz(projeler, kirlet);
   if (!bolum) projeleriCiz($('ayar-w-ucretsiz'), { projeler, secili: ayarCalisan.ucretsiz_projeler, onek: 'ayar-w-u', degisti: kirlet });
+}
+
+// The chosen external coder's models, read once per program and only when it is chosen here (OpenRouter's: its public list).
+const ayarModeller = {}; // program -> {liste}: undefined = being read, null = not readable, [{model, girdi, cikti}]
+// A list that could not be read is asked for again when the tab opens or "Yeniden bak" is pressed. True when there was one.
+function unutBasarisizListeleri() {
+  const adlar = Object.keys(ayarModeller).filter((ad) => ayarModeller[ad].liste === null);
+  for (const ad of adlar) delete ayarModeller[ad];
+  return adlar.length > 0;
+}
+function disModeliCiz(kirlet) {
+  const dis = disCalisan(ayarCalisan);
+  const ciz = () => modeliCiz($('ayar-w-model-kap'), { deger: ayarCalisan, liste: (ayarModeller[dis] || {}).liste, onek: 'ayar-w', degisti: kirlet });
+  if (dis && dis !== 'codex' && !ayarModeller[dis]) {
+    ayarModeller[dis] = { liste: undefined };
+    getJson(`/api/modeller?calisan=${dis}`).then((r) => {
+      ayarModeller[dis] = { liste: r.status === 200 && r.data && Array.isArray(r.data.modeller) ? r.data.modeller : null };
+      if (disCalisan(ayarCalisan) === dis) ciz();
+    });
+  }
+  ciz();
 }
 
 function disProjeleriCiz(projeler, kirlet) {
@@ -2964,11 +2987,15 @@ function disProjeleriCiz(projeler, kirlet) {
 
 async function programlaraBak() {
   $('ayar-w-bak').disabled = true;
+  const yeniden = unutBasarisizListeleri();
   ayarProgramlar = undefined; // asked: not again on the next draw
   const r = await getJson('/api/programlar');
   ayarProgramlar = r.status === 200 && r.data ? r.data : {};
   $('ayar-w-bak').disabled = false;
-  if (ayarCalisan) calisanlariCiz('uyelik');
+  if (ayarCalisan) {
+    calisanlariCiz('uyelik');
+    if (yeniden) disModeliCiz(() => { ayarBolumKirli.calisanlar = true; }); // else the field is left alone while it is typed in
+  }
 }
 $('ayar-w-bak').addEventListener('click', programlaraBak);
 
@@ -2990,9 +3017,9 @@ function bolumKaydet(islem, form, hataId, { onek, alanlar, govde }) {
     ayarDurum(sonucMetni(200, r.data));
   });
 }
-bolumKaydet('calisanlar', 'ayar-w-form', 'ayar-w-hata', { onek: 'ayar-w', alanlar: [], govde: () => {
+bolumKaydet('calisanlar', 'ayar-w-form', 'ayar-w-hata', { onek: 'ayar-w', alanlar: ['model'], govde: () => {
   const { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler } = ayarCalisan;
-  return { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler };
+  return { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler, model: disCalisan(ayarCalisan) ? ayarCalisan.model || '' : '' };
 } });
 bolumKaydet('sinirlar', 'ayar-sinir-form', 'ayar-sinir-hata', { onek: 'ayar-l', alanlar: SINIR_ALANLARI.map((a) => a.alan), govde: () => sinirDegerleri('ayar-l') });
 bolumKaydet('gizlilik', 'ayar-gizli-form', 'ayar-gizli-hata', { onek: 'ayar-g', alanlar: GIZLILIK_ALANLARI.map((a) => a.alan), govde: () => gizlilikDegerleri('ayar-g') });

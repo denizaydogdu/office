@@ -939,7 +939,9 @@ The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Setting
   Claude's quota by itself (`dis_kodlayici.yedek`), also with `takeover: auto`, and the setup page never ticks it by itself.
 - The `model` names the program: `codex/default` (the model Codex picks for the account) or `codex/<model>`, else an
   OpenCode id. A job keeps the model it was added with, but starts and goes on only while that model's membership is on
-  (`uyelik_reddi`). The page chooses the program, not the model: another model is written in `office.json`.
+  (`uyelik_reddi`). The Settings page chooses both; `workers.models` lists the
+  models (OpenRouter's public list, asked without a key: those that can use tools, with prices; `opencode models` for Go;
+  Codex has no list, its field is free text and empty means `codex/default`).
 - Codex differs in the run itself (`bin/codex_runner.py`): `codex exec --json`, no server of its own, its own sandbox with
   the office's profile ([security.md](security.md#codex-as-the-external-coder)), its thread id for `resume`. Requests, reports,
   the cap, messages, handover, crash safety and stopping are the shared path described below. `codex exec`

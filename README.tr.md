@@ -523,8 +523,9 @@ ekleyebilirsin; kurulum sayfasında ya da **Ayarlar › Üyelikler ve çalışan
   plandır ([hakkında](https://opencode.ai/docs/go/)). Sayfa her dış kodlayıcının kullanımını Claude kullanımından ayrı gösterir.
 - **OpenRouter** ([anahtarlar](https://openrouter.ai/settings/keys)) Gemini gibi birçok modeli tek anahtarla, `opencode`
   programı üzerinden çalıştırır: `opencode auth login openrouter`. Her token gerçek para harcar; anahtarına bir harcama
-  sınırı koy. Ofis `openrouter/google/gemini-3.8-flash` ile başlar; başka modeli `office.json` içindeki
-  `external_coder.model` belirler.
+  sınırı koy. Ofis Gemini 3.8 Flash ile başlar; başka bir modeli, yanında yazan fiyatıyla, **Ayarlar ›
+  Üyelikler ve çalışanlar** bölümünden seçebilirsin. Sayfa listeyi OpenRouter seçiliyken openrouter.ai'den, anahtarını
+  kullanmadan okur.
 - İşaretlemediğin üyelik hiçbir yerde kullanılmaz; Codex yoksa kod incelemesi Claude'a düşer.
 - Dış kodlayıcı yalnız işaretlediğin projelerde ve bir macOS korumalı alanında çalışır: yalnız işin klasörüne yazabilir,
   commit ve push yapamaz. O klasörün içinde her çalışan gibi dosya değiştirebilir ya da silebilir. Codex'in

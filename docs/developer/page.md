@@ -311,6 +311,7 @@ The proposed filters and shared-use assessment start from the current single-own
   from `renderAll`, so a state push never wipes a form being typed; a second click on the open tab does not reload it.
   Three more sections, each with its own Kaydet: **Üyelikler ve çalışanlar** (`{islem: "calisanlar", …}`: the memberships with
   each program's state from `GET /api/programlar`, the first and second choice, the takeover box, the external coder's
+  model (`modeliCiz`, from `GET /api/modeller?calisan=…`, asked only for the chosen program; a text field when there is no list) and
   projects and the free reviewers' projects), **Sınırlar** (`{islem: "sinirlar", …}`: the four dispatcher limits) and
   **Gizlilik** (`{islem: "gizlilik", …}`: the three `privacy` lists; a list that would close the notes folder, the office or
   a registered project is refused; the notes folder is shown, not editable). Their parts are `web/calisanlar.js`, shared

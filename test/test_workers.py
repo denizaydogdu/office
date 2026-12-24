@@ -69,6 +69,52 @@ class ChoiceTest(unittest.TestCase):
         workers.apply(self.cfg, body(birinci="codex", ikinci="claude"))
         self.assertEqual(self.cfg["external_coder"]["model"], "codex/gpt-6.3-astra")  # the same program: its model stays
 
+    def test_the_page_chooses_the_model(self):
+        have = {"codex": True, "opencode_go": True, "openrouter": True}
+        chosen = body(ikinci="openrouter", uyelikler=have, model="openrouter/z-ai/glm-5.3:free")
+        self.assertEqual(workers.check(self.cfg, chosen), [])
+        workers.apply(self.cfg, chosen)
+        self.assertEqual(workers.choice(self.cfg)["model"], "openrouter/z-ai/glm-5.3:free")
+        workers.apply(self.cfg, body(ikinci="openrouter", uyelikler=have, model=""))  # empty: the default
+        self.assertEqual(workers.choice(self.cfg)["model"], workers.MODELS["openrouter"])
+        for coder, model in (("openrouter", "codex/default"), ("codex", "openrouter/a/b"), ("opencode_go", "opencode/x-free"),
+                             ("openrouter", "openrouter/a b"), ("openrouter", 5)):
+            with self.subTest(model):
+                errors = workers.check(self.cfg, body(ikinci=coder, uyelikler=have, model=model))
+                self.assertEqual([e.alan for e in errors], ["model"])
+
+    def test_a_model_the_file_already_has_may_stay(self):
+        self.cfg["external_coder"]["model"] = "opencode/x-free"
+        have = {"codex": True, "opencode_go": True, "openrouter": False}
+        sent = body(ikinci="opencode_go", uyelikler=have, model="opencode/x-free")
+        self.assertEqual(workers.check(self.cfg, sent), [])
+        workers.apply(self.cfg, body(ikinci="yok"))
+        self.assertEqual((workers.choice(self.cfg)["model"], workers.choice(self.cfg)["kayitli_model"]), ("", "opencode/x-free"))
+
+    def test_the_model_list(self):
+        def item(name, tools=True, **price):
+            return {"id": name, "supported_parameters": ["tools"] if tools else [], "pricing": price}
+        answer = json.dumps({"data": [item("z/b", prompt="0.0000015", completion="0.000009"), item("a/free:free", prompt="0",
+                             completion="0"), item("z/image", tools=False), item("z/b:batch"), item("~z/latest"),
+                             item("router/auto", prompt="-1", completion="-1")]})
+        asked, quiet = [], patch.object(workers, "_opencode_models", return_value=[])
+        quiet.start()
+        self.addCleanup(quiet.stop)
+        got = workers.models({}, "openrouter", fetch=lambda url: asked.append(url) or answer)
+        self.assertEqual(asked, ["https://openrouter.ai/api/v1/models"])
+        self.assertEqual([(m["model"], m["girdi"], m["cikti"]) for m in got],
+                         [("openrouter/a/free:free", 0, 0), ("openrouter/router/auto", None, None), ("openrouter/z/b", 1.5, 9)])
+
+        with patch.object(workers, "_opencode_models", return_value=["openrouter/z/b", "opencode-go/kimi-k3"]):
+            self.assertEqual([m["model"] for m in workers.models({}, "openrouter", fetch=lambda url: answer)],
+                             ["openrouter/z/b"])  # one opencode does not know could not run
+            self.assertEqual([m["model"] for m in workers.models({}, "opencode_go")], ["opencode-go/kimi-k3"])
+
+        def broken(url):
+            raise OSError("no network")
+        self.assertIsNone(workers.models({}, "openrouter", fetch=broken))
+        self.assertIsNone(workers.models({}, "openrouter", fetch=lambda url: "[]"))
+
     def test_bad_choices(self):
         both = {"codex": True, "opencode_go": True, "openrouter": False}
         for change, field in (({"birinci": "codex", "ikinci": "opencode_go", "uyelikler": both}, "ikinci"),

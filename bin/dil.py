@@ -2346,6 +2346,7 @@ EN = {
         "{unvan} left or changed files where it must not write: {liste}. Tools outside the office read or run them, so the job was stopped. Look at them and delete them if they are not needed.",
     "Codex'e giriş yapılmamış (Terminal'de: codex login)":
         "Not logged in to Codex (in Terminal: codex login)",
+    "Bu ad {ad} için geçerli bir model adı değil. Örnek: {ornek}": "This is not a valid model name for {ad}. Example: {ornek}",
     "OpenRouter anahtarı yok (Terminal'de: opencode auth login openrouter)":
         "No OpenRouter key (in Terminal: opencode auth login openrouter)",
     "Üyelikler okunamadı; sayfayı yenileyip tekrar dene.":

@@ -504,7 +504,8 @@ coder**, chosen in the setup page or under **Settings › Memberships and worker
   ([about](https://opencode.ai/docs/go/)). The page shows every external coder's usage apart from your Claude usage.
 - **OpenRouter** ([keys](https://openrouter.ai/settings/keys)) runs many models, such as Gemini, with one key through the
   `opencode` program: `opencode auth login openrouter`. Every token costs real money, so set a spending limit on the key.
-  The office starts with `openrouter/google/gemini-3.8-flash`; `external_coder.model` in `office.json` names another one.
+  The office starts with Gemini 3.8 Flash; choose another model, with its price beside it, under **Settings › Memberships
+  and workers**. The page reads the list from openrouter.ai, without your key, when OpenRouter is chosen there.
 - A membership you leave unticked is used nowhere; without Codex the code review falls back to Claude.
 - An external coder works only in the projects you tick, in a macOS sandbox: it can write only in the job's folder and
   cannot commit or push. Inside that folder it can change or delete files, like any worker. The commands

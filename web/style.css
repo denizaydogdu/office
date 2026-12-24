@@ -1116,6 +1116,7 @@ body.komuta-acik { overflow: hidden; } /* the page behind never scrolls (a phone
 .uyelik-komut { user-select: all; overflow-wrap: anywhere; }
 .secim-cift { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-bottom: var(--s2); }
 .secim-ozet { margin: var(--s2) 0 0; padding: var(--s2); border-radius: var(--r-ctl); background: var(--surface-2); font-size: 13px; color: var(--text-2); }
+.secim-model { max-width: 460px; }
 .secim-projeler { margin: 0; padding: 0; border: 0; min-width: 0; }
 .secim-projeler legend { padding: 0; }
 .secim-liste { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-top: var(--s1); }

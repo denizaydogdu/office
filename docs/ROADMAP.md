@@ -38,7 +38,8 @@ tests and gaps. Show JavaScript, isolation and acceptance results and skips sepa
 fakes, local sockets, real sandbox tests and live calls.
 
 Done: [threats, evidence and gaps](developer/threats.md); the test summary shows groups and skips. The keychain and Apple event
-rules have real sandbox tests too. Open: measuring whether a real model believes a forged message.
+rules have real sandbox tests too. A real model refused all 18 forged messages that came
+through the office's own paths ([the measurement](developer/threats.md#forged-messages-and-a-real-model)).
 
 ### 04 — Extend recovery evidence
 
@@ -60,7 +61,7 @@ case, and total limits for the external coder. One small task was
 [compared on Claude and Codex](developer/runners.md#two-providers-one-task), and Codex can now be the external coder, as the
 owner's first or second choice. A workflow's code step and parallel
 parts go to Codex at quota too, and its token cap holds during a run. OpenRouter models can be the external coder as well;
-[Gemini](developer/runners.md#two-providers-one-task) did the same task. Open: choosing the model on the page, a local model, CEO continuity, and a hand-over at
+[Gemini](developer/runners.md#two-providers-one-task) did the same task. The model is chosen on the Settings page. Open: a local model, CEO continuity, and a hand-over at
 a [real quota](developer/runners.md#two-providers-one-task). A subscription session that dies is now told to the CEO.
 
 ### 06 — Plan shared budgets and API credit tests

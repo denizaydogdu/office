@@ -376,6 +376,7 @@ class App:
         self.stop_event = threading.Event()
         self._refreshers = []  # refresh threads started by deliver(); join_refreshes() waits for them (tests)
         self._programlar, self._programlar_lock = (0.0, None), threading.Lock()
+        self._modeller, self._modeller_lock = {}, {coder: threading.Lock() for coder in workers.CODERS}
         # Scratch folder for the CEO's input files (`office.py add --brief-file`, `answer --file`).
         os.makedirs(os.path.join(durum_dir, names.STATE_DIRS.DRAFTS), exist_ok=True)
 
@@ -409,6 +410,15 @@ class App:
                 value = workers.found(self.current_config())
                 self._programlar = (time.monotonic(), value)
             return value
+
+    def dis_modeller(self, coder):
+        """{modeller} for the Settings page's model field (workers.models), kept for ten minutes; null = not readable."""
+        with self._modeller_lock[coder]:  # a slow answer for one program does not hold up the other
+            at, value = self._modeller.get(coder, (0.0, None))
+            if value is None or time.monotonic() - at > 600:
+                value = workers.models(self.current_config(), coder)
+                self._modeller[coder] = (time.monotonic(), value)
+            return {"modeller": value}
 
     def ayar_degistir(self, govde):
         """One POST /api/ayarlar body -> (HTTP status, JSON body). The file is written under the job lock
@@ -697,6 +707,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, ayarlar.ozet(self.app.cfg, self.app.office.durum_dir))
         if path == "/api/programlar":  # Settings: which AI programs are installed and logged in (bin/workers.py)
             return self._json(200, self.app.programlar())
+        if path == "/api/modeller":  # Settings: the models of one external coder, asked only while it is chosen there
+            coder = (parse_qs(urlsplit(self.path).query).get("calisan") or [""])[0]
+            return self._json(200, self.app.dis_modeller(coder)) if coder in workers.CODERS else \
+                self._error(404, "unknown worker")
         if path == "/api/usage":
             project = (parse_qs(urlsplit(self.path).query).get("project") or [""])[0]
             detail = self.app.hub.usage_detail(project) if launch.PROJECT_NAME.fullmatch(project) else None

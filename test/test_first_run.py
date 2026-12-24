@@ -321,6 +321,31 @@ class ChoiceTextTest(unittest.TestCase):
         self.assertEqual(self.run_js("[c.projesizUyarisi({birinci: 'claude', ikinci: 'codex'}, ['a']), "
                                      "c.projesizUyarisi({birinci: 'claude', ikinci: 'yok'}, [])]"), ["", ""])
 
+    def test_the_models_are_grouped_by_maker_with_their_prices(self):
+        liste = [{"model": "openrouter/google/g", "girdi": 0.825, "cikti": 4.125}, {"model": "openrouter/z/f:free", "girdi": 0, "cikti": 0}]
+        got = self.run_js(f"[c.modelGruplari({json.dumps(liste)}, 'openrouter/google/eski'), "
+                          f"c.modelNotu('openrouter', 'openrouter/google/g', {json.dumps(liste)}), "
+                          f"c.modelNotu('openrouter', 'openrouter/google/eski', {json.dumps(liste)})]")
+        self.assertEqual([(g["ad"], [m["metin"] for m in g["modeller"]]) for g in got[0]],
+                         [("google", ["eski", "g · 0,825 $ / 4,125 $"]), ("z", ["f:free · ücretsiz"])])
+        self.assertIn("4,125", got[1])
+        self.assertIn("listede yok", got[2])
+
+    def test_another_program_drops_the_model(self):
+        have = {"codex": True, "opencode_go": False, "openrouter": True}
+        v = {"uyelikler": have, "birinci": "claude", "ikinci": "openrouter", "model": "openrouter/a/b",
+             "kayitli_model": "openrouter/k/k"}
+        for change, model in (({"ikinci": "codex"}, ""), ({"kendiliginden": True}, "openrouter/a/b")):
+            self.assertEqual(self.run_js(f"c.secimiUygula({json.dumps(v)}, {json.dumps(change)}).model"), model)
+        typed = {**v, "ikinci": "codex", "model": "gpt-6.3-astra"}  # without its prefix: kept, the server says what is wrong
+        self.assertEqual(self.run_js(f"c.secimiUygula({json.dumps(typed)}, {{kendiliginden: true}}).model"), "gpt-6.3-astra")
+        off = {**v, "ikinci": "yok", "model": ""}  # off and on again: the file's model, not the paid default
+        self.assertEqual(self.run_js(f"c.secimiUygula({json.dumps(off)}, {{ikinci: 'openrouter'}}).model"), "openrouter/k/k")
+
+    def test_the_price_is_never_left_unsaid(self):
+        for liste in ("undefined", "null"):
+            self.assertIn("gerçek para", self.run_js(f"c.modelNotu('openrouter', 'openrouter/a/b', {liste})"))
+
     def test_an_api_key_login_is_a_warning(self):
         got = self.run_js("[c.programDurumu('codex', {kurulu: true, giris: true, plan: 'api'}), "
                           "c.programDurumu('codex', {kurulu: true, giris: true, plan: 'chatgpt'}), "

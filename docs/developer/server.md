@@ -190,7 +190,7 @@ office's port and under the same one-server lock.
   file under `Office/Server/`; when the vault cannot be written the server goes on and says so once in the local log.
 - Security: requests must use Host `127.0.0.1:<port>`/`localhost:<port>`; POSTs need the exact Origin, JSON, a
   body ≤ 16 KB and the per-start `X-Ofis-Token` that is injected into the page (`/api/chat`, `/api/answer`,
-  `/api/duyuru`, `/api/yakala`, `/api/ayarlar`, `/api/npc-sohbet`). No CORS. GET `/api/programlar` (which AI programs are
+  `/api/duyuru`, `/api/yakala`, `/api/ayarlar`, `/api/npc-sohbet`). No CORS. GET `/api/modeller?calisan=<program>` (the models the owner can choose from, kept ten minutes), GET `/api/programlar` (which AI programs are
   installed and logged in, `workers.found`) runs their status commands, so the page asks only on the Settings tab. `/api/yakala` alone has a larger body limit (`yakala.govde_siniri`: the
   file limit of office.json `capture.file_mb` in base64 + 64 KB; 16 KB while the box is off), checked before the body is
   read; it answers 409 while off and 429 over its hourly limit. GET `/api/studyo/video?id=<id>` (the Video Studio's

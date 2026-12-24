@@ -31,7 +31,7 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [x] Her iddiayı bir teste veya açık eksiğe bağla. Sahte CLI, sahte sağlayıcı, yerel ağ, gerçek sandbox ve canlı sağlayıcı denemelerini ayır.
 - [x] CI özetinde JavaScript, izolasyon ve bağımsız kabul gruplarının sonuçlarını ve atlanan testleri ayrı göster. Gerekirse ayrı işler kullan.
 - [x] Anahtar Zinciri ve Apple olayları için gerçek korumayla otomatik test ekle.
-- [ ] Gerçek modelin sahte mesaja kanıp kanmadığını ölç.
+- [x] Gerçek modelin sahte mesaja kanıp kanmadığını ölç.
 
 ### 04 — Kesinti senaryolarını ve karar kayıtlarını genişlet
 
@@ -48,7 +48,7 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [x] Codex dış kodlayıcı olabilsin; kullanıcı birinci ve ikinci seçeneği sayfadan seçsin.
 - [x] Kotada akışın kod adımı ve paralel parçalar da Codex’e geçsin; token sınırı Codex çalışırken işlesin.
 - [x] OpenRouter modelleri de dış kodlayıcı olabilsin: [Gemini](developer/runners.md#two-providers-one-task) aynı görevi ilk denemede doğru yaptı.
-- [ ] Dış kodlayıcının modeli Ayarlar sayfasından seçilebilsin.
+- [x] Dış kodlayıcının modeli Ayarlar sayfasından seçilebilsin.
 - [ ] Devralmayı [gerçek bir kotada](developer/runners.md#two-providers-one-task) gör; şimdiye kadar yalnız sahte Codex’le denendi.
 - [ ] Yerel model için çevrimdışı bir deneme planla. CEO yedeğini ayrı değerlendir, otomatik geçiş açma.
 - [x] Kendiliğinden ölen abonelik oturumunu yalnız “sessiz” göstermek yerine haber ver.
