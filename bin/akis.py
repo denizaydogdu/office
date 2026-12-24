@@ -781,6 +781,7 @@ def _create_step(cfg, durum_dir, state, index, depends, now, round_no=1, executo
     try:
         records.update(durum_dir, job.name, {K.WORKFLOW: state["grup"], K.STEP: step["adim"], K.STEP_KIND: kind,
                                              K.REVIEW_RUNNER: executor,
+                                             K.CLAUDE_ONLY: names.YESNO.YES if state.get("yalniz_claude") else "",
                                              # the workflow's very first job (the approval backlog holds only this
                                              # one, never a plan re-round of a running workflow)
                                              K.WORKFLOW_FIRST: names.YESNO.YES if index == 0 and round_no == 1
@@ -876,6 +877,7 @@ def create(cfg, durum_dir, template, project, title, brief, total=None, now=None
             api.kimlik_sec(cfg, api.API)
         except api.Hata as e:
             raise launch.Refused(str(e)) from None
+    only_claude = dis_kodlayici is False  # said so: also at Claude's quota (dispatcher._second_ready)
     kod_tier = next((s["katman"] for s in tpl["adimlar"] if s["tur"] == STEP.CODE), None) or launch.KOD_TIER
     if dis_kodlayici is None and not api_kredisi and STEP.CODE in kinds:
         import dis_kodlayici as dis
@@ -907,7 +909,7 @@ def create(cfg, durum_dir, template, project, title, brief, total=None, now=None
              for i, s in enumerate(tpl["adimlar"], start=1)]
     state = {"grup": "", "sablon": template, "proje": project, "baslik": title, "brief": brief,
              "butce_usd": f"{total:g}", "paylar": shares, "deneme": False, "deneme_isi": bool(deneme),
-             "uzmanlik": uzmanlik_ or "", "dis_kodlayici": bool(dis_kodlayici),
+             "uzmanlik": uzmanlik_ or "", "dis_kodlayici": bool(dis_kodlayici), "yalniz_claude": only_claude,
              "api_kredisi": bool(api_kredisi), "durum": RUNNING,
              "olusturuldu": _stamp(now), "adimlar": steps, "islenen": [], "kararlar": {},
              "plan_turu": 1 if STEP.PLAN in kinds else 0, "inceleme_turu": 1 if STEP.CODE_REVIEW in kinds else 0,

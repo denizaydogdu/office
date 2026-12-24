@@ -114,7 +114,8 @@
   },
   "memberships": {
     "codex": true,
-    "opencode_go": false
+    "opencode_go": false,
+    "openrouter": false
   },
   "reviewer_quorum": {
     "low": 1,

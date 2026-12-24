@@ -2929,7 +2929,7 @@ async function ayarGonder(govde) {
 function renderAyarCalisanlari(data) {
   const adlar = (Array.isArray(data.projeler) ? data.projeler : []);
   if (!ayarBolumKirli.calisanlar || !ayarCalisan) ayarCalisan = structuredClone(data.calisanlar || {
-    uyelikler: { codex: false, opencode_go: false }, birinci: 'claude', ikinci: 'yok', kendiliginden: false, projeler: [], ucretsiz_projeler: [] });
+    uyelikler: { codex: false, opencode_go: false, openrouter: false }, birinci: 'claude', ikinci: 'yok', kendiliginden: false, projeler: [], ucretsiz_projeler: [] });
   for (const k of ['projeler', 'ucretsiz_projeler']) ayarCalisan[k] = ayarCalisan[k].filter((ad) => adlar.some((p) => p.ad === ad));
   calisanlariCiz();
   if (ayarProgramlar === null) programlaraBak();

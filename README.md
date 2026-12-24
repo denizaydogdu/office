@@ -310,7 +310,7 @@ Terminal looks in for commands). Right after installing, open a new Terminal win
   the page opens notes with `obsidian://` links.
 - Optional: the **`codex`** CLI, logged in with a ChatGPT plan: the default code reviewer (without it the review falls
   back to Claude) and, if you choose it, a second worker ([Who does the work](#who-does-the-work)). **`opencode`** gives
-  free extra reviewers and, with an OpenCode Go plan, the other possible second worker. **`agy`** is one more free
+  free extra reviewers and, with an OpenCode Go plan or an OpenRouter key, the other possible second worker. **`agy`** is one more free
   reviewer. **`node`** is only for the JavaScript tests.
 
 ## Your Claude account, usage and Anthropic's terms
@@ -401,7 +401,7 @@ written before the last step.
 | Step | What you choose |
 |---|---|
 | 1. Language and names | English or Turkish, the office's name, your name |
-| 2. Memberships | which AI plans you have: Claude (required), Codex with a ChatGPT plan, OpenCode Go. The page shows what is installed and logged in on this Mac, and the command for what is missing |
+| 2. Memberships | which AI plans you have: Claude (required), Codex with a ChatGPT plan, OpenCode Go, OpenRouter. The page shows what is installed and logged in on this Mac, and the command for what is missing |
 | 3. Who works | the first and the second choice, and whether the second takes over by itself: [Who does the work](#who-does-the-work) |
 | 4. Notes | the office's folder inside your Obsidian vault, and a workspace for the R&D room |
 | 5. Projects | the git projects found in your usual code folders (`~/Dev`, `~/Projects`, …), or a folder you type. Tick only what the office may work in; you can leave it empty |
@@ -494,22 +494,25 @@ coder**, chosen in the setup page or under **Settings › Memberships and worker
 | 1st choice | 2nd choice | What happens |
 |---|---|---|
 | Claude | none | Claude does every job |
-| Claude | Codex or OpenCode Go | Claude does the jobs. When Claude and its backup model are both on quota, the queued jobs of the projects you ticked go to the external coder |
-| Codex or OpenCode Go | Claude | in the projects you ticked, reading and code jobs go to the external coder first. If it cannot work and has written nothing, Claude takes the job over; if it has written something, you are asked first |
+| Claude | Codex, OpenCode Go or OpenRouter | Claude does the jobs. When Claude and its backup model are both on quota, the queued jobs of the projects you ticked go to the external coder (never to OpenRouter: it bills every token) |
+| Codex, OpenCode Go or OpenRouter | Claude | in the projects you ticked, reading and code jobs go to the external coder first. If it cannot work and has written nothing, Claude takes the job over; if it has written something, you are asked first |
 
 - One box, *the second choice takes over by itself*, decides both hand-overs. Without it nothing changes hands before you
   say so, and an external coder in second place works only when you ask for it.
 - **Codex** needs the `codex` program ([install](https://learn.chatgpt.com/docs/cli)) and `codex login` with your ChatGPT
   plan. With an OpenAI API key instead, every token is billed to that key. **OpenCode Go** is a separate paid plan
-  ([about](https://opencode.ai/docs/go/)). The page shows both apart from your Claude usage.
+  ([about](https://opencode.ai/docs/go/)). The page shows every external coder's usage apart from your Claude usage.
+- **OpenRouter** ([keys](https://openrouter.ai/settings/keys)) runs many models, such as Gemini, with one key through the
+  `opencode` program: `opencode auth login openrouter`. Every token costs real money, so set a spending limit on the key.
+  The office starts with `openrouter/google/gemini-3.8-flash`; `external_coder.model` in `office.json` names another one.
 - A membership you leave unticked is used nowhere; without Codex the code review falls back to Claude.
 - An external coder works only in the projects you tick, in a macOS sandbox: it can write only in the job's folder and
   cannot commit or push. Inside that folder it can change or delete files, like any worker. The commands
-  Codex runs get no network at all. The code it reads goes to its provider (OpenAI, or OpenCode's).
-- Only one external coder can be chosen at a time. The steps of a [workflow](#workflows-and-reviews) do not move to the second choice when
-  Claude is on quota; they wait.
+  Codex runs get no network at all. The code it reads goes to its provider (OpenAI, OpenCode's, or OpenRouter and the model's maker).
+- Only one external coder can be chosen at a time. Of a [workflow](#workflows-and-reviews) only the code step moves to
+  the second choice when Claude is on quota; planning and Claude's reviews wait.
 - Codex's sandbox profile is a beta feature of Codex, so the office tests it before every run and refuses the run when a
-  closed door is open. Its token cap is checked between runs, the time limit during them.
+  closed door is open. Its token cap and time limit are checked while it runs.
 
 Details: [`docs/developer/runners.md`](docs/developer/runners.md), [`docs/developer/security.md`](docs/developer/security.md).
 
@@ -728,7 +731,7 @@ not as a sandbox. Details: [`docs/developer/security.md`](docs/developer/securit
 [threats and tests](docs/developer/threats.md).
 
 **Network.** The server binds `127.0.0.1` only, checks the `Host` and `Origin` headers, and every POST needs a token
-injected into the page. Besides Claude and Codex, only the free reviewers (the diff), the Ar-Ge research (web
+injected into the page. Besides Claude, Codex and an external coder you choose (the code of its jobs), only the free reviewers (the diff), the Ar-Ge research (web
 searches; project names and descriptions only, never code) and the domain checks reach outside services; the free
 reviewers run only for projects you list in `free_reviewer_projects`.
 
@@ -758,8 +761,8 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `parallel` | parallel parts in git worktrees: a planning job splits a big request, the owner approves the split and the merge on cards; only in the listed projects (off by default; `enabled`, `projects`, `max_parts` = parts at once, default 2) |
 | `projects.<name>.acceptance_suite` | optional [independent acceptance tests](docs/developer/acceptance.md) for Python command-line programs. External coder jobs must pass the project Check and the pinned suite |
 | `projects.<name>.isolation` | optional [macOS isolation](docs/developer/security.md#optional-project-isolation) for standalone external coder jobs. Offline Checks, no Claude fallback; OpenCode reaches only the one model host, Codex connects by itself and its commands have no network |
-| `memberships` | the AI plans you have besides Claude: `codex`, `opencode_go`; one set to `false` is used nowhere (Settings › Memberships and workers) |
-| `external_coder` | the [external coder](#who-does-the-work): Codex or an OpenCode Go model does jobs in the listed projects only (off by default; `enabled`, `projects`, `model` = `codex/default` or `opencode-go/…`, `role` = `first` or `second`, `takeover` = `auto` or `ask`, `tiers`, `timeout_s` per run, `job_timeout_s` and `job_tokens` per job); shown apart from Claude usage |
+| `memberships` | the AI plans you have besides Claude: `codex`, `opencode_go`, `openrouter`; one set to `false` is used nowhere, and `openrouter` works only when it is `true` (Settings › Memberships and workers) |
+| `external_coder` | the [external coder](#who-does-the-work): Codex, an OpenCode Go or an OpenRouter model does jobs in the listed projects only (off by default; `enabled`, `projects`, `model` = `codex/default`, `opencode-go/…` or `openrouter/…`, `role` = `first` or `second`, `takeover` = `auto` or `ask`, `tiers`, `timeout_s` per run, `job_timeout_s` and `job_tokens` per job); shown apart from Claude usage |
 | `reviewer_quorum` | how many reviewer verdicts a review needs per risk level |
 | `referee` | the referee call's model and budget |
 | `security_reviewer` | the security reviewer's model, budget, and whether it also runs on normal risk |

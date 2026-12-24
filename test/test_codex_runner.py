@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "bin"))
@@ -26,7 +27,7 @@ REAL_CODEX = shutil.which("codex")
 NOW = td.NOW
 
 # Switches (files in $FAKE_DK_DIR): nologin, hole (the sandbox probe reaches the login), nosandbox, limit (the plan's
-# limit; before any work, or with worked after it), down (another error, before or after work), plant (writes a nested CLAUDE.md), slow; rapor.txt = the last message. Every turn adds 1000
+# live (Codex's session file tells 610000 tokens during the turn); limit; before any work, or with worked after it), down (another error, before or after work), plant (writes a nested CLAUDE.md), slow; rapor.txt = the last message. Every turn adds 1000
 # input (400 cached) and 100 output tokens to the thread's sum, as Codex 0.167 counts them.
 FAKE_CODEX = r"""#!{python} -I
 import json, os, sys, time
@@ -56,6 +57,15 @@ if on("limit") or on("down"):
     event("error", message=why)
     event("turn.failed", error={"message": why}); sys.exit(1)
 event("item.started", item={"id": "item_1", "type": "command_execution", "command": "ls", "status": "in_progress"})
+if on("live"):  # Codex's own session file, a sum after each model call; the last line is still being written
+    folder = os.path.join(os.environ["CODEX_HOME"], "sessions", "2026", "12", "24"); os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "rollout-2026-12-24T10-00-00-THREAD.jsonl"), "a") as f:
+        f.write('{"type": "response_item", "payload": {"output": "\\"token_count\\""}}\n')
+        for k in (1, 2):
+            f.write(json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": 300000 * k, "cached_input_tokens": 100000 * k, "output_tokens": 5000 * k,
+                "reasoning_output_tokens": 1000 * k}}}}) + "\n")
+        f.write('{"type": "event_msg", "payload": {"type": "token_co')
 if on("slow"):
     time.sleep(30)
 if on("plant"):
@@ -189,7 +199,8 @@ class RunTest(Base):
         name = self.add()["job"]
         self.cli("baslat", name)
         deadline = time.time() + 20
-        while time.time() < deadline and not self.codex_calls("exec"):
+        while time.time() < deadline and not (self.codex_calls("exec") and "cocuk_pid" in (
+                dis._read_json(dis._path(self.durum, name, 1, "calisma.json")) or {})):
             time.sleep(0.1)
         rec = records.load(self.durum, name)
         os.killpg(int(rec[R.EXTERNAL_PID]), 9)
@@ -204,6 +215,22 @@ class RunTest(Base):
         self.assertIn("alt/CLAUDE.md", result["metin"])
         self.assertTrue(dis.arac_kullandi(self.durum, name))
 
+    def test_a_fault_of_the_wrapper_ends_the_run_it_started(self):
+        self.flag("slow")
+        name = self.add()["job"]
+        with mock.patch.object(dis, "_child_env", side_effect=OSError("no wrapper here")):
+            self.cli("baslat", name, ok=False)  # the request is written, nothing runs
+        started, real = [], subprocess.Popen
+
+        def popen(*args, **kw):
+            started.append(real(*args, **kw))
+            return started[-1]
+        with mock.patch.object(dis, "_identity", side_effect=OSError("disk")), \
+                mock.patch.object(dis.subprocess, "Popen", popen), mock.patch.object(dis.signal, "signal"):
+            result = dis.calistir(self.durum, name, 1)
+        self.assertIsNotNone(started[-1].returncode)  # killed and waited for, not left behind
+        self.assertEqual(result["hata"], "OSError")
+
     def test_an_isolated_project_must_name_codexs_host(self):
         project = self.cfg["projects"]["alistirma"]
         project["isolation"] = {"model_host": "opencode.ai"}
@@ -213,6 +240,52 @@ class RunTest(Base):
         project["isolation"] = {"model_host": cx.HOST}
         td.NOW = td.NOW.replace(minute=td.NOW.minute + 1)
         self.assertEqual(self.start()[1][R.EXTERNAL_STATE], dis.BEKLIYOR)
+
+    def live(self):
+        home = os.path.join(self.base, "codex-home")
+        with mock.patch.dict(os.environ, {"CODEX_HOME": home}):
+            self.flag("live")
+            self.flag("slow")
+            name = self.add()["job"]
+            self.cli("baslat", name)
+            deadline = time.time() + 20
+            while time.time() < deadline and not os.path.isdir(home):
+                time.sleep(0.1)
+            yield name
+
+    def test_the_token_cap_stops_a_run_while_it_works(self):
+        self.cfg["external_coder"]["job_tokens"] = 500000
+        for name in self.live():
+            began = time.time()
+            rec = self.wait(name)
+            self.assertLess(time.time() - began, 20)
+            result = self.result(name)
+            self.assertEqual((result["sinir"], result["ariza"], rec[R.EXTERNAL_TOKENS]), ("token", ariza.LIMIT, "610000"))
+            self.assertEqual(result["token"]["onbellek_okuma"], 200000)
+            with self.assertRaises(dis.Hata):  # the share is used up
+                dis.baslat_calisma(self.cfg, self.durum, name, "Devam et.")
+
+    def test_a_stopped_run_still_counts_its_tokens(self):
+        for name in self.live():
+            time.sleep(0.5)
+            dis.durdur(self.durum, name)
+            self.assertEqual(self.wait(name)[R.EXTERNAL_TOKENS], "610000")
+
+    def test_the_meter_reads_on_from_where_it_was(self):
+        folder = os.path.join(self.base, "h", "sessions", "2026", "12", "24")
+        os.makedirs(folder)
+        line = json.dumps({"payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 7}}}})
+        with mock.patch.dict(os.environ, {"CODEX_HOME": os.path.join(self.base, "h")}):
+            meter = cx.Meter(THREAD)
+            self.assertIsNone(meter.read())
+            with open(os.path.join(folder, f"rollout-x-{THREAD}.jsonl"), "w") as f:
+                f.write(line[:30])
+                f.flush()
+                self.assertIsNone(meter.read())
+                f.write(line[30:] + "\n" + '{"payload": {"type": "token_count", "info": null}}\n')
+                f.flush()
+                self.assertEqual(meter.read()["toplam"], 7)
+            self.assertIsNone(cx.Meter("../x").read())
 
     def test_the_run_can_be_stopped(self):
         self.flag("slow")

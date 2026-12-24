@@ -41,7 +41,7 @@ async function istek(yol, govde) {
 function ilkDegerler() {
   const [sahip, ofis] = ONCEKI_ADLAR[aktifDil()];
   return { dil: aktifDil(), sahip_adi: '', ofis_adi: ofis, varsayilanSahip: sahip,
-    uyelikler: { codex: false, opencode_go: false }, birinci: CLAUDE, ikinci: YOK, kendiliginden: true,
+    uyelikler: { codex: false, opencode_go: false, openrouter: false }, birinci: CLAUDE, ikinci: YOK, kendiliginden: true,
     notlar: bas.notlar, arge: bas.arge,
     projeler: bas.adaylar.map((p) => ({ ...p, sec: false, dis: false, ucretsiz: false })),
     sinirlar: Object.fromEntries(Object.entries(bas.sinirlar).map(([k, x]) => [k, x.deger])),
@@ -292,7 +292,7 @@ async function basla() {
   adimlar = bas.adimlar;
   v = ilkDegerler();
   if (kayitli && kayitli.v) {
-    v = { ...v, ...kayitli.v, dil: aktifDil() };
+    v = { ...v, ...kayitli.v, uyelikler: { ...v.uyelikler, ...kayitli.v.uyelikler }, dil: aktifDil() };
     adim = Math.min(Math.max(0, Number(kayitli.adim) || 0), adimlar.length - 1);
     uyelikDokunuldu = kayitli.uyelikDokunuldu === true;
   }

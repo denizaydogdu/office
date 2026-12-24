@@ -313,7 +313,7 @@ Terminal penceresi açıp yeniden dene.
   olmalı; sayfa notları `obsidian://` bağlantılarıyla açar.
 - İsteğe bağlı: ChatGPT planıyla giriş yapılmış **`codex`**: varsayılan kod denetçisi (yoksa inceleme Claude'a düşer) ve
   istersen ikinci çalışan ([İşi kim yapar](#işi-kim-yapar)). **`opencode`** ücretsiz ek denetçiler getirir; OpenCode Go
-  planıyla ikinci çalışan da olabilir. **`agy`** bir ücretsiz denetçi daha ekler. **`node`** yalnız JavaScript testleri
+  planıyla ya da OpenRouter anahtarıyla ikinci çalışan da olabilir. **`agy`** bir ücretsiz denetçi daha ekler. **`node`** yalnız JavaScript testleri
   içindir.
 
 ## Claude hesabın, kullanım ve Anthropic'in koşulları
@@ -408,7 +408,7 @@ adımdan önce hiçbir şey kaydedilmez.
 | Adım | Ne seçersin |
 |---|---|
 | 1. Dil ve adlar | Türkçe ya da İngilizce, ofisin adı, senin adın |
-| 2. Üyelikler | hangi yapay zekâ planların var: Claude (zorunlu), ChatGPT planıyla Codex, OpenCode Go. Sayfa bu Mac'te neyin kurulu ve giriş yapılmış olduğunu, eksik olan için de komutu gösterir |
+| 2. Üyelikler | hangi yapay zekâ planların var: Claude (zorunlu), ChatGPT planıyla Codex, OpenCode Go, OpenRouter. Sayfa bu Mac'te neyin kurulu ve giriş yapılmış olduğunu, eksik olan için de komutu gösterir |
 | 3. Kim çalışsın | birinci ve ikinci seçenek, ikincinin kendiliğinden devralıp devralmayacağı: [İşi kim yapar](#işi-kim-yapar) |
 | 4. Notlar | Obsidian klasörünün içinde ofise ayrılan klasör ve Ar-Ge odasının çalışma klasörü |
 | 5. Projeler | bilinen kod klasörlerinde (`~/Dev`, `~/Projects`, …) bulunan git projeleri ya da elle yazdığın bir klasör. Yalnız ofisin çalışabileceklerini işaretle; boş da bırakabilirsin |
@@ -513,22 +513,26 @@ ekleyebilirsin; kurulum sayfasında ya da **Ayarlar › Üyelikler ve çalışan
 | 1. seçenek | 2. seçenek | Ne olur |
 |---|---|---|
 | Claude | yok | bütün işleri Claude yapar |
-| Claude | Codex ya da OpenCode Go | işleri Claude yapar. Claude ve yedek modeli birlikte kotaya takılırsa işaretlediğin projelerin sıradaki işlerini dış kodlayıcı üstlenir |
-| Codex ya da OpenCode Go | Claude | işaretlediğin projelerde okuma ve kod işleri önce dış kodlayıcıya gider. Çalışamazsa ve bir şey yazmadıysa işi Claude devralır; yazdıysa önce sana sorulur |
+| Claude | Codex, OpenCode Go ya da OpenRouter | işleri Claude yapar. Claude ve yedek modeli birlikte kotaya takılırsa işaretlediğin projelerin sıradaki işlerini dış kodlayıcı üstlenir (OpenRouter üstlenmez: her token için para alır) |
+| Codex, OpenCode Go ya da OpenRouter | Claude | işaretlediğin projelerde okuma ve kod işleri önce dış kodlayıcıya gider. Çalışamazsa ve bir şey yazmadıysa işi Claude devralır; yazdıysa önce sana sorulur |
 
 - İki devralmaya da tek kutu karar verir: *2. seçenek kendiliğinden devralsın*. Kutu boşsa sen söylemeden iş el
   değiştirmez; ikinci sıradaki dış kodlayıcı da yalnız sen istediğinde çalışır.
 - **Codex** için `codex` programı ([kurulum](https://learn.chatgpt.com/docs/cli)) ve ChatGPT planınla `codex login` gerekir.
   Onun yerine bir OpenAI API anahtarıyla girersen her token o anahtara faturalanır. **OpenCode Go** ayrı, ücretli bir
-  plandır ([hakkında](https://opencode.ai/docs/go/)). Sayfa ikisini de Claude kullanımından ayrı gösterir.
+  plandır ([hakkında](https://opencode.ai/docs/go/)). Sayfa her dış kodlayıcının kullanımını Claude kullanımından ayrı gösterir.
+- **OpenRouter** ([anahtarlar](https://openrouter.ai/settings/keys)) Gemini gibi birçok modeli tek anahtarla, `opencode`
+  programı üzerinden çalıştırır: `opencode auth login openrouter`. Her token gerçek para harcar; anahtarına bir harcama
+  sınırı koy. Ofis `openrouter/google/gemini-3.8-flash` ile başlar; başka modeli `office.json` içindeki
+  `external_coder.model` belirler.
 - İşaretlemediğin üyelik hiçbir yerde kullanılmaz; Codex yoksa kod incelemesi Claude'a düşer.
 - Dış kodlayıcı yalnız işaretlediğin projelerde ve bir macOS korumalı alanında çalışır: yalnız işin klasörüne yazabilir,
   commit ve push yapamaz. O klasörün içinde her çalışan gibi dosya değiştirebilir ya da silebilir. Codex'in
-  çalıştırdığı komutların ağ erişimi hiç yoktur. Okuduğu kod sağlayıcısına (OpenAI ya da OpenCode'unki) gider.
-- Aynı anda yalnız bir dış kodlayıcı seçilebilir. Claude kotadayken [akış](#akışlar-ve-denetim) adımları ikinci seçeneğe
-  geçmez, bekler.
+  çalıştırdığı komutların ağ erişimi hiç yoktur. Okuduğu kod sağlayıcısına (OpenAI, OpenCode'unki ya da OpenRouter ve modelin üreticisi) gider.
+- Aynı anda yalnız bir dış kodlayıcı seçilebilir. Claude kotadayken bir [akışın](#akışlar-ve-denetim) yalnız kod adımı
+  ikinci seçeneğe geçer; planlama ve Claude'un yaptığı incelemeler bekler.
 - Codex'in korumalı alan profili Codex'te hâlâ beta. Bu yüzden ofis onu her çalıştırmadan önce sınar ve kapalı olması
-  gereken bir kapı açıksa başlatmaz. Codex'te token sınırı çalıştırmalar arasında, süre sınırı çalışırken denetlenir.
+  gereken bir kapı açıksa başlatmaz. Token ve süre sınırı o çalışırken denetlenir.
 
 Ayrıntılar: [`docs/developer/runners.md`](docs/developer/runners.md), [`docs/developer/security.md`](docs/developer/security.md).
 
@@ -749,7 +753,7 @@ yoktur. Bu korumaları bir kum havuzu değil, korkuluk olarak düşün. Ayrınt�
 [tehditler ve testler](docs/developer/threats.md) (İngilizce).
 
 **Ağ.** Sunucu yalnız `127.0.0.1`'e bağlanır, `Host` ve `Origin` başlıklarını denetler ve her POST, sayfaya gömülen
-bir anahtar ister. Claude ve Codex dışında dış servislere yalnız ücretsiz denetçiler (değişiklik), Ar-Ge araştırması
+bir anahtar ister. Claude, Codex ve seçtiğin dış kodlayıcı (yaptığı işin kodu) dışında dış servislere yalnız ücretsiz denetçiler (değişiklik), Ar-Ge araştırması
 (web aramaları; yalnız proje adları ve açıklamaları, asla kod) ve alan adı kontrolleri ulaşır; ücretsiz denetçiler
 yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 
@@ -779,8 +783,8 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 | `parallel` | git worktree'lerinde paralel parçalar: bir `planning` işi büyük isteği böler, bölmeyi ve birleştirmeyi sen kartla onaylarsın; yalnız listelenen projelerde (varsayılan kapalı; `enabled`, `projects`, `max_parts` = aynı anda parça, varsayılan 2) |
 | `projects.<ad>.acceptance_suite` | Python komut satırı programları için isteğe bağlı [bağımsız kabul testleri](docs/developer/acceptance.md). Dış kodlayıcının işi hem proje kontrolünden hem de işe sabitlenen testlerden geçmeli |
 | `projects.<ad>.isolation` | tekil dış kodlayıcı işleri için isteğe bağlı [macOS izolasyonu](docs/developer/security.md#optional-project-isolation). Check çevrimdışı çalışır, Claude’a otomatik geçiş kapalıdır; OpenCode yalnız tek model sunucusuna ulaşır, Codex kendisi bağlanır ve komutlarının ağ erişimi yoktur |
-| `memberships` | Claude dışındaki yapay zekâ planların: `codex`, `opencode_go`; `false` olan hiçbir yerde kullanılmaz (Ayarlar › Üyelikler ve çalışanlar) |
-| `external_coder` | [dış kodlayıcı](#işi-kim-yapar): Codex ya da bir OpenCode Go modeli yalnız listelenen projelerde iş yapar (varsayılan kapalı; `enabled`, `projects`, `model` = `codex/default` ya da `opencode-go/…`, `role` = `first` ya da `second`, `takeover` = `auto` ya da `ask`, `tiers`, `timeout_s` tur başına, `job_timeout_s` ve `job_tokens` iş başına); Claude kullanımından ayrı gösterilir |
+| `memberships` | Claude dışındaki yapay zekâ planların: `codex`, `opencode_go`, `openrouter`; `false` olan hiçbir yerde kullanılmaz, `openrouter` yalnız `true` ise çalışır (Ayarlar › Üyelikler ve çalışanlar) |
+| `external_coder` | [dış kodlayıcı](#işi-kim-yapar): Codex, bir OpenCode Go ya da OpenRouter modeli yalnız listelenen projelerde iş yapar (varsayılan kapalı; `enabled`, `projects`, `model` = `codex/default`, `opencode-go/…` ya da `openrouter/…`, `role` = `first` ya da `second`, `takeover` = `auto` ya da `ask`, `tiers`, `timeout_s` tur başına, `job_timeout_s` ve `job_tokens` iş başına); Claude kullanımından ayrı gösterilir |
 | `reviewer_quorum` | risk düzeyine göre bir incelemenin kaç denetçi kararı istediği |
 | `referee` | hakem çağrısının modeli ve sınırı |
 | `security_reviewer` | güvenlik denetçisinin modeli, sınırı ve normal riskte de çalışıp çalışmayacağı |

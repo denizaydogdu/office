@@ -45,13 +45,15 @@ What the office protects, from whom, and which test shows it. The rules themselv
 | The API key leaks | Keychain, masking, deny rules | Fake: `test_api_kredisi`. Process: `test_guard` |
 | An outside reviewer changes the project | It works on a copy | Fake: `test_denetci` |
 | A video or an API run spends too much | Caps, the owner's approval card | Fake: `test_studyo`, `test_api_kredisi` |
+| OpenRouter spends money nobody chose | Its membership must be on, no takeover at quota, a token cap per job | Fake: `test_workers` |
 
 ## Accepted risks
 
 - Any process of the same macOS user can read the page key and, without a prompt, the API key.
 - `bin/guard.py` checks commands as text. It does not see a script that is written now and run later.
 - Without [project isolation](security.md#optional-project-isolation) OpenCode as the external coder can send the project's
-  code to any host. Codex's commands have no network, but the code it reads goes to OpenAI.
+  code to any host. Codex's commands have no network, but the code it reads goes to OpenAI. With OpenRouter the code goes to
+  OpenRouter and the maker of the chosen model.
 - A secret committed to git stays readable in the project's history, and a secret in a file with another name is not
   hidden.
 - The Codex reviewer works in the real project folder under its own read-only sandbox.

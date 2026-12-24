@@ -46,7 +46,7 @@ class Base(unittest.TestCase):
         self.target.parent.mkdir()
 
     def answers(self, **over):
-        return {"dil": "tr", "ofis_adi": "Atölye", "sahip_adi": "Ayşe", "uyelikler": {"codex": True, "opencode_go": False},
+        return {"dil": "tr", "ofis_adi": "Atölye", "sahip_adi": "Ayşe", "uyelikler": {"codex": True, "opencode_go": False, "openrouter": False},
                 "birinci": "claude", "ikinci": "codex", "kendiliginden": True,
                 "notlar": "~/Notlar/Vault/Office", "arge": "~/ofis-arge",
                 "projeler": [{"ad": "ornek", "path": "~/Dev/ornek", "description": "Örnek uygulama", "dis": True,
@@ -69,14 +69,14 @@ class CheckTest(Base):
         self.assertEqual(self.fields("ad", ofis_adi=" "), ["ofis_adi"])
         self.assertEqual(self.fields("ad", dil="de"), ["dil"])
         self.assertEqual(self.fields("uyelik", uyelikler={"codex": True}), ["uyelikler"])
-        self.assertEqual(self.fields("secim", uyelikler={"codex": False, "opencode_go": False}), ["ikinci"])
+        self.assertEqual(self.fields("secim", uyelikler={"codex": False, "opencode_go": False, "openrouter": False}), ["ikinci"])
         self.assertEqual(self.fields("sinirlar", sinirlar={"es_zamanli": 99}), ["es_zamanli"])
         self.assertEqual(self.fields("sinirlar", sinirlar={"es_zamanli": None}), ["es_zamanli"])
         self.assertEqual(self.fields("ozet", otomatik="evet"), ["otomatik"])
 
     def test_the_membership_step_does_not_judge_the_later_choice(self):
         # Codex unticked after it was chosen: the choice step says so, not this one
-        self.assertEqual(self.fields("uyelik", uyelikler={"codex": False, "opencode_go": False}), [])
+        self.assertEqual(self.fields("uyelik", uyelikler={"codex": False, "opencode_go": False, "openrouter": False}), [])
 
     def test_the_notes_folder_must_lie_inside_a_vault(self):
         (self.home / "Library").mkdir()  # as on every Mac: told by the folder itself, not its name
@@ -154,10 +154,10 @@ class BuildTest(Base):
         block = saved[E]
         self.assertEqual((block[E.ENABLED], block[E.PROJECTS], block[E.ROLE], block[E.TAKEOVER]),
                          (True, ["ornek"], "second", "auto"))
-        self.assertEqual(saved[C.MEMBERSHIPS], {"codex": True, "opencode_go": False})
+        self.assertEqual(saved[C.MEMBERSHIPS], {"codex": True, "opencode_go": False, "openrouter": False})
 
     def test_claude_alone_leaves_the_external_coder_off(self):
-        cfg = first_run.build(self.answers(uyelikler={"codex": False, "opencode_go": False}, ikinci="yok",
+        cfg = first_run.build(self.answers(uyelikler={"codex": False, "opencode_go": False, "openrouter": False}, ikinci="yok",
                                            kendiliginden=False))
         self.assertIs(cfg[E][E.ENABLED], False)
 
@@ -305,7 +305,7 @@ class ChoiceTextTest(unittest.TestCase):
 
     def fix(self, first, second, codex=True):
         return self.run_js("(({birinci, ikinci}) => [birinci, ikinci])(c.duzelt(" + json.dumps(
-            {"uyelikler": {"codex": codex, "opencode_go": False}, "birinci": first, "ikinci": second}) + "))")
+            {"uyelikler": {"codex": codex, "opencode_go": False, "openrouter": False}, "birinci": first, "ikinci": second}) + "))")
 
     def test_one_of_the_two_is_always_claude(self):
         self.assertEqual(self.fix("codex", "yok"), ["codex", "claude"])

@@ -584,7 +584,7 @@ function demoAyarlar(s) {
     notes: '', hassas_yollar: [], sorumlu: {}, sistem: {}, yerlesik: true, acik_is_sayisi: 0, guven: true, ipucu: '' });
   const ilk = s.projects[0].name;
   return { ofis_adi: (s.ofis && s.ofis.adi) || L('Ofis', 'Office'), projeler: rows,
-    calisanlar: { uyelikler: { codex: true, opencode_go: false }, birinci: 'claude', ikinci: 'codex', kendiliginden: true, projeler: [ilk], ucretsiz_projeler: [], model: 'codex/default' },
+    calisanlar: { uyelikler: { codex: true, opencode_go: false, openrouter: false }, birinci: 'claude', ikinci: 'codex', kendiliginden: true, projeler: [ilk], ucretsiz_projeler: [], model: 'codex/default' },
     sinirlar: { es_zamanli: { deger: 3, en_az: 1, en_cok: 10 }, proje_basina: { deger: 1, en_az: 1, en_cok: 5 },
       sirada: { deger: 5, en_az: 1, en_cok: 50 }, onay: { deger: 2, en_az: 1, en_cok: 20 } },
     gizlilik: { yasak_yollar: [], ozel_klasorler: [], yasak_kelimeler: L(['parola'], ['password']) },
@@ -816,7 +816,7 @@ export function createDemo({ onState, onChat, onSahne = null, baslangic = 0, mol
     if (path === '/api/ayarlar') return { status: 200, data: demoAyarlar(s) }; // the Ayarlar tab: read only in the demo
     if (path === '/api/programlar') {
       return { status: 200, data: { claude: { kurulu: true, surum: '2.1.325', giris: true, plan: 'max' },
-        codex: { kurulu: true, surum: '0.156.0', giris: true, plan: 'chatgpt' }, opencode_go: { kurulu: false, surum: '', giris: null, plan: '' } } };
+        codex: { kurulu: true, surum: '0.156.0', giris: true, plan: 'chatgpt' }, opencode_go: { kurulu: false, surum: '', giris: null, plan: '' }, openrouter: { kurulu: false, surum: '', giris: null, plan: '' } } };
     }
     if (path === '/api/idari') return { status: 200, data: { ...structuredClone(IDARI), sunucu: s.sunucu, obsidian: { sorun: false, python: null } } };
     if (path === '/api/ceo/adimlar') {

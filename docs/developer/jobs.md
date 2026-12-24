@@ -911,7 +911,7 @@ all its own rows; project sessions are denied it). A record without the key is a
 [Project isolation](security.md#optional-project-isolation) overrides the fallback and workflow rules below.
 An isolated project accepts standalone external coder jobs only. Its Checks run offline.
 
-`bin/dis_kodlayici.py`. A job can be done by Codex or an OpenCode Go model instead of a Claude session, so the Scorecard can compare
+`bin/dis_kodlayici.py`. A job can be done by Codex, an OpenCode Go or an OpenRouter model instead of a Claude session, so the Scorecard can compare
 it with Claude jobs of the same tier. The owner's decisions: (1) only in the projects office.json allows — the pilot is
 `alistirma`; no real project gets it until the owner approves going wider through the model card path (proposal →
 pilot → his yes; nothing here is a shortcut around it) — since 2026-12-23 the owner ticks the projects himself (below);
@@ -927,18 +927,25 @@ The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Setting
 | `role` | `takeover` | Effect in the listed projects and tiers |
 |---|---|---|
 | `second` | `ask` (the defaults) | the external coder works only when a job asks for it (`--external-coder`) |
-| `second` | `auto` | also: a queued job whose Claude model and backup model are both on quota becomes the external coder's (`dispatcher._to_second`, `dis_kodlayici.yedek`). Not for workflow steps, parallel parts, an explicit `--model`, `external_coder: false`, an API credit job or a pilot's job; not within an hour of a run that hit a limit or could not begin; not for Codex logged in with an API key (real money per token). A job it cannot begin goes back to the queue ([runners.md](runners.md)) |
+| `second` | `auto` | also: a queued job whose Claude model and backup model are both on quota becomes the external coder's (`dispatcher._to_second`, `dis_kodlayici.yedek`). Also a workflow's code step and a parallel part. Not for the other workflow steps, an explicit `--model`, `external_coder: false`, an API credit job or a pilot's job; not within an hour of a run that hit a limit or could not begin; not for Codex logged in with an API key (real money per token). A job it cannot begin goes back to the queue ([runners.md](runners.md)) |
 | `first` | `ask` | `add`, `workflow` (the code step), `parallel request` and schedules give it the job without being asked (`ilk_secenek`); `external_coder: false` in the brief keeps Claude. When it cannot work, the owner is asked |
 | `first` | `auto` | the same, and Claude takes over by itself when it cannot work and has written nothing. Once it has used a tool, the owner is asked |
 
 - One of the two choices is always Claude: the CEO, planning and the referee run on it.
-- `memberships.<codex|opencode_go>: false` refuses that program everywhere, also as a reviewer (codex).
+- `memberships.<codex|opencode_go>: false` refuses that program everywhere, also as a reviewer (codex). `openrouter` works
+  only when it is `true`.
+- **OpenRouter** (24 December): a model `openrouter/<maker>/<model>` (default `workers.MODELS`) runs through the OpenCode
+  program with the key saved by `opencode auth login openrouter`. Every token costs real money, so it never takes over at
+  Claude's quota by itself (`dis_kodlayici.yedek`), also with `takeover: auto`, and the setup page never ticks it by itself.
 - The `model` names the program: `codex/default` (the model Codex picks for the account) or `codex/<model>`, else an
-  OpenCode id. A job keeps the model it was added with.
+  OpenCode id. A job keeps the model it was added with, but starts and goes on only while that model's membership is on
+  (`uyelik_reddi`). The page chooses the program, not the model: another model is written in `office.json`.
 - Codex differs in the run itself (`bin/codex_runner.py`): `codex exec --json`, no server of its own, its own sandbox with
   the office's profile ([security.md](security.md#codex-as-the-external-coder)), its thread id for `resume`. Requests, reports,
-  the cap, messages, handover, crash safety and stopping are the shared path described below. Its token count is known
-  only when a run ends, so `job_tokens` stops the next run, not the current one; the time limit stops the current one.
+  the cap, messages, handover, crash safety and stopping are the shared path described below. `codex exec`
+  tells its tokens only when a turn ends, so the wrapper reads the thread's running sum from Codex's own session file
+  (`codex_runner.Meter`, only its `token_count` lines) every few seconds: `job_tokens` stops the current run, and a
+  stopped run's tokens are counted. Without that file the cap holds between runs only.
 
 - **Config** (`office.json`, off when missing): `"external_coder": {"enabled": true, "projects": ["alistirma"], "model":
   "opencode-go/kimi-k3", "tiers": ["easy", "general", "code"], "timeout_s": 1800, "protected_paths":
@@ -973,8 +980,8 @@ The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Setting
   `OPENCODE_SERVER_PASSWORD`) and `opencode run --server http://127.0.0.1:<P> -m <model> --format json --title
   <session> --archived "<prompt>"` (a later run: `-s <opencode session>`). `run --standalone` cannot be used: it picks
   its own loopback port, and the sandbox denies the loopback except P. cwd = the job's folder, stdin `/dev/null`, its
-  own process group, the environment of `ortam()` (its own data / cache / state / config / temp folders, only the Go
-  key as `OPENCODE_API_KEY`, read by `go_anahtari` from opencode's store outside the sandbox), killed at
+  own process group, the environment of `ortam()` (its own data / cache / state / config / temp folders, only the
+  key of the model's provider, `saglayici_ortami`, read by `anahtar` from opencode's store outside the sandbox), killed at
   `timeout_s`; `Soy` follows its descendants every 0.5 s and kills the ones that left the process group.
   `parse_events()` reads the JSON events (verified on v2.3.2): `sessionID`, the text parts of the last message,
   `step_finish.part.tokens` (input, output, reasoning, cache read / write), tool calls, the last `error` event's type.
@@ -1027,7 +1034,7 @@ The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Setting
   job's background session (`oturum_durdu`: false = not certain).
 - **What does not apply**: there is no Claude transcript, so the post office skips the job in the silent check, the
   first-minute check, the metering, the dollar / call limits and the limit warning; the job's own cap bounds it.
-- **Usage**: the page and the Scorecard show its tokens apart ("Dış kodlayıcı kullanımı (OpenCode Go, gerçek para)" or
+- **Usage**: the page and the Scorecard show its tokens apart ("Dış kodlayıcı kullanımı (OpenCode Go, gerçek para)", "(OpenRouter, gerçek para)" or
   "… (Codex)"), never summed with Claude usage; no dollars are recorded for it.
 - **Scorecard**: the row's worker cell is "Dış kodlayıcı (<model>)" (`karne.worker`: an id with a `/`), Maliyet /
   Doğrulanmış maliyet / Token stay empty, Çağrı = its opencode steps, the new last column `Dış token` = its tokens

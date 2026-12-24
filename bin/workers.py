@@ -1,7 +1,7 @@
 """Which AI programs the owner has and who works first (owner decision 2026-12-23): the settings behind the page's
 "Üyelikler ve çalışanlar" section and the first-run wizard.
 
-- office.json `memberships` {codex, opencode_go}: a membership set to false is used nowhere: not as the external coder
+- office.json `memberships` {codex, opencode_go, openrouter}: a membership set to false is used nowhere: not as the external coder
   (bin/dis_kodlayici.py izin_reddi) and, for codex, not as a reviewer (bin/denetci.py reviewers). Absent = allowed, as
   before this setting. Claude has no switch: the CEO, planning and the reviews run on it.
 - The two choices live in the `external_coder` block: the program is its `model` (codex/… or an OpenCode model), `role`
@@ -25,12 +25,13 @@ import names
 
 C = names.CONFIG
 E = C.EXTERNAL_CODER
-CLAUDE, CODEX, OPENCODE, NONE = "claude", "codex", "opencode_go", "yok"
-CODERS = (CODEX, OPENCODE)
+CLAUDE, CODEX, OPENCODE, OPENROUTER, NONE = "claude", "codex", "opencode_go", "openrouter", "yok"
+CODERS = (CODEX, OPENCODE, OPENROUTER)
 FIRST, SECOND = "first", "second"
 AUTO, ASK = "auto", "ask"
-MODELS = {CODEX: codex_runner.DEFAULT_MODEL, OPENCODE: "opencode-go/kimi-k3"}
-HOSTS = {CODEX: codex_runner.HOST, OPENCODE: "opencode.ai"}  # the one model host of an isolated project
+MODELS = {CODEX: codex_runner.DEFAULT_MODEL, OPENCODE: "opencode-go/kimi-k3",
+          OPENROUTER: "openrouter/google/gemini-3.8-flash"}
+HOSTS = {CODEX: codex_runner.HOST, OPENCODE: "opencode.ai", OPENROUTER: "openrouter.ai"}  # the one model host of an isolated project
 FIELDS = ("uyelikler", "birinci", "ikinci", "kendiliginden", "projeler", "ucretsiz_projeler")
 M = dil.Metin
 
@@ -41,12 +42,16 @@ def _block(cfg, key):
 
 
 def member(cfg, kind):
-    """False only when the owner said they do not have it."""
+    """False only when the owner said they do not have it; OpenRouter bills every token, so there only a yes counts."""
+    if kind == OPENROUTER:
+        return _block(cfg, C.MEMBERSHIPS).get(kind) is True
     return _block(cfg, C.MEMBERSHIPS).get(kind) is not False
 
 
 def coder_of(model):
-    return CODEX if codex_runner.mine(model) else OPENCODE
+    if codex_runner.mine(model):
+        return CODEX
+    return OPENROUTER if str(model).startswith(OPENROUTER + "/") else OPENCODE
 
 
 def role(cfg):
@@ -62,7 +67,7 @@ def _names(value):
 
 
 def choice(cfg):
-    """The page's view: {uyelikler {codex, opencode_go}, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler,
+    """The page's view: {uyelikler {codex, opencode_go, openrouter}, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler,
     model}."""
     block = _block(cfg, E)
     model = block.get(E.MODEL) if isinstance(block.get(E.MODEL), str) else ""
@@ -109,7 +114,7 @@ def check(cfg, body):
     return errors
 
 
-NAMES = {CLAUDE: "Claude", CODEX: "Codex", OPENCODE: "OpenCode Go"}  # brands, the same in every language
+NAMES = {CLAUDE: "Claude", CODEX: "Codex", OPENCODE: "OpenCode Go", OPENROUTER: "OpenRouter"}  # brands, the same in every language
 
 
 def new_hosts(data, body):
@@ -173,8 +178,8 @@ def _claude(path):
 
 
 def found(cfg=None, which=shutil.which):
-    """The programs on this computer: {claude, codex, opencode_go, agy: {kurulu, surum, giris (True / False / None =
-    unknown), plan}}. For codex plan "chatgpt" or "api" (an API key: real money); for opencode_go giris = a Go key is
+    """The programs on this computer: {claude, codex, opencode_go, openrouter, agy: {kurulu, surum, giris (True / False / None =
+    unknown), plan}}. For codex plan "chatgpt" or "api" (an API key: real money); for opencode_go and openrouter giris = its key is
     saved."""
     import dis_kodlayici as dis
     cfg = cfg if isinstance(cfg, dict) else {}
@@ -188,7 +193,9 @@ def found(cfg=None, which=shutil.which):
                   "giris": None if login is None else bool(login), "plan": login or ""}
     opencode = dis.binary(cfg, which)
     out[OPENCODE] = {"kurulu": bool(opencode), "surum": _version(opencode) if opencode else "",
-                     "giris": bool(dis.go_anahtari()) if opencode else None, "plan": ""}
+                     "giris": bool(dis.anahtar()) if opencode else None, "plan": ""}
+    out[OPENROUTER] = {**out[OPENCODE], "giris": bool(dis.anahtar(OPENROUTER)) if opencode else None,
+                       "plan": "api"}  # every token is billed: the setup page never ticks it by itself
     agy = which("agy")
     out["agy"] = {"kurulu": bool(agy), "surum": _version(agy) if agy else "", "giris": None, "plan": ""}
     return out

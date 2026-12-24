@@ -261,18 +261,23 @@ class SecurityTest(Base):
         self.assertEqual(dis._ci("zim"), "[zZ](i|I|İ|ı)[mM]")
 
     def test_environment_drops_secrets_and_pins_the_config(self):
+        from unittest.mock import patch
         parts = {"config": "/tmp/x", "cache": "/tmp/c", "state": "/tmp/s", "tmp": "/tmp/t", "data": "/tmp/d"}
-        env = dis.ortam(self.alistirma, parts, api_key="gokey123", base={"OPENCODE_API_KEY": "old", "PATH": "/bin", "SSH_AUTH_SOCK": "s", "GH_TOKEN": "t",
+        env = dis.ortam(self.alistirma, parts, base={"OPENCODE_API_KEY": "old", "OPENROUTER_API_KEY": "old", "PATH": "/bin", "SSH_AUTH_SOCK": "s", "GH_TOKEN": "t",
                                                         "MY_API_KEY": "k", "OPENCODE_CONFIG": "/evil",
                                                         "GIT_CONFIG_GLOBAL": "/g", "HOME": "/h"})
-        for gone in ("SSH_AUTH_SOCK", "GH_TOKEN", "MY_API_KEY", "OPENCODE_CONFIG"):
+        for gone in ("OPENCODE_API_KEY", "OPENROUTER_API_KEY", "SSH_AUTH_SOCK", "GH_TOKEN", "MY_API_KEY", "OPENCODE_CONFIG"):
             self.assertNotIn(gone, env)
         self.assertEqual(env["GIT_CONFIG_GLOBAL"], "/dev/null")  # never the inherited one
         self.assertEqual((env["PWD"], env["OPENCODE_CONFIG_DIR"], env["OPENCODE_DISABLE_PROJECT_CONFIG"]),
                          (self.alistirma, "/tmp/x", "1"))
         self.assertEqual((env["TMPDIR"], env["XDG_CACHE_HOME"], env["XDG_STATE_HOME"], env["XDG_DATA_HOME"]),
                          ("/tmp/t", "/tmp/c", "/tmp/s", "/tmp/d"))  # its own data folder: never the shared database
-        self.assertEqual(env["OPENCODE_API_KEY"], "gokey123")  # only the Go key
+        with patch.object(dis, "anahtar", lambda kind: {"opencode-go": "go", "openrouter": "or"}.get(kind, "")):
+            for model, own in (("opencode-go/kimi-k3", {"OPENCODE_API_KEY": "go"}), ("opencode/x-free", {}),
+                               ("openrouter/google/gemini-3.8-flash", {"OPENROUTER_API_KEY": "or"})):
+                self.assertTrue(dis.MODEL.fullmatch(model))
+                self.assertEqual(dis.saglayici_ortami(model), own)  # only its own provider's key
         self.assertIs(dis.permissions()["snapshot"], False)
         self.assertEqual(json.loads(env["OPENCODE_CONFIG_CONTENT"]), dis.permissions())
         pairs = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}

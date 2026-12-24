@@ -58,8 +58,10 @@ automatic switching.
 Done: [one contract for the three runners](developer/runners.md), one rule for failures and handover, stopping in every
 case, and total limits for the external coder. One small task was
 [compared on Claude and Codex](developer/runners.md#two-providers-one-task), and Codex can now be the external coder, as the
-owner's first or second choice. Open: a local model, CEO continuity, and Codex's
-[remaining limits](developer/runners.md#two-providers-one-task). A subscription session that dies is now told to the CEO.
+owner's first or second choice. A workflow's code step and parallel
+parts go to Codex at quota too, and its token cap holds during a run. OpenRouter models can be the external coder as well;
+[Gemini](developer/runners.md#two-providers-one-task) did the same task. Open: choosing the model on the page, a local model, CEO continuity, and a hand-over at
+a [real quota](developer/runners.md#two-providers-one-task). A subscription session that dies is now told to the CEO.
 
 ### 06 — Plan shared budgets and API credit tests
 

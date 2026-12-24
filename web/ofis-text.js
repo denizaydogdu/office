@@ -1241,6 +1241,7 @@ export function disKullanimMetni(t) {
   const parts = [tok, dk].filter(Boolean).join(' · ');
   if (!parts) return '';
   return t.dis_kodlayici.trim().startsWith('codex/') ? T('Dış kodlayıcı kullanımı (Codex): {parca}', { parca: parts })
+    : t.dis_kodlayici.trim().startsWith('openrouter/') ? T('Dış kodlayıcı kullanımı (OpenRouter, gerçek para): {parca}', { parca: parts })
     : T('Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): {parca}', { parca: parts });
 }
 // A job that went to Claude instead (Go's limit, opencode could not start): one line for its card; '' else.

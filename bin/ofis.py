@@ -395,7 +395,7 @@ def add_job(cfg, durum_dir, project, title, brief, now, tier=None, model=None, e
     vault = os.path.expanduser(cfg[C_.VAULT_FOLDER])
     kademe = launch.resolve_tier(cfg, tier, model, effort, project=project)[0]
     if dis_kodlayici is False:  # said so: the second choice does not take it at quota either (dispatcher._second_ready)
-        kayit = {**(kayit or {}), names.RECORD_KEYS.CLAUDE_ONLY: True}
+        kayit = {names.RECORD_KEYS.CLAUDE_ONLY: YES, **(kayit or {})}  # a parallel part brings its own answer
     if dis_kodlayici is None:
         dis_kodlayici = not (model or api_kredisi or kimlik) and _dis_ilk(cfg, project, kademe)
     refusal = uyarilar.kontrol_reddi(kademe, check, cfg)
@@ -1637,7 +1637,7 @@ def build_parser():
          help=f"the job's Claude session is paid from the API credit ({names.CONFIG_FILE} {names.CONFIG.API_CREDIT}), not the "
               "subscription")
     flag(e, fe["EXTERNAL_CODER"], action="store_true", default=None,
-         help=f"the external coder (Codex or OpenCode Go, {names.CONFIG_FILE} {names.CONFIG.EXTERNAL_CODER}) does the job; "
+         help=f"the external coder (Codex, OpenCode Go or OpenRouter, {names.CONFIG_FILE} {names.CONFIG.EXTERNAL_CODER}) does the job; "
               "only in the projects the owner chose. Without it the owner's first choice does the job; "
               f'"{names.BRIEF_KEYS.EXTERNAL_CODER}": false in the brief file keeps it on Claude')
     b = command(sub, entries["START"], help="start a queued job")
@@ -1681,7 +1681,7 @@ def build_parser():
     flag(a, fe["API_CREDIT"], action="store_true",
          help=f"every step's Claude session is paid from the API credit ({names.CONFIG_FILE} {names.CONFIG.API_CREDIT})")
     flag(a, fe["EXTERNAL_CODER"], action="store_true", default=None,
-         help=f"the external coder (Codex or OpenCode Go) does the {names.TIER.CODE} step; only in the projects the "
+         help=f"the external coder (Codex, OpenCode Go or OpenRouter) does the {names.TIER.CODE} step; only in the projects the "
               "owner chose (without it: the owner's first choice)")
     wd = entries["WORKFLOW_DECISION"]
     ak = command(sub, wd, help="the owner's decision on a stopped workflow")

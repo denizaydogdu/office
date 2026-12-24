@@ -1159,7 +1159,7 @@ def _start_external(cfg, job, durum_dir, project, name, path, task, now):
         dis.gorev_yaz(durum_dir, job.name, task)
     except OSError as e:  # without its task the job could not be handed over later
         raise IsolationFailure(f"the task could not be saved: {type(e).__name__}") from e
-    reason, handover = dis.hazirlik(cfg, project, tier), True
+    reason, handover = dis.hazirlik(cfg, project, tier, rec.get(names.RECORD_KEYS.EXTERNAL_CODER)), True
     if not reason:
         try:
             prompt = dis.gorev_metni(project, name, tier, task, kurallar=sorumlu.sozlesme_bolumu(cfg, project, tier),
@@ -1174,7 +1174,10 @@ def _start_external(cfg, job, durum_dir, project, name, path, task, now):
             reason = str(e) or type(e).__name__
             kind = getattr(e, "tur", ariza.ERROR)
             # nothing runs after an ERROR: a job that only waited for Claude's quota waits again
-            handover = kind in ariza.HANDOVER or (kind == ariza.ERROR and bool(rec.get(names.RECORD_KEYS.QUOTA_SECOND)))
+            import yurutucu
+            handover = kind in ariza.HANDOVER or (bool(rec.get(names.RECORD_KEYS.QUOTA_SECOND)) and (
+                kind == ariza.ERROR or  # busy: only when the process list, read again, shows that nothing runs
+                (kind == ariza.BUSY and yurutucu.processes(durum_dir, job.name) == [])))
     if reason:
         if rec.get(names.RECORD_KEYS.ACCEPTANCE_PIN) or isolated(cfg, project):
             raise IsolationFailure(f"project isolation: {reason}")

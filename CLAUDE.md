@@ -203,15 +203,15 @@ really needs it (such a job never counts as evidence).
 
 ### The external coder (Dış kodlayıcı)
 `add … --external-coder` (brief field `external_coder: true`; `workflow … --external-coder` = its code step) gives the job to
-Codex (the owner's ChatGPT plan) or an OpenCode Go model instead of a Claude session; the page and notes call it "External
+Codex (the owner's ChatGPT plan) or an OpenCode Go or OpenRouter model (e.g. Gemini) instead of a Claude session; the page and notes call it "External
 coder (<model>)" / "Dış kodlayıcı (<model>)". **Only in the projects office.json `external_coder` lists** — anywhere else it
 is REFUSED. The owner chooses the program, its projects and who works first under Settings › "Memberships and workers" /
 "Üyelikler ve çalışanlar"; never change that yourself. **First choice** (`role: first`): `add` and `workflow` give it the
 listed projects' jobs by themselves; `external_coder: false` in the brief keeps Claude, only on the owner's word. **Second
-choice**: it works when you ask for it, and with `takeover: auto` also takes queued jobs while Claude and its backup are on
-quota (if it cannot begin one, the job waits for Claude again: notice "… işi yeniden sırada" / "… job is back in the queue",
-one line to the owner). Call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never Claude usage; OpenCode Go is **real
-money** (a subscription, like the Video Studio's). A code job closes only after its Check passes.
+choice**: it works when you ask for it, and with `takeover: auto` also takes queued jobs, a workflow's code step and parallel parts while Claude and its backup are on
+quota, but OpenRouter never does (if it cannot begin one, the job waits for Claude again: notice "… işi yeniden sırada" / "… job is back in the queue",
+one line to the owner). Call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never Claude usage; OpenCode Go and
+OpenRouter are **real money**, like the Video Studio's (Go a subscription, OpenRouter billed per token). A code job closes only after its Check passes.
 
 **If the project has `isolation`**, use only standalone `add … --external-coder` jobs. Checks run offline.
 If the sandbox or provider fails, report the reason to the owner. Never switch to Claude, the SDK, a workflow
@@ -607,7 +607,7 @@ kills or deletes anything.
 - The forbidden projects/paths in office.json `privacy.forbidden_paths` are outside the office: not a registered project,
   not in the vault reads, never mentioned in vault notes. `bin/launch.py` / `bin/office.py` refuse any such path; the page
   never shows their sessions or non-`office-*` sessions.
-- The external coder (Codex or OpenCode) is outside the deny rules and the guard: it runs under its own macOS sandbox and
+- The external coder (Codex, or OpenCode with Go or OpenRouter) is outside the deny rules and the guard: it runs under its own macOS sandbox and
   permission set (writes only in its job's folder, never its .git; this folder, the vault and forbidden paths hidden).
   OpenCode has outbound access by default; project `isolation` limits it to the configured host through a local proxy.
   The commands Codex runs have no network; the Codex program itself connects to its provider directly. See `docs/developer/security.md` for the limits.

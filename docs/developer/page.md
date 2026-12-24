@@ -407,7 +407,7 @@ The owner still decides whether to approve the change.
   names the worker and the place itself (`web/is-akisi.js`): `<unvan> aldı` = the job's model/tier and uzmanlık
   (`rolMetni`: "Kıdemli Backend", "Uzman Güvenlik"; an arge job "Ar-Ge uzmanı"; the external coder's job "Dış
   kodlayıcı (<model>)" from the task's `dis_kodlayici` — also on the İşler card, the Çalışanlar list and the scene's
-  card, where its own usage line "Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): N token · M dk" replaces the
+  card, where its own usage line "Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): N token · M dk" (or "(OpenRouter, gerçek para)", "(Codex)") replaces the
   Claude budget bars and a job handed to Claude shows "Dış kodlayıcı başlayamadı (…); iş Claude ile sürüyor";
   queued: "… alacak"), `<oda> çalışıyor`
   = "Ar-Ge odasında" for the arge project, else "`<proje>` masasında"; çalışıyor ends at the last inbox message's arrival

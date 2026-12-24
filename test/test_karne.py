@@ -640,6 +640,8 @@ class EnglishNamesTest(unittest.TestCase):
         ext = {"external_coder": "opencode/glm-5", "external_state": "bitti", "external_tokens": "77",
                "external_steps": "4"}
         self.assertEqual(karne.dis_model(ext), "opencode/glm-5")
+        routed = {**ext, names.RECORD_KEYS.EXTERNAL_CODER: "openrouter/google/gemini-3.8-flash"}
+        self.assertEqual(karne.dis_model(routed), "openrouter/google/gemini-3.8-flash")  # never a Claude row
         job = jobs.Job("2026-12-01-100000-blog.md", "", "", {"proje": "blog", "durum": "bitti", "katman": "kod",
                                                               "bitis": "2026-12-01T10:30:00"}, "")
         line = karne.row(job, None, NOW, ext)

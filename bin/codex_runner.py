@@ -17,6 +17,7 @@ one stops the job for the owner (dis_kodlayici._decide).
 Codex keeps its login (~/.codex/auth.json) to itself: the office never opens it, it asks `codex login status`.
 """
 import contextlib
+import glob
 import json
 import os
 import re
@@ -326,6 +327,53 @@ def _count(usage, key):
     return int(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0 else 0
 
 
+def _split(usage):
+    """Codex's token counts as the office's kinds, each token in one kind only."""
+    read, written = _count(usage, "input_tokens"), _count(usage, "output_tokens")
+    cached, thought = min(_count(usage, "cached_input_tokens"), read), \
+        min(_count(usage, "reasoning_output_tokens"), written)
+    return {"girdi": read - cached, "onbellek_okuma": cached, "akil": thought, "cikti": written - thought}
+
+
+class Meter:
+    """The tokens of a thread while it runs. `codex exec --json` tells them only when a turn ends; Codex's own session
+    file gets a token_count line, the thread's sum so far, after every model call. Only those lines are read. Without
+    the file (another Codex version, another place) it stays at None: the cap then holds between runs only."""
+
+    def __init__(self, thread=""):
+        self.thread, self.path, self.offset, self.total = thread, "", 0, None
+
+    def read(self):
+        """{kind: tokens, toplam} of the whole thread, None while unknown."""
+        if not self.path:
+            if not THREAD.fullmatch(self.thread or ""):
+                return None
+            home = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
+            found = glob.glob(os.path.join(glob.escape(home), "sessions", "*", "*", "*", f"rollout-*{self.thread}.jsonl"))
+            if not found:
+                return self.total
+            self.path = max(found)
+        with contextlib.suppress(OSError), open(self.path, "rb") as f:
+            f.seek(self.offset)
+            for line in f:
+                if not line.endswith(b"\n"):
+                    break  # still being written: read again at the next look
+                self.offset += len(line)
+                if b'"token_count"' in line:
+                    self._take(line)
+        return self.total
+
+    def _take(self, line):
+        try:
+            payload = json.loads(line)["payload"]
+            usage = payload["info"]["total_token_usage"] if payload["type"] == "token_count" else None
+        except (ValueError, KeyError, TypeError):  # e.g. a command's output that holds the word
+            return
+        if isinstance(usage, dict):
+            split = _split(usage)
+            self.total = {**split, "toplam": sum(split.values())}
+
+
 def add_event(out, event):
     """One event of `codex exec --json` into the sums of dis_kodlayici.parse_events. False for another program's."""
     kind = event.get("type")
@@ -347,10 +395,7 @@ def add_event(out, event):
     elif kind == "turn.completed":
         out["hata_turu"] = out["hata"] = ""  # whatever went wrong before, Codex got over it
         usage = event.get("usage") if isinstance(event.get("usage"), dict) else {}
-        read, written = _count(usage, "input_tokens"), _count(usage, "output_tokens")
-        cached, thought = min(_count(usage, "cached_input_tokens"), read), \
-            min(_count(usage, "reasoning_output_tokens"), written)
-        out["token"].update(girdi=read - cached, onbellek_okuma=cached, akil=thought, cikti=written - thought)
+        out["token"].update(_split(usage))
     elif kind == "turn.failed" or (kind == "error" and isinstance(event.get("message"), str)):
         error = event.get("error") if isinstance(event.get("error"), dict) else event
         text = " ".join(str(error.get("message") or "").split())

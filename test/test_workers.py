@@ -23,6 +23,7 @@ import dispatcher  # noqa: E402
 import jobs  # noqa: E402
 import launch  # noqa: E402
 import names  # noqa: E402
+import ofis  # noqa: E402
 import postoffice  # noqa: E402
 import records  # noqa: E402
 import workers  # noqa: E402
@@ -31,7 +32,7 @@ R, S, F = names.RECORD_KEYS, names.STATUS, names.FM_KEYS
 
 
 def body(**kw):
-    return {"uyelikler": {"codex": True, "opencode_go": False}, "birinci": "claude", "ikinci": "codex",
+    return {"uyelikler": {"codex": True, "opencode_go": False, "openrouter": False}, "birinci": "claude", "ikinci": "codex",
             "kendiliginden": True, "projeler": ["alistirma"], "ucretsiz_projeler": [], **kw}
 
 
@@ -45,7 +46,7 @@ class ChoiceTest(unittest.TestCase):
     def test_without_the_new_keys_nothing_changes(self):
         c = workers.choice(self.cfg)
         self.assertEqual((c["birinci"], c["ikinci"], c["kendiliginden"]), ("claude", "opencode_go", False))
-        self.assertEqual(c["uyelikler"], {"codex": True, "opencode_go": True})
+        self.assertEqual(c["uyelikler"], {"codex": True, "opencode_go": True, "openrouter": False})
         self.assertEqual((workers.choice({})["birinci"], workers.choice({})["ikinci"]), ("claude", "yok"))
 
     def test_what_the_page_sends_comes_back(self):
@@ -69,7 +70,7 @@ class ChoiceTest(unittest.TestCase):
         self.assertEqual(self.cfg["external_coder"]["model"], "codex/gpt-6.3-astra")  # the same program: its model stays
 
     def test_bad_choices(self):
-        both = {"codex": True, "opencode_go": True}
+        both = {"codex": True, "opencode_go": True, "openrouter": False}
         for change, field in (({"birinci": "codex", "ikinci": "opencode_go", "uyelikler": both}, "ikinci"),
                               ({"birinci": "claude", "ikinci": "claude"}, "ikinci"),
                               ({"ikinci": "opencode_go"}, "ikinci"), ({"birinci": "gemini"}, "birinci"),
@@ -274,6 +275,39 @@ class SecondTest(tc.Base):
         self.assertEqual(jobs.load(self.vault, other).meta[F.RUNNER], "codex")
         self.assertIn("codex/default", self.ceo.texts[-1])
 
+    def test_openrouter_never_takes_over_by_itself(self):
+        workers.apply(self.cfg, body(ikinci="openrouter", uyelikler={"codex": True, "opencode_go": False, "openrouter": True}))
+        self.assertEqual(self.cfg["external_coder"]["model"], workers.MODELS["openrouter"])
+        with patch.object(dis, "anahtar", return_value="k"):
+            self.assertEqual(dis.hazirlik(self.cfg, "alistirma", "general"), "")
+            self.waits(self.queue())
+        with patch.object(dis, "anahtar", return_value=""):
+            self.assertIn("OpenRouter", dis.hazirlik(self.cfg, "alistirma", "general"))
+        self.cfg["memberships"].pop("openrouter")  # never said yes
+        self.assertIn("OpenRouter", dis.izin_reddi(self.cfg, "alistirma", "general"))
+
+    def test_a_job_keeps_its_model_but_not_a_membership_that_is_gone(self):
+        have = {"codex": True, "opencode_go": False, "openrouter": True}
+        workers.apply(self.cfg, body(ikinci="openrouter", uyelikler=have))
+        with patch.object(dis, "anahtar", return_value="k"):
+            name = self.queue("--dis-kodlayici")
+            workers.apply(self.cfg, body())  # Codex now, OpenRouter unticked
+            model = self.rec(name)[R.EXTERNAL_CODER]
+            self.assertIn("OpenRouter", dis.hazirlik(self.cfg, "alistirma", "general", model))
+            self.assertEqual(dis.hazirlik(self.cfg, "alistirma", "general"), "")
+            self.cli("baslat", name)
+        self.assertEqual(self.rec(name)[R.EXTERNAL_STATE], dis.GERI_DONUS)
+        self.assertIsNone(dis.istek(self.durum, name, 1))  # nothing ran
+
+    def test_a_new_choice_counts_at_once(self):
+        name = self.queue()
+        self.on_quota("sonnet", "opus", "haiku", "fable")
+        job = jobs.load(self.vault, name)
+        self.assertTrue(self.d._second_ready(job, self.rec(name)))
+        workers.apply(self.cfg, body(ikinci="openrouter", uyelikler={"codex": True, "opencode_go": False, "openrouter": True}))
+        with patch.object(dis, "anahtar", return_value="k"):
+            self.assertFalse(self.d._second_ready(job, self.rec(name)))
+
     def waits(self, name):
         self.on_quota("sonnet", "opus", "haiku", "fable")
         self.d.run_once()
@@ -359,6 +393,36 @@ class SecondTest(tc.Base):
         self.taken(other, "down", "worked")
         self.assertEqual(dis.sonuc(self.durum, other, 1)["tur"], names.REPORT_KINDS.STUCK)
         self.assertEqual(self.rec(other)[R.EXTERNAL_CODER], "codex/default")
+
+    def test_of_a_workflow_only_the_code_step_goes_to_codex(self):
+        self.cfg["tiers"]["review"] = {"model": "opus"}
+        for said, coder in ((None, "codex/default"), (False, "")):
+            code, review = akis.create(self.cfg, self.durum, "small-fix", "alistirma", "t",
+                                       {"goal": "g", "check": "test -s x.py"}, now=td.NOW, dis_kodlayici=said)["jobs"][:2]
+            self.on_quota("sonnet", "opus", "haiku", "fable")
+            for name in (code, review):
+                self.d._quota_choice(jobs.load(self.vault, name), self.quota)
+            self.assertEqual((self.rec(code).get(R.EXTERNAL_CODER) or "", self.rec(review).get(R.EXTERNAL_CODER) or ""),
+                             (coder, ""))
+            td.NOW += timedelta(minutes=1)
+
+    def test_a_process_list_that_could_not_be_read_puts_the_job_back(self):
+        name = self.queue()
+        self.on_quota("sonnet", "opus", "haiku", "fable")
+        self.d._quota_choice(jobs.load(self.vault, name), self.quota)
+        with patch("yurutucu.processes", side_effect=[None, []]):
+            self.cli("baslat", name)
+        self.assertEqual(self.rec(name)[R.EXTERNAL_STATE], dis.GERI_DONUS)
+
+    def test_a_parallel_part_goes_to_codex_unless_claude_was_asked_for(self):
+        for said, coder in (("", "codex/default"), (names.YESNO.YES, "")):
+            job, _ = ofis.add_job(self.cfg, self.durum, "alistirma", "t", {"goal": "g", "check": "test -s x.py"}, td.NOW,
+                                  tier="code", dis_kodlayici=False,
+                                  kayit={R.PARALLEL_ROLE: names.PARALLEL_ROLE.PART, R.CLAUDE_ONLY: said})
+            self.on_quota("sonnet", "opus", "haiku", "fable")
+            self.d._quota_choice(job, self.quota)
+            self.assertEqual(self.rec(job.name).get(R.EXTERNAL_CODER) or "", coder)
+            td.NOW += timedelta(minutes=1)
 
     def test_a_pilots_job_waits_for_its_model(self):
         for key in (R.PILOT, R.ADVISOR_PILOT):

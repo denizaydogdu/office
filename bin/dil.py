@@ -2213,9 +2213,9 @@ EN = {
         "Self-test jobs (not counted): {n} — {liste}. Jobs in which the office tests itself; the records mark them in "
         "the Self-test column, and they are not in the numbers here.",
     "Uzmanlığa göre": "By specialty",
-    "Dış kodlayıcının (Codex ya da OpenCode Go) yaptığı işler; yalnız seçilen projelerde. Claude kullanımı yoktur; Dış token, onun kendi aboneliğinin token sayısıdır ve Claude tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda karşılaştırılır.":
-        "Jobs done by the external coder (Codex or OpenCode Go), only in the chosen projects. There is no Claude "
-        "usage; External tokens are its own subscription's token count and are never added to Claude tokens. "
+    "Dış kodlayıcının (Codex, OpenCode Go ya da OpenRouter) yaptığı işler; yalnız seçilen projelerde. Claude kullanımı yoktur; Dış token, onun kendi hesabının token sayısıdır ve Claude tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda karşılaştırılır.":
+        "Jobs done by the external coder (Codex, OpenCode Go or OpenRouter), only in the chosen projects. There is no Claude "
+        "usage; External tokens are its own account's token count and are never added to Claude tokens. "
         "Compare them with the Claude rows of the same project and tier in the table above.",
     "— (kayıtlı değil)": "— (not recorded)",
     "Bu dosyayı Ofis sunucusu yazar: her biten iş bir satır. Elle düzenleme; özet için [[{ozet}]] notuna bak.":
@@ -2346,6 +2346,8 @@ EN = {
         "{unvan} left or changed files where it must not write: {liste}. Tools outside the office read or run them, so the job was stopped. Look at them and delete them if they are not needed.",
     "Codex'e giriş yapılmamış (Terminal'de: codex login)":
         "Not logged in to Codex (in Terminal: codex login)",
+    "OpenRouter anahtarı yok (Terminal'de: opencode auth login openrouter)":
+        "No OpenRouter key (in Terminal: opencode auth login openrouter)",
     "Üyelikler okunamadı; sayfayı yenileyip tekrar dene.":
         "The memberships could not be read; reload the page and try again.",
     "Birinci seçeneği seç.":

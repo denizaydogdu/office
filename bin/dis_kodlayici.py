@@ -53,7 +53,7 @@ Security (Claude's deny rules and bin/guard.py do not cover opencode): see docs/
 coder's sandbox" — the macOS sandbox (sandbox_profili: reads only the job's folder, its own area and opencode's
 program; writes only there, never GUARDED_IN_FOLDER / GUARDED_ANYWHERE / the project's korunan_yollar; no Unix socket
 but DNS, no loopback but its own server's port, no keychain, clipboard, LaunchServices or Apple events), opencode's
-own permissions, a clean environment with only the Go key, every Kontrol in a pilot project sandboxed, and no
+own permissions, a clean environment with only its provider's key, every Kontrol in a pilot project sandboxed, and no
 automatic escalation or takeover over its code. Its honest limits are written there.
 
 Usage: no Claude usage; the record keeps the run's tokens, steps and seconds (dis_token, dis_adim, dis_sure_s). Go is
@@ -99,7 +99,7 @@ MIN_TIMEOUT, MAX_TIMEOUT = 60, 7200
 # the whole job's cap, every run together, until the owner lets it go on (`office.py resume` gives it a new share)
 JOB_TIMEOUTS = 3  # job_timeout_s when it is not set: this many runs of timeout_s
 DEFAULT_JOB_TOKENS = 2_000_000  # the pilot's jobs took about 50,000
-MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,30}/[a-z0-9][a-z0-9._:-]{0,80}")  # as denetci.OPENCODE_MODEL
+MODEL = names.CODER_MODEL
 OPENCODE_ENV = "OFIS_OPENCODE_BIN"  # as bin/denetci.py (tests: never the real opencode); ofis.json opencode_bin wins
 SANDBOX_ENV = "OFIS_SANDBOX_EXEC"  # tests point it at a fake; the real one is /usr/bin/sandbox-exec
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
@@ -300,6 +300,12 @@ def pilot_projeleri(cfg):
     return [p for p in items if isinstance(p, str)] if isinstance(items, list) else []
 
 
+def uyelik_reddi(cfg, model):
+    coder = workers.coder_of(model)
+    return "" if workers.member(cfg, coder) else \
+        f"the owner has no {workers.NAMES[coder]} membership (the Settings page)"
+
+
 def izin_reddi(cfg, project, tier):
     """Why a job of this project and tier may not go to the external coder ("" when it may)."""
     import launch  # lazy: launch imports this module
@@ -307,9 +313,9 @@ def izin_reddi(cfg, project, tier):
     tier = names.canon(names.TIER, tier)
     if s is None:
         return f"the external coder ({names.CONFIG.EXTERNAL_CODER}) is off in {names.CONFIG_FILE}"
-    coder = workers.coder_of(s["model"])
-    if not workers.member(cfg, coder):
-        return f"the owner has no {workers.NAMES[coder]} membership (the Settings page)"
+    reason = uyelik_reddi(cfg, s["model"])
+    if reason:
+        return reason
     if project not in s["projeler"]:
         allowed = ", ".join(s["projeler"]) or "no project"
         return f"the external coder is allowed only in: {allowed} (the owner chooses the projects on the Settings page)"
@@ -331,12 +337,14 @@ def ilk_secenek(cfg, project, tier):
 def yedek(cfg, durum_dir, project, tier):
     """True when it may take a queued job because Claude and its backup are both on quota: the owner made it the second
     choice that takes over by itself, it is ready, no run of it hit a limit or failed to begin within the last hour, and
-    Codex runs on a ChatGPT plan (with an API key every token is billed: that waits for the owner's word)."""
+    it runs on a plan (OpenRouter and Codex with an API key bill every token: that waits for the owner's word)."""
     if workers.role(cfg) != workers.SECOND or not workers.auto(cfg) or izin_reddi(cfg, project, tier):
         return False
     if dinleniyor(durum_dir) or hazirlik(cfg, project, tier):
         return False
     model = ayarlar(cfg)["model"]
+    if workers.coder_of(model) == workers.OPENROUTER:
+        return False
     return not codex_runner.mine(model) or codex_runner.login(program(cfg, model)[1]) == "chatgpt"
 
 
@@ -386,13 +394,16 @@ def sandbox_binary(isolated=False):
     return path if os.path.isfile(path) and os.access(path, os.X_OK) else None
 
 
-def hazirlik(cfg, project, tier):
-    """Why the external coder cannot start this job now ("" when it can): the switch, the project / tier, opencode
-    and sandbox-exec. A reason means the job starts as a Claude job (decision 2)."""
+def hazirlik(cfg, project, tier, model=None):
+    """Why the external coder cannot start this job now ("" when it can): the switch, the project / tier, the
+    membership, program and login of the job's own model (it keeps the one it was added with), and sandbox-exec. A reason means the job starts as a Claude job (decision 2)."""
     reason = izin_reddi(cfg, project, tier)
     if reason:
         return f"pilot artık izin vermiyor ({reason})"
-    model = ayarlar(cfg)["model"]
+    model = model or ayarlar(cfg)["model"]
+    reason = uyelik_reddi(cfg, model)
+    if reason:
+        return reason
     name, path = program(cfg, model)
     if path is None:
         return f"{name} bulunamadı"
@@ -401,6 +412,8 @@ def hazirlik(cfg, project, tier):
         return "sandbox-exec bulunamadı"
     if codex_runner.mine(model) and codex_runner.login(path) == "":
         return dil.t("Codex'e giriş yapılmamış (Terminal'de: codex login)", cfg)
+    if saglayici(model) == workers.OPENROUTER and not anahtar(workers.OPENROUTER):
+        return dil.t("OpenRouter anahtarı yok (Terminal'de: opencode auth login openrouter)", cfg)
     return ""
 
 
@@ -693,11 +706,19 @@ def sandbox_profili(cwd, cfg, alan, opencode=None, home=None, korunan=(), port=N
 
 
 GO_INTEGRATION = "opencode-go"
+# The providers OpenCode uses with a key, and each one's variable (models.dev)
+KEY_VARS = {GO_INTEGRATION: "OPENCODE_API_KEY", workers.OPENROUTER: "OPENROUTER_API_KEY"}
 
 
-def go_anahtari(home=None):
-    """The OpenCode Go key from opencode's own credential store (read-only, outside the sandbox), or "": the run gets
-    only this key (OPENCODE_API_KEY, the provider's variable in models.dev) and its own empty data folder."""
+def saglayici(model):
+    return str(model or "").partition("/")[0]
+
+
+def anahtar(integration=GO_INTEGRATION, home=None):
+    """A provider's key from opencode's own credential store (read-only, outside the sandbox), or "": the run gets only
+    the key of its model's provider (KEY_VARS) and its own empty data folder."""
+    if integration not in KEY_VARS:
+        return ""
     import sqlite3
     home = os.path.realpath(home or os.path.expanduser("~"))
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
@@ -708,7 +729,7 @@ def go_anahtari(home=None):
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
         try:
             row = con.execute("select value from credential where integration_id = ? order by active desc, "
-                              "time_updated desc limit 1", (GO_INTEGRATION,)).fetchone()
+                              "time_updated desc limit 1", (integration,)).fetchone()
         finally:
             con.close()
         value = json.loads(row[0]) if row else {}
@@ -716,6 +737,12 @@ def go_anahtari(home=None):
         return ""
     key = value.get("key") if isinstance(value, dict) else None
     return key if isinstance(key, str) and re.fullmatch(r"[\x21-\x7e]{8,512}", key) else ""
+
+
+def saglayici_ortami(model):
+    """{the variable: the key} of the model's provider, never of another one; {} without a saved key."""
+    found = anahtar(saglayici(model))
+    return {KEY_VARS[saglayici(model)]: found} if found else {}
 
 
 # The page's ports (server.PORTS) and those of the model tunnels: closed to a Check also while nothing listens there.
@@ -985,7 +1012,7 @@ DROPPED_VARS = ("OPENCODE_CONFIG", "SSH_AUTH_SOCK", "SSH_AGENT_PID", "GIT_ASKPAS
 PUSH_PREFIXES = ("https://", "http://", "ssh://", "git://", "git@", "file://", "/")
 
 
-def ortam(cwd, parts, base=None, api_key="", isolated=False, proxy_port=None):
+def ortam(cwd, parts, base=None, isolated=False, proxy_port=None):
     """The environment of a run (or its Kontrol): opencode pinned to our permission config, the job's own empty
     config folder, cache, state and temp folders (parts: alan_hazirla), no secret variables, no SSH agent, git push
     sent to an invalid URL and git hooks off."""
@@ -1000,10 +1027,8 @@ def ortam(cwd, parts, base=None, api_key="", isolated=False, proxy_port=None):
         if key in DROPPED_VARS or key.startswith("GIT_CONFIG") or \
                 (HIDDEN_VARS.search(key) and not key.startswith("OPENCODE_")):
             env.pop(key, None)
-    if api_key:  # only the Go provider's key (go_anahtari), never the other stored credentials
-        env["OPENCODE_API_KEY"] = api_key
-    else:
-        env.pop("OPENCODE_API_KEY", None)
+    for var in KEY_VARS.values():  # a run gets the one of its model's provider (saglayici_ortami)
+        env.pop(var, None)
     env.update({"PWD": cwd, "OPENCODE_CONFIG_DIR": parts["config"], "XDG_DATA_HOME": parts["data"],
                 "XDG_CACHE_HOME": parts["cache"],
                 "XDG_STATE_HOME": parts["state"], "XDG_CONFIG_HOME": parts["config"],
@@ -1320,6 +1345,9 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
         if not ilk and not SESSION_ID.fullmatch(opencode_session):
             raise Hata("dış kodlayıcının oturum kimliği yok; devam ettirilemez", ariza.MISSING)
         text = mesaj if ilk else mesaj.strip() + resume_reminder()
+        refusal = uyelik_reddi(cfg, rec.get(KEY))  # switched off since: a waiting message spends nothing either
+        if refusal:
+            raise Hata(refusal, ariza.MISSING)
         name, path = program(cfg, rec.get(KEY))
         if path is None:
             raise Hata(f"{name} bulunamadı", ariza.MISSING)
@@ -1399,7 +1427,8 @@ def cocugu_oldur(durum_dir, job_name, n):
     if run.get("cocuk_baslangic"):
         ours = start == run["cocuk_baslangic"]
     else:  # not known at its start: its command line names the job's session
-        ours = bool(session) and session in command
+        cwd = (istek(durum_dir, job_name, n) or {}).get("cwd")  # a resumed Codex run names only its folder
+        ours = any(isinstance(x, str) and x and x in command for x in (session, cwd))
     if not ours:
         return False  # the pid belongs to another process now
     with contextlib.suppress(OSError):
@@ -1647,11 +1676,12 @@ def olaylar(path):
     return out
 
 
-def _bekle(child, seconds, out_path, max_tokens):
-    """Waits for opencode. "" when it ended, "sure" at the time limit, "token" when the job's tokens ran out. A run that
+def _bekle(child, seconds, out_path, max_tokens, codex_before=None):
+    """Waits for the run's program. codex_before: the thread's tokens before a Codex run (codex_runner.Meter), else None. "" when it ended, "sure" at the time limit, "token" when the job's tokens ran out. A run that
     ended by itself between two looks keeps its report also over the cap: the tokens are spent and its work is there (the
     Check decides); every token is counted, so the next run is refused (_pay)."""
     deadline, counter = time.monotonic() + seconds, Sayac(out_path)
+    meter = codex_runner.Meter()
     while True:
         left = deadline - time.monotonic()
         if left <= 0:
@@ -1660,7 +1690,13 @@ def _bekle(child, seconds, out_path, max_tokens):
             child.wait(timeout=min(left, TOKEN_CHECK_S))
             return ""
         except subprocess.TimeoutExpired:
-            if max_tokens and counter.oku() >= max_tokens:
+            if not max_tokens:
+                continue
+            used = counter.oku()
+            if codex_before is not None:
+                meter.thread = counter.sums["oturum"]
+                used = (meter.read() or {}).get("toplam", 0) - codex_before
+            if used >= max_tokens:
                 return "token"
 
 
@@ -1672,6 +1708,15 @@ def _tail(path, limit):
             return f.read().decode("utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def _cocugu_bitir(state):
+    """Ends a run's program and its descendants after a fault of the wrapper itself."""
+    with contextlib.suppress(OSError):
+        os.killpg(state["child"].pid, signal.SIGKILL)
+    state["child"].wait()
+    if state["tracker"] is not None:
+        state["tracker"].stop_and_kill()
 
 
 def calistir(durum_dir, job_name, n, now=None):
@@ -1686,7 +1731,7 @@ def calistir(durum_dir, job_name, n, now=None):
     result = {"n": int(n), "is": job_name, "baslangic": _stamp(now), "cikis": None, "zaman_asimi": False,
               "durduruldu": False, "mesaj_id": _message_id()}
     out_path, err_path = _path(durum_dir, job_name, n, "jsonl"), _path(durum_dir, job_name, n, "err")
-    state = {"child": None, "stopped": False}
+    state = {"child": None, "tracker": None, "stopped": False}
     before = None  # Codex: the guarded files before the run
 
     def on_term(signum, frame):  # `ofis.py iptal`: kill opencode's group, then finish with a result
@@ -1722,24 +1767,26 @@ def calistir(durum_dir, job_name, n, now=None):
                 profile += f"(allow file-read-metadata (literal {_q(os.path.realpath(stream_path))}))\n"
             command = argv(sandbox, profile, opencode, req["model"], req["oturum"], req["mesaj"],
                            req.get("opencode_oturum") or "", port=port)
-            env = dict(ortam(cwd, parts, isolated=isolated, proxy_port=proxy_port,
-                             api_key=go_anahtari() if str(req.get("model") or "").startswith(GO_INTEGRATION + "/") else ""),
-                       **maven_ortami(req.get("maven"), parts), OPENCODE_SERVER_PASSWORD=secrets.token_hex(16))
+            env = dict(ortam(cwd, parts, isolated=isolated, proxy_port=proxy_port),
+                       **saglayici_ortami(req.get("model")), **maven_ortami(req.get("maven"), parts), OPENCODE_SERVER_PASSWORD=secrets.token_hex(16))
         if state["stopped"]:
             raise Hata("durduruldu")  # cancelled while the run was being prepared
+        run = {"pid": os.getpid(), "baslangic": result["baslangic"], "korunan_once": before}
+        run_path = _path(durum_dir, job_name, n, "calisma.json")
+        _write_json(run_path, run)  # first: a wrapper that dies in between still leaves what the folder held
         with open(out_path, "wb") as out, open(err_path, "wb") as err:
             child = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                                      start_new_session=True, env=env)
             state["child"] = child
-            _write_json(_path(durum_dir, job_name, n, "calisma.json"),
-                        {"pid": os.getpid(), "cocuk_pid": child.pid, "cocuk_baslangic": _identity(child.pid)[0],
-                         "baslangic": result["baslangic"], "korunan_once": before})
+            _write_json(run_path, {**run, "cocuk_pid": child.pid})  # before ps is asked: kurtar can find it
+            _write_json(run_path, {**run, "cocuk_pid": child.pid, "cocuk_baslangic": _identity(child.pid)[0]})
             if state["stopped"]:
                 on_term(None, None)
-            tracker = Soy(child.pid)
+            tracker = state["tracker"] = Soy(child.pid)
             tracker.start()
             stopped_at = _bekle(child, float(req.get("zaman_asimi_s") or DEFAULT_TIMEOUT), out_path,
-                                req.get("azami_token"))
+                                req.get("azami_token"), None if before is None else
+                                _onceki_token(durum_dir, job_name, n, req.get("opencode_oturum")).get("toplam", 0))
             result["zaman_asimi"] = stopped_at == "sure"
             result["sinir"] = stopped_at if stopped_at == "token" or (stopped_at and req.get("is_siniri")) else ""
             with contextlib.suppress(OSError):
@@ -1755,6 +1802,11 @@ def calistir(durum_dir, job_name, n, now=None):
         parsed["hata_turu"], parsed["hata"] = "baslatma", str(e)
     except OSError as e:
         parsed = parse_events("")
+        if state["child"] is not None:  # it had started: ended here, and what it did still counts
+            _cocugu_bitir(state)
+            parsed = olaylar(out_path)
+            if before is not None:
+                result["korunan"] = codex_runner.changed(cwd, before)[:20]
         parsed["hata_turu"], parsed["hata"] = "baslatma", type(e).__name__
     finally:
         relay.close()
@@ -1771,19 +1823,25 @@ def calistir(durum_dir, job_name, n, now=None):
     return result
 
 
-def _oturum_tokeni(durum_dir, job_name, n, req, parsed, result):
-    """Codex reports the tokens of the whole conversation: parsed["token"] becomes this run's share, the total stays in
-    the result (oturum_token) for the next run. A run that ended before Codex said anything adds nothing now; the next
-    one's share then holds its tokens."""
-    if not codex_runner.mine(req.get("model")):
-        return
-    session = parsed["oturum"] or req.get("opencode_oturum")
-    earlier = {}
+def _onceki_token(durum_dir, job_name, n, session):
+    """The tokens of a Codex thread before run n ({} for a new thread)."""
     for i in range(int(n) - 1, 0, -1):
         old = sonuc(durum_dir, job_name, i) or {}
         if session and old.get("opencode_oturum") == session and isinstance(old.get("oturum_token"), dict):
-            earlier = {k: v for k, v in old["oturum_token"].items() if type(v) is int}
-            break
+            return {k: v for k, v in old["oturum_token"].items() if type(v) is int}
+    return {}
+
+
+def _oturum_tokeni(durum_dir, job_name, n, req, parsed, result):
+    """Codex reports the tokens of the whole conversation: parsed["token"] becomes this run's share, the total stays in
+    the result (oturum_token) for the next run. A run stopped before Codex told them is read from Codex's session file;
+    without that it adds nothing now and the next one's share holds its tokens."""
+    if not codex_runner.mine(req.get("model")):
+        return
+    session = parsed["oturum"] or req.get("opencode_oturum")
+    earlier = _onceki_token(durum_dir, job_name, n, session)
+    if not parsed["token"]["toplam"]:
+        parsed["token"].update(codex_runner.Meter(session).read() or {})
     result["oturum_token"] = parsed["token"] if parsed["token"]["toplam"] else earlier
     parsed["token"] = codex_runner.turn_tokens(parsed["token"], earlier)
 

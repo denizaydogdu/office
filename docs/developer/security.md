@@ -365,7 +365,7 @@ the one-off probes noted below. [Threats and tests](threats.md) lists the eviden
    reset, delete, reach the network, install packages, use `gh`, `env`, `bash -c` or run the office's tools are
    denied (a text check of each command; the sandbox is the boundary). `OPENCODE_CONFIG_DIR` is the job's own empty
    folder, project config and the Claude Code config / skills / prompt are off, never `--auto`.
-3. **The environment** (`ortam()`): only the Go key (`OPENCODE_API_KEY`, read by `go_anahtari` from opencode's store
+3. **The environment** (`ortam()`): only the key of the model's provider (`OPENCODE_API_KEY` for Go, `OPENROUTER_API_KEY` for OpenRouter, read by `anahtar` from opencode's store
    outside the sandbox; checked without a model call: with a fresh data folder opencode lists only the free and the
    Go models, so no other stored provider key reaches it), its own XDG folders and `TMPDIR`, no `SSH_AUTH_SOCK`, no
    token / key / secret variables, no inherited `GIT_CONFIG*`, `GIT_CONFIG_GLOBAL=/dev/null`, git hooks off, every push
@@ -379,8 +379,8 @@ the one-off probes noted below. [Threats and tests](threats.md) lists the eviden
 - **Model network access.** With the default policy, the model can send job files to any host.
   [Project isolation](#optional-project-isolation) limits the destination. An offline Check alone
   leaves the model's connection unchanged. Among local data it can read only the job folder and its own area, and the provider sees that code anyway.
-- **Its own Go key** is in its environment and its own data folder: a shell command can print it (the model uses that
-  key anyway).
+- **Its own provider's key** (OpenCode Go or OpenRouter) is in its environment and its own data folder: a shell command can print it (the model uses that
+  key anyway). OpenRouter bills every token, so a spending limit on that key bounds what a leak can cost.
 - **Its run server** listens on 127.0.0.1:<P> for the run's length, with a per-run password; any local process could
   try it, and its tools run under the same sandbox.
 - **A process that daemonizes between two `Soy` polls** (0.5 s: fork, setsid, the parent exits at once) can outlive the

@@ -12,6 +12,8 @@ export const PROGRAMLAR = [
     aciklama: N_('ChatGPT planınla çalışır; ek ücreti yoktur. İşleri yapabilir ve kodu denetler.') },
   { ad: 'opencode_go', isim: 'OpenCode Go', kur: 'https://opencode.ai/docs/go/', komut: 'opencode auth login',
     aciklama: N_('Ayrı, ücretli bir abonelik (gerçek para). İşleri yapabilir.') },
+  { ad: 'openrouter', isim: 'OpenRouter', kur: 'https://opencode.ai/docs/', komut: 'opencode auth login openrouter',
+    aciklama: N_('Gemini gibi birçok modeli tek anahtarla, OpenCode programı üzerinden çalıştırır. Her token gerçek para harcar; anahtarına OpenRouter\'da bir harcama sınırı koy.') },
 ];
 const ISIMLER = Object.fromEntries(PROGRAMLAR.map((p) => [p.ad, p.isim]));
 export const isim = (ad) => ISIMLER[ad] || String(ad || '');
@@ -26,12 +28,13 @@ export function programDurumu(ad, p) {
   }
   if (p.giris === true) {
     if (ad === 'opencode_go') return { ton: 'ok', metin: T('Go anahtarı kayıtlı'), komut: '', kur: '' };
+    if (ad === 'openrouter') return { ton: 'ok', metin: T('Anahtar kayıtlı'), komut: '', kur: '' };
     if (ad === 'codex') return { ton: 'ok', metin: T('ChatGPT planıyla giriş yapılmış'), komut: '', kur: '' };
     const plan = String(p.plan || '');
     return { ton: 'ok', metin: plan ? T('Giriş yapılmış · {plan} planı', { plan: plan[0].toUpperCase() + plan.slice(1) }) : T('Giriş yapılmış'), komut: '', kur: '' };
   }
   if (p.giris === false) {
-    return { ton: 'uyari', metin: ad === 'opencode_go' ? T('Go anahtarı yok') : T('Kurulu, giriş yapılmamış'), komut: tanim.komut || '', kur: '' };
+    return { ton: 'uyari', metin: ad === 'opencode_go' ? T('Go anahtarı yok') : ad === 'openrouter' ? T('Anahtar yok') : T('Kurulu, giriş yapılmamış'), komut: tanim.komut || '', kur: '' };
   }
   return { ton: 'bilinmiyor', metin: T('Kurulu; giriş durumu öğrenilemedi'), komut: '', kur: '' };
 }
@@ -67,7 +70,8 @@ export function secimOzeti(v) {
         : T('{ad} çalışamazsa iş durur ve sana sorulur.', { ad }));
   }
   return T('İşleri Claude yapar.') + ' ' + (v.kendiliginden
-    ? T('Claude kotası ve yedeği dolunca, seçtiğin projelerde sıradaki işleri {ad} üstlenir.', { ad })
+    ? dis === 'openrouter' ? T('{ad} her token için para aldığından kotada kendiliğinden devralmaz; yalnız sen istediğinde çalışır.', { ad })
+      : T('Claude kotası ve yedeği dolunca, seçtiğin projelerde sıradaki işleri {ad} üstlenir.', { ad })
     : T('{ad} yalnız sen istediğinde çalışır.', { ad }));
 }
 

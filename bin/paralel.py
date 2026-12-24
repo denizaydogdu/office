@@ -428,6 +428,7 @@ def iste(cfg, durum_dir, data, now):
         if refusal:
             raise Refused(refusal)
     state.update({"butce_parca": budget, "dis_kodlayici": bool(coder),
+                  "yalniz_claude": data.get(B.EXTERNAL_CODER) is False,  # said so: also at Claude's quota
                   "api_kredisi": bool(data.get(B.API_CREDIT)), "deneme": bool(data.get(B.SELFTEST)),
                   "kontrol_ozet": records.digest(state["kontrol"])})
     if len(plan_prompt(state)) > launch.MAX_TASK:
@@ -1403,6 +1404,7 @@ class Engine:
                             dis_kodlayici=bool(state.get("dis_kodlayici")),
                             kimlik="api-miras" if state.get("api_kredisi") else None,
                             kayit={KEY: state["grup"], K.PARALLEL_ROLE: PART_ROLE, K.PARALLEL_PART: code,
+                                   K.CLAUDE_ONLY: names.YESNO.YES if state.get("yalniz_claude") else "",
                                    K.PARALLEL_LINE: ln["ad"], K.PARALLEL_FOLDER: ln["klasor"],
                                    K.PARALLEL_BRANCH: ln["dal"]})
                     except (ofis.Refused, launch.Refused) as e:
@@ -1702,7 +1704,9 @@ class Birlestirici:
             return result
         extra = {}
         import dis_kodlayici
-        if (state.get("dis_kodlayici") or state["proje"] in dis_kodlayici.pilot_projeleri(self.cfg)
+        taken = any(records.server_value(self.durum_dir, p["is"], K.EXTERNAL_CODER)  # also a part it took at quota
+                    for p in state["parcalar"] if p.get("is"))
+        if (state.get("dis_kodlayici") or taken or state["proje"] in dis_kodlayici.pilot_projeleri(self.cfg)
                 or launch.isolated(self.cfg, state["proje"])):
             # model-written code may be in the merged copy: the external coder's sandbox, as for a part's Kontrol
             try:

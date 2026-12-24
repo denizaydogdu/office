@@ -249,8 +249,7 @@ def dis_model(record):
     if record is None or record.get(R.EXTERNAL_STATE) in (names.EXTERNAL_STATE.FALLBACK, names.EXTERNAL_STATE.CLAUDE):
         return ""
     value = record.get(R.EXTERNAL_CODER)
-    return value if isinstance(value, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}/[a-z0-9][a-z0-9._:-]{0,80}",
-                                                             value) else ""
+    return value if isinstance(value, str) and names.CODER_MODEL.fullmatch(value) else ""
 
 
 def row(job, usage, now, record=None):
@@ -764,8 +763,8 @@ def summary_text(vault, cfg="tr"):
     external = sorted((k, v) for k, v in groups.items() if "/" in k[2])
     if external:
         lines += ["", "## " + dil.t("Dış kodlayıcı", cfg), "",
-                  dil.t("Dış kodlayıcının (Codex ya da OpenCode Go) yaptığı işler; yalnız seçilen projelerde. Claude "
-                        "kullanımı yoktur; Dış token, onun kendi aboneliğinin token sayısıdır ve Claude "
+                  dil.t("Dış kodlayıcının (Codex, OpenCode Go ya da OpenRouter) yaptığı işler; yalnız seçilen projelerde. Claude "
+                        "kullanımı yoktur; Dış token, onun kendi hesabının token sayısıdır ve Claude "
                         "tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda "
                         "karşılaştırılır.", cfg), "",
                   _table_head(DIS_COLUMNS, cfg=cfg).rstrip("\n")]

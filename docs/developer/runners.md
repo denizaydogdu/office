@@ -1,7 +1,7 @@
 # Runners: one contract for whatever runs a job
 
-**Status (2026-12-23):** the failure names, the handover rule, stopping, the external coder's cap, Codex as an external
-coder and the owner's first and second choice are built. A local model and the CEO's continuity are not. Roadmap item
+**Status (2026-12-24):** the failure names, the handover rule, stopping, the external coder's cap, Codex and OpenRouter
+models as an external coder, and the owner's first and second choice are built. A local model and the CEO's continuity are not. Roadmap item
 [05](../ROADMAP.md#05--unify-model-execution).
 
 A job is run by one of three runners. `bin/yurutucu.py` `kind(rec)` names the one that owns a job. Reviewers, the
@@ -19,7 +19,7 @@ manager and the other one-shot calls answer a question and end; they are not run
 | Announcements | delivered | in each turn's contract | at the start only |
 | Report | the session runs `office.py report` | the same | last message, read by the wrapper |
 | Usage | transcript meter | transcript meter + ledger | tokens, steps, seconds from its events |
-| Limit enforced | dollars, calls | dollars, calls, remaining credit | time and tokens, per job (Codex: tokens between runs only) |
+| Limit enforced | dollars, calls | dollars, calls, remaining credit | time and tokens, per job |
 | `cancel` / `finish` stops it | yes | yes | yes |
 | Found when its record is damaged | by session name | by job name | by job name |
 | Died without a result | one notice after 10 minutes, stays `running` | `stuck` | `stuck` |
@@ -74,9 +74,9 @@ nothing; a job it has touched always asks. With isolation or pinned acceptance n
 
 Claude → external coder happens only before a job starts: with `role: "second"` and `takeover: "auto"`, a queued job goes
 to the external coder when its Claude model and the backup model are both on quota. These wait for Claude instead:
-workflow steps, parallel parts, jobs with an explicit `--model`, jobs whose brief says `external_coder: false` (record
+a workflow's other steps than the code step, jobs with an explicit `--model`, jobs whose brief says `external_coder: false` (record
 key `claude_only`, kept on an escalation), jobs paid from the API credit (that credit is not the plan's quota) and jobs
-counted in a model or advisor pilot.
+counted in a model or advisor pilot. OpenRouter never takes a job this way: it bills every token.
 
 If the external coder then fails before it used a tool, whatever the error, the job goes back to the queue as the Claude job it was
 (`dispatcher.back_to_claude`: the record key `quota_second` holds its earlier model source, payer and runner). It does not
@@ -114,9 +114,14 @@ The office now writes a permission profile of its own for each run and tests it 
 ([security.md](security.md#codex-as-the-external-coder)). One real job ran through a throwaway office with it, then one
 small self-test job through the live office: done in about 30 seconds, its Check passed the first time.
 
-Open points: a workflow's code step and parallel parts wait for Claude at quota instead of going to Codex; the token cap
-holds between runs only; files inside the job's folder can be deleted; the profile is a beta feature of Codex, so a new
-Codex version may need a new look. The hand-over at quota is tested with a fake Codex only.
+Since 24 December a workflow's code step and parallel parts go to Codex at quota too, and the token cap stops a run while
+it works. Known limits: files inside the job's folder can be deleted, as by a Claude session; the profile is a beta
+feature of Codex, so it is tested before every run; the token cap relies on Codex's session file, whose format may change
+(then it holds between runs only). The hand-over at quota is tested with a fake Codex only.
+
+**OpenRouter as an external coder, 24 December 2026.** Gemini 3.8 Flash did the same calendar task on 24 December through OpenRouter, as an external coder job in a throwaway
+office: 7 of 7 tests at the first try, only `takvim.py` changed, 112 seconds, 146 thousand tokens, $0.06 of real money. One
+easy task says nothing about which worker is better.
 
 ## Local model
 

@@ -699,20 +699,21 @@ class Dispatcher:
 
     def _second_ready(self, job, rec):
         """True when the owner's second choice, the external coder, may take this queued job now (dis_kodlayici.yedek):
-        a plain job whose Claude model nobody named, that nobody kept on Claude, that is not paid from the API credit
+        a job whose Claude model nobody named (of a workflow only the code step), that nobody kept on Claude, that is not paid from the API credit
         that counts in no pilot (its result would be read as the Claude model's) and that it has not failed to start
         before. The answer is kept for a minute (it asks the program for its login), its rest is looked up every time."""
-        if rec.get(R.WORKFLOW) or is_part(self.durum_dir, job) or rec.get(R.CLAUDE_ONLY) or rec.get(R.QUOTA_SECOND) or \
+        if (rec.get(R.WORKFLOW) and names.canon("step", rec.get(R.STEP_KIND)) != names.STEP.CODE) or rec.get(R.CLAUDE_ONLY) or rec.get(R.QUOTA_SECOND) or \
                 rec.get(R.BILLING) == names.BILLING.API or rec.get(R.PILOT) or rec.get(R.ADVISOR_PILOT) or \
                 dis_kodlayici.dinleniyor(self.durum_dir) or \
                 names.canon(names.MODEL_SOURCE, rec.get(R.MODEL_SOURCE)) == names.MODEL_SOURCE.MANUAL:
             return False
         key = (rec.get(R.PROJECT) or job.meta.get(names.FM_KEYS.PROJECT),
                rec.get(R.TIER) or job.meta.get(names.FM_KEYS.TIER))
-        at, ready = self._second.get(key, (None, False))
-        if at is None or time.monotonic() - at > 60:
+        chosen = repr(sorted(dis_kodlayici.workers.choice(self.cfg).items()))  # another choice: asked again at once
+        at, ready, before = self._second.get(key, (None, False, ""))
+        if at is None or before != chosen or time.monotonic() - at > 60:
             ready = dis_kodlayici.yedek(self.cfg, self.durum_dir, *key)
-            self._second[key] = (time.monotonic(), ready)
+            self._second[key] = (time.monotonic(), ready, chosen)
         return ready
 
     def _to_second(self, job, rec, fam, back):

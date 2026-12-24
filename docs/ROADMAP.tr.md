@@ -46,7 +46,10 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [x] Kota veya kimlik doğrulama hatasında izinler ve bütçe genişlemesin: gerçek bir giriş hatasında iş durdu, Claude’a geçmedi.
 - [x] Aynı örnek görevi iki sağlayıcıyla karşılaştır: [Claude ve Codex](developer/runners.md#two-providers-one-task) küçük bir görevi ilk denemede doğru yaptı.
 - [x] Codex dış kodlayıcı olabilsin; kullanıcı birinci ve ikinci seçeneği sayfadan seçsin.
-- [ ] Codex’in [kalan sınırlarını](developer/runners.md#two-providers-one-task) değerlendir: kotada akış adımları ve paralel parçalar, token sınırı, klasör içi silme, gerçek kotada devralma.
+- [x] Kotada akışın kod adımı ve paralel parçalar da Codex’e geçsin; token sınırı Codex çalışırken işlesin.
+- [x] OpenRouter modelleri de dış kodlayıcı olabilsin: [Gemini](developer/runners.md#two-providers-one-task) aynı görevi ilk denemede doğru yaptı.
+- [ ] Dış kodlayıcının modeli Ayarlar sayfasından seçilebilsin.
+- [ ] Devralmayı [gerçek bir kotada](developer/runners.md#two-providers-one-task) gör; şimdiye kadar yalnız sahte Codex’le denendi.
 - [ ] Yerel model için çevrimdışı bir deneme planla. CEO yedeğini ayrı değerlendir, otomatik geçiş açma.
 - [x] Kendiliğinden ölen abonelik oturumunu yalnız “sessiz” göstermek yerine haber ver.
 

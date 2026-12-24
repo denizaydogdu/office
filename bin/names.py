@@ -134,6 +134,9 @@ import re
 import sys
 import time
 
+# An external coder's model: <provider>/<model>, at OpenRouter openrouter/<maker>/<model>
+CODER_MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,30}/([a-z0-9][a-z0-9._-]{0,40}/)?[a-z0-9][a-z0-9._:-]{0,80}")
+
 WRITE = "en"  # the one write switch: "en" (the English names, since stage 2) or "tr" (the old Turkish names)
 MODES = ("tr", "en")
 
@@ -915,7 +918,8 @@ _CONFIG = {
                              ("JOB_TIMEOUT_S", "job_timeout_s", ""),
                              ("JOB_TOKENS", "job_tokens", ""),
                              ("PROTECTED_PATHS", _k("protected_paths", "korunan_yollar", each=N(None)))),
-    "MEMBERSHIPS": _block("memberships", (), ("CODEX", "codex", ""), ("OPENCODE_GO", "opencode_go", "")),
+    "MEMBERSHIPS": _block("memberships", (), ("CODEX", "codex", ""), ("OPENCODE_GO", "opencode_go", ""),
+                          ("OPENROUTER", "openrouter", "")),
     "REVIEWER_QUORUM": _k("reviewer_quorum", "denetci_yeter_sayisi", key_area="risk", each=N(None)),
     "REFEREE": _block("referee", "hakem",
                       ("MODEL", "model", ""),
