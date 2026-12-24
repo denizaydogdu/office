@@ -56,6 +56,7 @@ import yasaklar  # noqa: E402
 import model_durum  # noqa: E402
 import model_secimi  # noqa: E402
 import mudur  # noqa: E402
+import credit_limits  # noqa: E402
 import kullanim  # noqa: E402
 import muhasebe  # noqa: E402
 import olaylar  # noqa: E402
@@ -75,6 +76,7 @@ import state as state_mod  # noqa: E402
 import studyo  # noqa: E402
 import task_detail  # noqa: E402
 import transcript  # noqa: E402
+import workers  # noqa: E402
 import yakala  # noqa: E402
 import zamanla  # noqa: E402
 
@@ -373,6 +375,7 @@ class App:
         self.vault_ofis = os.path.expanduser(cfg[names.CONFIG.VAULT_FOLDER])
         self.stop_event = threading.Event()
         self._refreshers = []  # refresh threads started by deliver(); join_refreshes() waits for them (tests)
+        self._programlar, self._programlar_lock = (0.0, None), threading.Lock()
         # Scratch folder for the CEO's input files (`office.py add --brief-file`, `answer --file`).
         os.makedirs(os.path.join(durum_dir, names.STATE_DIRS.DRAFTS), exist_ok=True)
 
@@ -396,6 +399,16 @@ class App:
         (bin/ayarlar.py Yenileyici, the post office's: one lock, one mtime). zorla: read even when the mtime looks
         unchanged (right after this server wrote the file)."""
         return self.postoffice.ayarlar.yenile(zorla=zorla)
+
+    def programlar(self):
+        """workers.found() for the Settings page; asking the programs takes a second or two, so the answer is kept for a
+        moment."""
+        with self._programlar_lock:
+            at, value = self._programlar
+            if value is None or time.monotonic() - at > 5:
+                value = workers.found(self.current_config())
+                self._programlar = (time.monotonic(), value)
+            return value
 
     def ayar_degistir(self, govde):
         """One POST /api/ayarlar body -> (HTTP status, JSON body). The file is written under the job lock
@@ -682,6 +695,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ayarlar":  # the Ayarlar tab: office name, projects with trust and open jobs, the rules
             self.app.ayarlari_yenile()
             return self._json(200, ayarlar.ozet(self.app.cfg, self.app.office.durum_dir))
+        if path == "/api/programlar":  # Settings: which AI programs are installed and logged in (bin/workers.py)
+            return self._json(200, self.app.programlar())
         if path == "/api/usage":
             project = (parse_qs(urlsplit(self.path).query).get("project") or [""])[0]
             detail = self.app.hub.usage_detail(project) if launch.PROJECT_NAME.fullmatch(project) else None
@@ -1091,12 +1106,18 @@ def acquire_lock(durum_dir):
     return f
 
 
+class PageServer(ThreadingHTTPServer):
+    """A browser opens several connections at once for the page's files. Python before 3.13 or so lets only 5 wait, and
+    macOS resets the rest: one lost module leaves the page empty (clean install trial, 2026-12-24)."""
+    request_queue_size = 128
+
+
 def make_server(app, ports=PORTS):
     handler = type("OfisHandler", (Handler,), {"app": app})
     last_error = None
     for port in ports:
         try:
-            httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+            httpd = PageServer(("127.0.0.1", port), handler)
         except OSError as e:
             last_error = e
             continue
@@ -1209,6 +1230,7 @@ def main(durum_dir=DURUM_DIR, argv=None):
         print("office: OFIS_TEST / OFIS_CONFIG are set: they are for the tests only, the office does not start with "
               "them. Unset them and start again.", file=sys.stderr, flush=True)
         return 1
+    autostart.local_programs()
     rotator = LogRotator()
     rotator.remember(f"{autostart.START_MARKER} (pid {os.getpid()})")
     print(rotator.header[0], file=sys.stderr, flush=True)
@@ -1219,6 +1241,9 @@ def main(durum_dir=DURUM_DIR, argv=None):
         print(f"office: {e}; this process exits", file=sys.stderr, flush=True)
         return 0
     config_file = names.config_path(ROOT)  # office.json if it exists, else ofis.json (no test override: refused above)
+    if not os.path.lexists(config_file):  # the first start: the setup page, then the office in its place
+        import first_run
+        return first_run.start_office(first_run.run(config_file, open_page=first_run.open_browser), lock)
     try:
         cfg = names.canon_config(launch.load(config_file))  # every spelling of every key -> the write form
     except launch.Refused as e:  # no ofis.json yet (first start) or not an object: a plain line, no traceback
@@ -1304,6 +1329,9 @@ def main(durum_dir=DURUM_DIR, argv=None):
     import limitler
     limit_uyarisi = limitler.LimitUyarisi(app.current_config, app.office.durum_dir, app.ceo, log=domain_log)
     threading.Thread(target=limit_uyarisi.run, args=(app.stop_event,), daemon=True).start()
+    # the office's limits on the API credit (bin/credit_limits.py): the 80 % and 100 % notices and the owner's card
+    kredi_siniri = credit_limits.CreditLimits(app.current_config, app.office.durum_dir, app.ceo, log=domain_log)
+    threading.Thread(target=kredi_siniri.run, args=(app.stop_event,), daemon=True).start()
     # the Ar-Ge odası (bin/arge.py): the free daily check (opencode models diff, CLI versions; never beside a Kontrol or
     # a review) and the reports of arge jobs whose Kontrol finished
     po = app.postoffice

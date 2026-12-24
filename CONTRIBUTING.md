@@ -3,6 +3,12 @@
 Thank you for helping. Ofis is small enough to read, but it has many moving parts that trust each other in specific
 ways, so please read the developer reference before you change code.
 
+## Roadmap changes
+
+Keep proposal numbers and priorities aligned in the [English roadmap](docs/ROADMAP.md) and
+[Turkish checklists](docs/ROADMAP.tr.md). When an item ships, link the tested revision and
+describe any limits in the relevant guide. Preserve the original release evidence.
+
 ## Read first
 
 - [`docs/DEVELOPER.md`](docs/DEVELOPER.md) — the developer reference: an index of the detailed documents in
@@ -21,6 +27,43 @@ that only alters internals updates the reference only. After a `CLAUDE.md` chang
 - Every behaviour change ships with at least one test.
 - Before you change untested code, add a test that pins down what it does today.
 - A bug fix starts with a test that fails because of the bug.
+
+### Changes to job verification
+
+Run `python3 -I test/test_dis_kodlayici.py AcceptanceTest` on macOS when changing the external coder,
+Check runner or approval evidence. The sandbox cases need `/usr/bin/sandbox-exec` and are skipped if it is
+absent. Use temporary projects. The [example suite](docs/developer/acceptance.md) should catch a program
+that always prints 5 even when its local tests pass. Check the corrected result on both language cards.
+Changing the runner also affects queued jobs. Document the [upgrade steps](docs/developer/acceptance.md#change-a-suite).
+
+### Recording verification results
+
+For changes to [release verification](docs/OFFICE-1.0.md#release-verification), identify the tested commit, suite and environment.
+Report the number of test groups separately from the number of individual tests. Distinguish temporary
+projects and fake providers from live pilot runs. Use synthetic IDs in published examples.
+
+Run `python3 -I test/test_history.py` for the [release pilots](docs/OFFICE-1.0.md#pilot-outcomes).
+Compare the order of Check, review and owner events within each pilot. Use the published checksum only
+for the original download because reruns record new observation times.
+Keep synthetic credentials, output and decision text out of both the stored files and the CLI response.
+
+### Testing interruption recovery
+
+Run these focused checks from the repository root. They use temporary state and fake workers.
+The HTTP test binds a loopback port. The acceptance test needs the macOS sandbox.
+
+```sh
+python3 -I test/test_server.py ServerTest.test_interrupted_check_across_two_http_server_restarts
+python3 -I test/test_postoffice.py PostOfficeTest.test_starting_after_two_restarts_has_one_worker_and_one_charge
+python3 -I test/test_dispatcher.py DispatcherTest.test_unconfirmed_launch_stays_active_with_one_decision_after_two_restarts
+python3 -I test/test_kontrol.py WorkerTest.test_corrupt_checkpoint_cannot_pass_or_repeat EscalationTest.test_restart_after_creating_successor_does_not_repeat_check
+python3 -I test/test_akis.py FlowTest.test_two_restarts_after_approval_state_before_job_update
+python3 -I test/test_dis_kodlayici.py AcceptanceTest.test_saved_acceptance_after_crash_uses_original_pin_without_rerunning
+```
+
+When adding a scenario, interrupt the write between two observable steps. Reopen the same state twice.
+Compare the command's effects, worker count, usage, notices and decisions after each restart.
+See [Interrupted jobs](docs/developer/server.md#interrupted-jobs) for the expected outcomes.
 
 ### Running the tests
 
@@ -41,8 +84,17 @@ python3 test/hepsi.py -j 2                # fewer workers
   make a laptop hot.
 - The tests of `web/` run the JavaScript with `node` and are skipped when node is missing. Do not add tests that need a
   browser or a headless 3D renderer.
-- Tests never touch your real `office.json`, vault or `state/`. They use temporary folders and fakes (`test/fakes.py`),
-  `OFIS_SAHIP_ADI` for the owner's name and `OFIS_EK_YASAKLAR` to add privacy rules.
+- Tests use temporary folders and fakes (`test/fakes.py`). Some checks read local configuration to detect
+  personal values in the example. Keep fixtures independent of the developer's language, time zone and home path.
+  Use `OFIS_SAHIP_ADI` for the owner's name and `OFIS_EK_YASAKLAR` to add privacy rules.
+
+### GitHub checks
+
+Tests run on the developer's machine; pushes and pull requests start nothing on GitHub. Say in the pull request
+which test files you ran. [Office tests](.github/workflows/tests.yml) runs the full suite only when the owner starts it by hand. To reproduce a failure, open **Run tests** in the
+Actions log and find the failing group near the end. For example, run
+`python3 -I test/test_dis_kodlayici.py SandboxCanaryTest` on macOS to check sandbox behaviour.
+The [developer guide](docs/DEVELOPER.md#continuous-integration) lists the runner requirements.
 
 ## Code style
 

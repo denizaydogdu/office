@@ -14,6 +14,7 @@ _sys.path.insert(0, str(Path(__file__).resolve().parent))
 import webkopya  # noqa: E402  (web/i18n.js next to the copied modules)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin"))
+import dil  # noqa: E402
 import hafiza  # noqa: E402
 import mudur  # noqa: E402
 import sahip  # noqa: E402
@@ -140,6 +141,8 @@ class NameTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.old = sahip.CONFIG, os.environ.get(sahip.ENV)
         sahip.CONFIG = os.path.join(self.tmp.name, "ofis.json")
+        self.addCleanup(setattr, dil, "CONFIG", dil.CONFIG)
+        dil.CONFIG = sahip.CONFIG
         os.environ.pop(sahip.ENV, None)
         sahip._onbellek.clear()
 

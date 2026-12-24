@@ -19,6 +19,19 @@ class ArgsTest(unittest.TestCase):
         self.assertIn("--fast", text)
         self.assertNotIn("--hizli", text)
 
+    def test_skipped_tests_are_counted_and_named(self):
+        ok = "....\nRan 5 tests in 1.0s\n\nOK (skipped=2)\n"
+        self.assertEqual(hepsi.sayilar(ok), (5, 2))
+        self.assertEqual(hepsi.sayilar("Ran 1 test in 1s\n\nFAILED (failures=1, skipped=1)\n"), (1, 1))
+        self.assertEqual(hepsi.sayilar("Traceback"), (0, 0))
+        text = "\n".join(hepsi.atlananlar([("test_dis_kodlayici.SandboxCanaryTest", "OK", 1, ok),
+                                           ("test_guard", "OK", 1, "Ran 3 tests in 1s\n\nOK\n")]))
+        self.assertIn("isolation: 5 tests, 2 skipped, 0 failed jobs", text)
+        self.assertIn("skipped in all: 2\n  test_dis_kodlayici.SandboxCanaryTest: 2", text)
+        self.assertNotIn("test_guard", text)
+        self.assertTrue(hepsi.javascript_isi("test_dis_kodlayici.PageTest"))
+        self.assertFalse(hepsi.javascript_isi("test_dis_kodlayici.RunTest"))
+
 
 if __name__ == "__main__":
     unittest.main()

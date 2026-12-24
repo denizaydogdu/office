@@ -206,6 +206,16 @@ const MUHASEBE = () => ({
   en_pahali: [{ not: 'c.md', baslik: L('Ana sayfa yeniden tasarım taslağı', 'Home page redesign draft'), proje: P('atolye'), usd: 2.85, token: 1240000, acik: true },
     { not: 'a.md', baslik: L('Onboarding ekranındaki metinleri düzelt', 'Fix the onboarding screen copy'), proje: P('ornek-uygulama'), usd: 1.12, token: 412000, acik: true },
     { not: 'r.md', baslik: L('Kod incelemesi: İletişim formu', 'Code review: Contact form'), proje: P('atolye'), usd: 0.31, token: null, acik: false }],
+  credit: { periods: [
+    { period: 'day', usd: 2.64, job: 1.12, ceo: 1.52, other: 0, live: 0, unknown: 0, limit: 10, limit_used: 2.64, full: false },
+    { period: 'week', usd: 9.18, job: 5.3, ceo: 3.88, other: 0, live: 0, unknown: 0, limit: 30, limit_used: 9.18, full: false },
+    { period: 'month', usd: 31.4, job: 19.2, ceo: 12.2, other: 0, live: 0, unknown: 0, limit: 60, limit_used: 31.4, full: false }],
+  projects: [{ name: 'CEO', usd: 12.2 }, { name: P('ornek-uygulama'), usd: 11.1 }, { name: P('atolye'), usd: 8.1 }],
+  models: [{ name: 'opus', usd: 14.6 }, { name: 'CEO', usd: 12.2 }, { name: 'sonnet', usd: 4.6 }],
+  top: [{ note: 'c.md', title: L('Ana sayfa yeniden tasarım taslağı', 'Home page redesign draft'), project: P('atolye'), usd: 2.85, unknown: false }],
+  console: null, broken_lines: 0 },
+  unpriced_models: [],
+  week_usage_top: [{ note: 'a.md', title: L('Onboarding ekranındaki metinleri düzelt', 'Fix the onboarding screen copy'), project: P('ornek-uygulama'), usd: 1.12 }],
   butce: { calisan: 3, harcanan_usd: 4.0123, harcanan_token: 1652000, token_bilinen: 2, butce_usd: 9,
     dikkat: [{ not: 'c.md', baslik: L('Ana sayfa yeniden tasarım taslağı', 'Home page redesign draft'), proje: P('atolye'), usd: 2.85, token: 1240000, butce: 3, durum: 'yakin' }] },
 });
@@ -572,7 +582,13 @@ function demoAyarlar(s) {
   }));
   rows.push({ ad: 'arge', path: '~/Dev/arge', tam_yol: `${home}/arge`, description: L('Ar-Ge odasının çalışma klasörü', 'The R&D room\'s working folder'),
     notes: '', hassas_yollar: [], sorumlu: {}, sistem: {}, yerlesik: true, acik_is_sayisi: 0, guven: true, ipucu: '' });
-  return { ofis_adi: (s.ofis && s.ofis.adi) || L('Ofis', 'Office'), projeler: rows, kurallar: {
+  const ilk = s.projects[0].name;
+  return { ofis_adi: (s.ofis && s.ofis.adi) || L('Ofis', 'Office'), projeler: rows,
+    calisanlar: { uyelikler: { codex: true, opencode_go: false }, birinci: 'claude', ikinci: 'codex', kendiliginden: true, projeler: [ilk], ucretsiz_projeler: [], model: 'codex/default' },
+    sinirlar: { es_zamanli: { deger: 3, en_az: 1, en_cok: 10 }, proje_basina: { deger: 1, en_az: 1, en_cok: 5 },
+      sirada: { deger: 5, en_az: 1, en_cok: 50 }, onay: { deger: 2, en_az: 1, en_cok: 20 } },
+    gizlilik: { yasak_yollar: [], ozel_klasorler: [], yasak_kelimeler: L(['parola'], ['password']) },
+    notlar_klasoru: '~/Documents/Obsidian Vault/Office', kurallar: {
     ad_regex: '[a-z0-9][a-z0-9-]{0,39}', ayrilmis: ['ofis'], yerlesik: ['arge'], aciklama_siniri: 300, notlar_siniri: 2000,
     ofis_adi_siniri: 40, hassas_sayisi: 20, sorumlu_alanlari: ['dur_sor', 'asla', 'teslim'],
     sistem_alanlari: ['domainler', 'eposta_domaini', 'cloudflare'],
@@ -798,6 +814,10 @@ export function createDemo({ onState, onChat, onSahne = null, baslangic = 0, mol
     // the Video Studio (bin/studyo.py sayfa): an empty studio in the demo (no video is served without a server)
     if (path === '/api/studyo') return { status: 200, data: { acik: true, sahte: true, video_usd: 2, aylik_usd: 20, ay_harcanan_usd: 0, profilli_projeler: [], istekler: [] } };
     if (path === '/api/ayarlar') return { status: 200, data: demoAyarlar(s) }; // the Ayarlar tab: read only in the demo
+    if (path === '/api/programlar') {
+      return { status: 200, data: { claude: { kurulu: true, surum: '2.1.325', giris: true, plan: 'max' },
+        codex: { kurulu: true, surum: '0.156.0', giris: true, plan: 'chatgpt' }, opencode_go: { kurulu: false, surum: '', giris: null, plan: '' } } };
+    }
     if (path === '/api/idari') return { status: 200, data: { ...structuredClone(IDARI), sunucu: s.sunucu, obsidian: { sorun: false, python: null } } };
     if (path === '/api/ceo/adimlar') {
       const busy = s.ceo.state === 'busy';

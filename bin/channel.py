@@ -36,6 +36,7 @@ enqueue(text, key) queues a message under an explicit key at most once: a key th
 Each sent-log line is `<key>\t<local time of the delivery>` (older lines: the key only); sent_times() reads them back
 for the page's per-job progress line (bin/state.py is_yolu).
 """
+import contextlib
 import json
 import os
 import re
@@ -45,6 +46,7 @@ import time
 from datetime import datetime
 
 import claude_cli
+import durable
 import names
 import transcript
 
@@ -107,20 +109,28 @@ class Channel:
         self.queue_file = queue_file or os.path.join(durum_dir, f"{name}.jsonl")
         self.unconfirmed_file = unconfirmed_file or os.path.join(durum_dir, f"{name}-unconfirmed.jsonl")
         self.sent_file = sent_file or os.path.join(durum_dir, f"{name}-sent.txt")
+        self.sending_file = self.queue_file + ".sending"
         self.allow_start = allow_start
         self.label = label or name
         self.resume_args = None  # project sessions: options every resume carries (see launch.resume_flags)
         self.follow_forks = False  # project sessions: a resume may continue under a new session id (see _follow_fork)
+        self.on_send = None  # called (the queued item's key) right before each try to send it
+        self.on_interrupted = None  # called (the key) when a stop left the delivery of a message unknown
+        self.on_send_failed = None  # called (the key) when that try certainly sent nothing (busy, unavailable)
+        self.unconfirmed_keys = set()  # keys whose delivery timed out since the server started
+        self._unlogged = set()  # keys claude accepted whose line in the sent file could not be written yet
         self.on_session = None  # called (session id, every id seen) when a resume moved the session to a new id
         self.start_args = None   # options used when this channel starts its session (the CEO's system prompt)
         self._lock = threading.RLock()  # serialises deliveries; status() never takes it
         self._delivering = False
+        self._handed = False  # claude was asked to take the message being sent
         self._handled = set()  # keys of queued items claude accepted (or that timed out): never sent again
         self._delivered_at = None
         self._seen_busy = False
         self._copy_hold_until = None
         self._retry_after = 0.0
         self.last_error = None
+        self.holding = False  # the last drain found the session at work or at a prompt: a wait, not a failed try
         self.log = None  # optional callable(text): the post office's log (an unrecognised launch's output)
 
     # --- persistence ---
@@ -143,6 +153,7 @@ class Channel:
         tmp = f"{self.id_file}.{threading.get_ident()}.tmp"  # status() may write it while a delivery runs
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(record, f, ensure_ascii=False, indent=2)
+            durable.sync(f)
         os.replace(tmp, self.id_file)
 
     def session_id(self):
@@ -212,8 +223,23 @@ class Channel:
     def _drop_delivered(self, item):
         self._handled.add(self._key(item))
         if item.get("keyed"):
-            self._log_sent(self._key(item))
+            self._unlogged.add(self._key(item))
         self._rewrite_queue()
+        if item.get("keyed"):
+            self._log_sent(self._key(item))
+            self._unlogged.discard(self._key(item))
+
+    def settled(self, key):
+        """True once the delivery of `key` is on disk (its sent line, and its line gone from the queue file), so a
+        restart cannot send it again. Tries an earlier failed write once more."""
+        with self._lock:
+            try:
+                if any(self._key(i) in self._handled for i in self.queue()):
+                    self._rewrite_queue()
+                return self.was_sent(key) and key not in self._unlogged
+            except OSError as e:
+                self.last_error = f"delivery of a message not recorded: {type(e).__name__}"
+                return False
 
     def _rewrite_queue(self):
         """Rewrites the queue file with the pending items only (no handled items, no unreadable lines)."""
@@ -222,7 +248,76 @@ class Channel:
         with open(tmp, "w", encoding="utf-8") as f:
             for i in items:
                 f.write(json.dumps(i, ensure_ascii=False) + "\n")
+            durable.sync(f)
         os.replace(tmp, self.queue_file)
+
+    def _mark_sending(self, item):
+        """On disk before claude gets the message: a server stopped before the delivery is recorded cannot tell whether
+        it arrived, and never sends it again (_finish_interrupted)."""
+        self._handed = False
+        try:
+            self._write_mark([item])
+        except OSError:
+            self._clear_sending()  # nothing was sent
+            raise
+
+    def _write_mark(self, items):
+        with open(self.sending_file + ".tmp", "w", encoding="utf-8") as f:
+            json.dump([{"id": self._key(i), "keyed": bool(i.get("keyed"))} for i in items], f)
+            durable.sync(f)
+        os.replace(self.sending_file + ".tmp", self.sending_file)
+        durable.sync_folder(os.path.dirname(self.sending_file))
+
+    def _read_mark(self):
+        """{key: keyed} of the messages the mark names, or None when it is damaged."""
+        try:
+            with open(self.sending_file, encoding="utf-8") as f:
+                mark = json.load(f)
+            named = {m["id"]: m["keyed"] for m in mark}
+        except (ValueError, KeyError, TypeError):
+            return None
+        good = named and all(isinstance(k, str) and k and isinstance(v, bool) for k, v in named.items())
+        return named if good else None
+
+    def _candidates(self, items):
+        """The messages an earlier server can have been sending: everything _next() can pick."""
+        return items[:1]
+
+    def _clear_sending(self):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self.sending_file)
+
+    def _finish_interrupted(self, items):
+        """Settles the message an earlier server was sending when it stopped: unconfirmed, like a timeout. True when
+        there was one."""
+        if not os.path.lexists(self.sending_file):
+            return False
+        named = self._read_mark()
+        if named is None:
+            # written again with every message it can mean: a second stop halfway never moves on to later messages
+            lost = self._candidates(items)
+            if lost:
+                self._write_mark(lost)
+        else:
+            lost = [i for i in items if self._key(i) in named]
+            left = {self._key(i) for i in lost}
+            for key, keyed in named.items():
+                if keyed and key not in left and not self.was_sent(key):
+                    self._log_sent(key)  # stopped between the queue file and the sent log: never taken again
+        for item in lost:
+            self.unconfirmed_keys.add(self._key(item))
+            self._unconfirmed(item["text"], "interrupted while sending it")
+            if self.log:
+                self.log(f"{self.label}: {self.last_error}")
+            self._interrupted(item)
+            self._drop_delivered(item)
+        self._clear_sending()
+        return bool(lost)
+
+    def _interrupted(self, item):
+        """A message whose delivery is unknown after a restart (the CEO's channel tells the CEO itself)."""
+        if self.on_interrupted:
+            self.on_interrupted(self._key(item))
 
     def _sent_lines(self):
         try:
@@ -256,6 +351,11 @@ class Channel:
 
     def was_sent(self, key):
         """True once a message queued under `key` was delivered (or its delivery timed out: never re-sent)."""
+        if key in self._unlogged:
+            with contextlib.suppress(OSError):
+                self._log_sent(key)
+                self._unlogged.discard(key)
+            return True
         return key in self._sent_keys()
 
     def _log_unconfirmed(self, text, reason):
@@ -397,6 +497,7 @@ class Channel:
             before = {a.get("sessionId") for a in self.cli.agents(fresh=True)}
         except claude_cli.ClaudeError:
             before = set()
+        self._handed = True
         if self.start_args:
             result = self.cli.start_bg(self.name, text, self.root, extra=self.start_args)
         else:
@@ -467,6 +568,7 @@ class Channel:
         return None
 
     def _resume_bg(self, sid, text):
+        self._handed = True
         if self.resume_args:
             result = self.cli.resume_bg(sid, text, self.root, extra=self.resume_args)
         else:
@@ -635,39 +737,67 @@ class Channel:
         """Delivers the oldest queued message if the session is not busy. Returns True when one was delivered.
 
         A message is sent at most once: once claude accepted it (or timed out) its key is remembered in memory
-        before the queue file is rewritten, so a failed rewrite cannot cause a second delivery."""
+        before the queue file is rewritten, so a failed rewrite cannot cause a second delivery. A mark on disk covers a
+        server that stops in between (_mark_sending)."""
         with self._lock:
             queued = self.queue()
             items = [i for i in queued if self._key(i) not in self._handled]
             if len(items) != len(queued):
                 self._rewrite_queue()  # finish an earlier failed rewrite
+            if self._finish_interrupted(items):
+                return False
             if not items or self.clock() < self._retry_after:
                 return False
             item = self._next(items)
             if item is None:
                 return False
             self._delivering = True
+            self.holding = False
             try:
                 st = self._ready_status()
                 self._note_waiting(st)
                 if st["state"] in HOLD_STATES:
+                    self.holding = True
                     return False
                 delivered = True
                 try:
-                    self._send(item["text"], st)
+                    self._mark_sending(item)
+                    try:
+                        if self.on_send:
+                            self.on_send(self._key(item))
+                    except BaseException:
+                        self._clear_sending()  # nothing was sent
+                        raise
+                    try:
+                        self._send(item["text"], st)
+                    except Exception:
+                        if not self._handed:
+                            self._clear_sending()  # an error before claude was asked: the message is tried again
+                        raise
                 except _Busy:
+                    self.holding = True
+                    self._clear_sending()
+                    self._send_failed(item)
                     return False
                 except claude_cli.ClaudeTimeout as e:
+                    self.unconfirmed_keys.add(self._key(item))
                     self._unconfirmed(item["text"], e)
                     delivered = False
             except ChannelUnavailable as e:
                 self.last_error = str(e)
                 self._retry_after = self.clock() + RETRY_SECONDS
+                self._clear_sending()
+                self._send_failed(item)
                 return False
             finally:
                 self._delivering = False
             self._drop_delivered(item)
+            self._clear_sending()
             return delivered
+
+    def _send_failed(self, item):
+        if self.on_send_failed:
+            self.on_send_failed(self._key(item))
 
     def _next(self, items):
         """The queued item drain_once delivers now (items: the pending ones, oldest first), or None to wait."""

@@ -357,9 +357,9 @@ class DispatcherTest(unittest.TestCase):
         second = self.add("blog", "--bagimli", first, minute=1)
         info = dispatcher.queue_info(self.cfg, self.vault, self.durum)
         self.assertEqual(info[first], {"position": 1, "held": True, "depends": [], "blocked": "",
-                                       "onay_birikti": False, "kota_bekliyor": ""})
+                                       "onay_birikti": False, "credit_wait": "", "kota_bekliyor": ""})
         self.assertEqual(info[second], {"position": 2, "held": False, "depends": [first], "blocked": "",
-                                        "onay_birikti": False, "kota_bekliyor": ""})
+                                        "onay_birikti": False, "credit_wait": "", "kota_bekliyor": ""})
         self.assertEqual(dispatcher.running_count(self.vault), 0)
 
     # --- the first-minute check ---
@@ -374,6 +374,27 @@ class DispatcherTest(unittest.TestCase):
             fakes.write_transcript(self.projects_dir, job.meta["workdir"], sid,
                                    fakes.name_records(job.meta["session"], sid) + records_)
         return name
+
+    def test_unconfirmed_launch_stays_active_with_one_decision_after_two_restarts(self):
+        import state
+        name = self.started()
+        records.update(self.durum, name, {"short_id": "-"})
+        jobs.update(self.vault, name, status="starting", fields={"short_id": "-"})
+        self.now = NOW + timedelta(seconds=150)
+        for _ in range(2):
+            controller = ceo.CeoController(self.cli, self.root, "ofis-ceo", self.durum, self.projects_dir)
+            po = postoffice.PostOffice(self.cfg, self.cli, controller, self.durum, self.projects_dir,
+                                       now=lambda: self.now, log=io.StringIO())
+            po.check_active()
+            po.dispatch()
+            [card] = state.pending_decisions(self.vault)
+            self.assertIn(jobs.stem(name), card["question"])
+            self.assertEqual(len(controller.queue()), 1)
+            self.assertEqual(self.status(name), "starting")
+        self.assertEqual(len(self.starts()), 1)
+        self.ok("cevapla", card["note"], "B")
+        self.assertEqual(state.pending_decisions(self.vault), [])
+        self.assertEqual(len(self.starts()), 1)
 
     def test_a_job_with_no_progress_after_two_minutes_is_reported_once(self):
         name = self.started(records_=[fakes.human(NOW.date(), "Görev", hour=19)])
@@ -426,8 +447,7 @@ class DispatcherTest(unittest.TestCase):
             self.ok("bildir", "--oturum", session, "--tur", "bitti", "Tamam.")
             self.po.process_inbox()
             self.po.kontrol.run_pending()
-            if self.status(name) == "calisiyor":
-                os.remove(os.path.join(self.durum, names.STATE_DIRS.OUTBOX, sorted(os.listdir(os.path.join(self.durum, names.STATE_DIRS.OUTBOX)))[0]))
+            fakes.reopenings_delivered(self.durum)
         self.assertEqual(self.status(name), "stuck")
         [new] = [j for j in jobs.list_jobs(self.vault) if j.meta.get("escalated_from") == name]
         self.assertEqual(self.po.dispatch(), [new.name])
@@ -591,6 +611,25 @@ class DispatcherTest(unittest.TestCase):
         self.assertEqual(tried, [name])
         with open(config, "w") as f:
             json.dump({"projects": {os.path.realpath(self.blog): {"hasTrustDialogAccepted": True}}}, f)
+        self.po.dispatch()
+        self.assertEqual(tried, [name, name])
+        self.assertNotEqual(self.status(name), "queued")
+
+    def test_without_the_claude_program_the_job_waits_until_it_is_installed(self):
+        name = self.add()
+        tried = []
+        self.po.dispatcher.start = lambda n: (tried.append(n), launch.start_job(self.cfg, n, durum_dir=self.durum))[1]
+        path = os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", path)
+        os.environ["PATH"] = "/usr/bin:/bin"
+        for _ in range(3):
+            self.po.dispatch()
+        self.assertEqual((tried, self.status(name)), ([name], "queued"))
+        self.assertEqual(len([t for t in self.ceo_queue() if "Claude Code'u kursun" in t]), 1, self.ceo_queue())
+        os.environ["PATH"] = os.path.dirname(self.fake.path) + ":/usr/bin:/bin"
+        if os.path.basename(self.fake.path) != "claude":
+            os.symlink(self.fake.path, os.path.join(self.root, "claude"))
+            os.environ["PATH"] = self.root + ":/usr/bin:/bin"
         self.po.dispatch()
         self.assertEqual(tried, [name, name])
         self.assertNotEqual(self.status(name), "queued")

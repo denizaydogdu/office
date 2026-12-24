@@ -47,6 +47,12 @@ class Base(unittest.TestCase):
         self.base = base
         self.root = os.path.join(base, "ajan-ofisi")
         self.durum = os.path.join(self.root, "durum")
+        # test files run in parallel and their jobs share names: a test sees only the runners of its own state folder
+        rows, own = api._ps_rows, self.durum
+        patch = mock.patch.object(api, "_ps_rows", lambda: [
+            r for r in rows() or [] if "sdk_kosucu.py" not in r[2] or own in r[2]])
+        patch.start()
+        self.addCleanup(patch.stop)
         self.vault = os.path.join(base, "vault", "OFIS")
         self.alistirma = os.path.join(base, "Dev", "alistirma")
         self.projects_dir = os.path.join(base, "projects")
@@ -154,6 +160,37 @@ class Base(unittest.TestCase):
                     except OSError:
                         pass
         return hits
+
+
+class NoClaudeTest(Base):
+    """A Mac where Claude Code is not installed and has never run (2026-12-24)."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.dict(os.environ, {"HOME": self.base, "PATH": "/usr/bin:/bin"})
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop("OFIS_CLAUDE_JSON", None)
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+
+    def start_without_claude(self, name):
+        return launch.start_job(self.cfg, name, durum_dir=self.durum, now=NOW, suffix="ab12")
+
+    def test_a_job_on_the_credit_starts(self):
+        name = self.add()[names.OUTPUT_KEYS.JOB]
+        self.assertEqual(self.start_without_claude(name)["kimlik"], api.API)
+        self.wait(name)
+
+    def test_a_job_the_credit_cannot_take_stays_queued(self):
+        name = self.add()[names.OUTPUT_KEYS.JOB]
+        self.cfg[A][A.ENABLED] = False
+        with self.assertRaises(launch.Refused) as e:
+            self.start_without_claude(name)
+        self.assertTrue(str(e.exception).startswith(launch.CLAUDE_MISSING))
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.QUEUED)
+
+    def test_an_external_coder_job_needs_no_claude(self):
+        self.assertFalse(launch._needs_claude(self.cfg, self.durum, {names.RECORD_KEYS.EXTERNAL_CODER: "evet"}, False))
 
 
 class ConfigTest(Base):
@@ -641,6 +678,26 @@ class ReviewFixTest(Base):
             api.baslat_calisma(self.cfg, self.durum, name, "x", now=NOW)
         self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.SDK_RUN], "1")
         self.assertIsNone(api.istek(self.durum, name, 2))
+
+    def test_a_run_that_could_not_start_begins_no_attempt(self):
+        name, _ = self.start()
+        self.wait(name)
+        log = api._path(self.durum, name, 2, "log")
+        os.makedirs(log)  # the run's log cannot be opened
+        with self.assertRaises(api.Hata):
+            api.baslat_calisma(self.cfg, self.durum, name, "x", now=NOW, yeni_deneme=True)
+        self.assertFalse(records.load(self.durum, name)["attempt_since"])
+        os.rmdir(log)
+        seen, real = [], api.subprocess.Popen
+
+        def popen(*a, **kw):
+            if api.RUNNER in a[0]:
+                seen.append(records.load(self.durum, name)["attempt_since"])
+            return real(*a, **kw)
+        with mock.patch.object(api.subprocess, "Popen", popen):
+            api.baslat_calisma(self.cfg, self.durum, name, "x", now=NOW, yeni_deneme=True)
+        self.assertTrue(seen and seen[0], "on record before the runner starts")
+        self.wait(name)
 
     def test_a_runner_the_record_does_not_name_blocks_a_new_run(self):
         name, _ = self.start()

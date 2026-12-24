@@ -277,6 +277,7 @@ class Base(unittest.TestCase):
 
     def report(self, name, tur, text):
         session = records.load(self.durum, name)[K.SESSION]
+        fakes.reopenings_delivered(self.durum)
         self.ok("bildir", "--oturum", session, "--tur", tur, text)
         self.po.process_inbox()
 
@@ -988,6 +989,38 @@ class FlowTest(Base):
         self.assertEqual((state["durum"], state["inceleme_turu"], len(state["adimlar"][1]["isler"])),
                          (S.RUNNING, 2, 2))
         self.assertEqual(len(self.outbox()), 1, "the findings went once")
+
+    def test_two_restarts_after_approval_state_before_job_update(self):
+        from unittest.mock import patch
+        self.cfg["codex_bin"] = ""
+        out = self.start("kucuk-is")
+        group, steps = out["grup"], out[O.JOBS]
+        self.run_kod(group)
+        self.po.dispatch()
+        self.codex_review()
+        self.po.dispatch()
+        self.report(steps[1], "bitti", "KARAR: ONAY")
+        update = jobs.update
+
+        def interrupt(vault, name, *args, **kwargs):
+            if name == steps[2] and kwargs.get("status") == S.AWAITING_DECISION:
+                raise SystemExit
+            return update(vault, name, *args, **kwargs)
+
+        with patch.object(jobs, "update", interrupt), self.assertRaises(SystemExit):
+            self.po.dispatch()
+        card = self.card(group)
+        self.assertEqual(self.status(steps[2]), S.QUEUED)
+        for _ in range(2):
+            controller = ceo.CeoController(self.cli, self.root, "ofis-ceo", self.durum, self.projects_dir)
+            po = postoffice.PostOffice(self.cfg, self.cli, controller, self.durum, self.projects_dir,
+                                       now=lambda: NOW, log=io.StringIO())
+            po.dispatch()
+            self.assertEqual(self.status(steps[2]), S.AWAITING_DECISION)
+            self.assertEqual(self.card(group), card)
+            self.assertEqual(sum(card[0][:-3] in q["text"] for q in controller.queue()), 1)
+        self.ok("cevapla", card[0], "Onaylıyorum")
+        self.assertEqual(self.status(steps[2]), S.DONE)
 
     def test_an_approval_job_cancelled_by_hand_closes_the_workflow(self):
         self.cfg["codex_bin"] = ""

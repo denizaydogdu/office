@@ -1320,6 +1320,47 @@ export function argeKarti(st, ms, d, a = {}) {
 
 // Muhasebeci ("harcamalar"): today and this month (from the Karne rows + the open jobs' recorded spending), the
 // verified cost per job, the three costliest jobs (each opens its job), the budget of the running jobs.
+// The API credit's section of the Muhasebeci's card (GET /api/muhasebe `credit`, bin/credit_limits.py totals): real
+// money, never summed with the usage. Every amount is a list-price estimate but the Console's difference.
+function krediSatirlari(k, satirlar) {
+  if (!k || typeof k !== 'object' || !Array.isArray(k.periods)) return;
+  const KR = { bolum: T('Gerçek para (API kredisi, tahmini)') };
+  const d = (v) => `$${(Number(v) || 0).toFixed(2)}`;
+  const ADLAR = { day: T('Bugün'), week: T('Bu hafta'), month: T('Bu ay') };
+  for (const p of k.periods) {
+    if (!p || !ADLAR[p.period]) continue;
+    const parca = [T('işler {usd}', { usd: d(p.job) }), T('CEO {usd}', { usd: d(p.ceo) })];
+    if (p.other > 0) parca.push(T('diğer çağrılar {usd}', { usd: d(p.other) }));
+    if (p.live > 0) parca.push(T('şu an çalışan {usd}', { usd: d(p.live) }));
+    if (p.unknown > 0) parca.push(T('bunun en çok {usd} kadarı ölçülemedi', { usd: d(p.unknown) }));
+    satirlar.push(satir(ADLAR[p.period], `${d(p.usd)} · ${parca.join(' · ')}`, KR));
+    if (p.limit > 0) {
+      satirlar.push(satir('', T('sınır: {kullanilan} / {sinir}', { kullanilan: d(p.limit_used), sinir: d(p.limit) }) + (p.full ? ` · ${T('doldu, yeni kredi işleri bekliyor')}` : ''),
+        { ...KR, ...cubukOf((100 * (Number(p.limit_used) || 0)) / p.limit) }));
+    }
+  }
+  const ad = (n) => (n === '@other' ? T('Diğer çağrılar') : n || T('bilinmiyor'));
+  const liste = (rows, anahtar, metin, baslik, ilk) => {
+    const l = (Array.isArray(rows) ? rows : []).filter((r) => r && r.usd >= 0.005);
+    if (l.length) satirlar.push(satir('', metin(l.map((r) => `${ad(r.name)} ${d(r.usd)}`).join(' · ')),
+      { ...KR, tablo: { anahtar, baslik, basliklar: [ilk, T('Tutar')], satirlar: l.map((r) => [ad(r.name), d(r.usd)]) } }));
+  };
+  liste(k.projects, 'kredi-proje', (l) => T('bu ay projeye göre: {liste}', { liste: l }), T('API kredisi · bu ay projeye göre'), T('Proje'));
+  liste(k.models, 'kredi-model', (l) => T('bu ay modele göre: {liste}', { liste: l }), T('API kredisi · bu ay modele göre'), T('Model'));
+  const top = (Array.isArray(k.top) ? k.top : []).filter((i) => i && i.note);
+  if (top.length) {
+    const tutar = (i) => (i.unknown ? T('en çok {usd}', { usd: d(i.usd) }) : d(i.usd));
+    satirlar.push(satir(T('Haftanın en pahalıları'), top.map((i) => `${kisa(i.title || notKoku(i.note), 40)} ${tutar(i)}`).join(' · '),
+      { ...KR, tablo: { anahtar: 'kredi-hafta', baslik: T('API kredisi · bu haftanın en pahalı işleri'), basliklar: [T('İş'), T('Proje'), T('Tutar')],
+        satirlar: top.map((i) => [kisa(i.title || notKoku(i.note), 50), i.project || '—', tutar(i)]) } }));
+  }
+  const c = k.console;
+  if (c && typeof c === 'object') {
+    satirlar.push(satir(T('Console'), T('{bas} – {son}: bakiye {kesilen} azaldı, ofis {ofis} hesapladı (arada yükleme olmadıysa)', { bas: c.from, son: c.to, kesilen: d(c.charged), ofis: d(c.booked) }), KR));
+  }
+  if (k.broken_lines > 0) satirlar.push(satir('', T('kredi defterinde okunamayan {n} satır var', { n: k.broken_lines }), KR));
+}
+
 export function muhasebeKarti(st, ms, m) {
   const satirlar = [];
   const eylemler = [];
@@ -1355,6 +1396,15 @@ export function muhasebeKarti(st, ms, m) {
     const ad = T(tr);
     DONEM_ANAHTARI.set(ad, tr);
     donem(ad, x);
+  }
+  if (Array.isArray(m.unpriced_models) && m.unpriced_models.length)
+    satirlar.push(satir('', T('fiyatı bilinmeyen model, kullanımı eksik görünür: {liste}', { liste: m.unpriced_models.join(', ') }), HR));
+  krediSatirlari(m.credit, satirlar);
+  const hafta = (Array.isArray(m.week_usage_top) ? m.week_usage_top : []).filter((i) => i && i.note);
+  if (hafta.length) {
+    satirlar.push(satir(T('Haftanın en çok kullananları'), hafta.map((i) => `${kisa(i.title || notKoku(i.note), 40)} ${usdText(i.usd)}`).join(' · '),
+      { ...HR, tablo: { anahtar: 'hafta-kullanim', baslik: T('Bu hafta en çok kullanan işler (abonelik)'), basliklar: [T('İş'), T('Proje'), T('Kullanım')],
+        satirlar: hafta.map((i) => [kisa(i.title || notKoku(i.note), 50), i.project || '—', usdText(i.usd)]) } }));
   }
   // the Video Studio (bin/studyo.py): REAL money (OpenAI / ElevenLabs), its own section, never in the usage above
   const sty = m.studyo;

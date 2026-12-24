@@ -65,15 +65,19 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 
+import ariza
 import dil
 import duyuru
 from claude_cli import parse_launch
 import sorumlu
 import gitsafe
+import job_history
 import jobs
 import names
+import acceptance
 import records
 import sahip
 import uzmanlik
@@ -106,6 +110,7 @@ DENIED_COMMANDS = tuple(s for attr, entry in names.COMMANDS.entries().items() if
                                                                      if x != entry.write(names.WRITE)))
 KOD_TIER = names.TIER.CODE
 NO_KONTROL = f"{names.TIER.CODE} işi kontrolsüz başlatılamaz"  # Turkish prose: the CEO reads it
+LOST_KONTROL = "işin güvenilir Kontrol kaydı bulunamadı; bu iş kapanamaz, yeni bir iş olarak ekle"  # the same
 
 # A .format template: {owner}, {project}, {session}, {ofis_py} and the names of bin/names.py (contract_names()).
 CONTRACT = """This session was started by the office (Ofis) of {owner}, its owner, for project '{project}'. Your session name is '{session}'.
@@ -255,6 +260,12 @@ def load(path=None):
     C = names.CONFIG
     if not isinstance(cfg.get(C.PROJECTS), dict) or not cfg.get(C.CEO_SESSION) or not cfg.get(C.VAULT_FOLDER):
         raise Refused(f"{name} needs '{C.CEO_SESSION}', '{C.VAULT_FOLDER}' and '{C.PROJECTS}'")
+    for project in cfg[C.PROJECTS]:
+        isolation_host(cfg, project)
+        try:
+            acceptance.configured(cfg, project)
+        except acceptance.Invalid as exc:
+            raise Refused(f"{project}: {exc}") from exc
     present, value = yasaklar._blok(raw)  # the privacy block in any spelling (both spellings: their union)
     if present:  # the owner's privacy rules: a wrong shape never silently becomes the neutral default
         try:
@@ -281,6 +292,48 @@ def is_forbidden_component(part):
 def is_forbidden_path(path):
     """True when any component of the path is forbidden (is_forbidden_component)."""
     return yasaklar.kurallar().yasak_yol(path)
+
+
+ISOLATION_REFUSAL = "project isolation requires a sandboxed external coder job; Claude, SDK, workflows and parallel jobs are unavailable"
+
+
+def isolated(cfg, project):
+    projects = (cfg or {}).get(names.CONFIG.PROJECTS)
+    entry = projects.get(project) if isinstance(projects, dict) else None
+    return isinstance(entry, dict) and "isolation" in entry
+
+
+def isolation_host(cfg, project):
+    """A single operator-selected DNS name, without ports, paths, wildcards or IP literals."""
+    if not isolated(cfg, project):
+        return None
+    policy = cfg[names.CONFIG.PROJECTS][project]["isolation"]
+    host = policy.get("model_host") if isinstance(policy, dict) else None
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if not isinstance(host, str) or not set(policy) <= {"model_host", "maven", "gradle", "local_ports"} or len(host) > 253 or not re.fullmatch(
+            rf"(?:{label}\.)+[a-z]{{2,63}}", host):
+        raise Refused(f"{project}: isolation requires one lowercase DNS name in model_host")
+    for key in ("maven", "gradle"):
+        tool = policy.get(key)
+        if key in policy and not (
+                isinstance(tool, dict) and set(tool) == {"java", "packages"} and type(tool["java"]) is int and
+                11 <= tool["java"] <= 99 and isinstance(tool["packages"], str) and
+                tool["packages"].startswith(("/", "~/")) and "\0" not in tool["packages"]):
+            raise Refused(f"{project}: isolation.{key} requires a java release and an absolute packages folder")
+    if type(policy.get("local_ports", False)) is not bool:
+        raise Refused(f"{project}: isolation.local_ports must be true or false")
+    if "gradle" in policy and ("maven" in policy or not policy.get("local_ports")):
+        raise Refused(f"{project}: isolation.gradle needs local_ports and excludes maven")
+    return host
+
+
+def checked_host(cfg, project, record):
+    """A queued or running isolated job cannot lose or switch its endpoint."""
+    host = isolation_host(cfg, project)
+    pinned = record.get(names.RECORD_KEYS.ISOLATION_HOST)
+    if pinned and pinned != host:
+        raise Refused("project isolation changed since this job was added")
+    return host
 
 
 def resolve_project(cfg, project):
@@ -312,10 +365,12 @@ _trust_cache = {"key": None, "projects": None}
 
 def folder_trusted(path, config=None):
     """True when Claude Code trusts the folder itself (its own entry has hasTrustDialogAccepted), False when it does
-    not, None when the config cannot be read (the start goes on; claude decides). Claude 2.1.325 refuses a background
+    not (also when Claude has never run here: no config file yet), None when the config cannot be read (the start goes
+    on; claude decides). Claude 2.1.325 refuses a background
     session in an untrusted folder ("Workspace not trusted") even when a parent folder is trusted (seen 2026-11-15:
     ~/Dev trusted, ~/Dev/ofis-arge refused), so only the folder's own entry counts. Checking first keeps the job queued
     instead of failing it. Read only: the office never writes Claude's config — the owner accepts the prompt."""
+    usual = not (config or os.environ.get("OFIS_CLAUDE_JSON") or os.environ.get("CLAUDE_CONFIG_DIR"))
     config = config or claude_config_path()
     try:
         st = os.stat(config)
@@ -325,10 +380,21 @@ def folder_trusted(path, config=None):
                 projects = json.load(f).get("projects")
             _trust_cache.update(key=key, projects=projects if isinstance(projects, dict) else {})
         projects = _trust_cache["projects"]
+    except FileNotFoundError:
+        return False if usual else None
     except (OSError, ValueError, AttributeError):
         return None
     entry = projects.get(os.path.realpath(os.path.expanduser(path)))
     return isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") is True
+
+
+CLAUDE_MISSING = "claude kurulu değil"  # the start of the refusal text; bin/dispatcher.py tells it apart
+
+
+def check_claude():
+    """Before anything is recorded: without the program the job waits in the queue instead of failing."""
+    if shutil.which("claude") is None:
+        raise Refused(f"{CLAUDE_MISSING}: `claude` komutu bulunamadı. Kurulum: https://code.claude.com/docs/en/setup")
 
 
 def check_trusted(path):
@@ -603,6 +669,8 @@ def resume_parts(job, vault_ofis, durum_dir=None, now=None, cfg=None):
     project's "Proje kuralları" section (bin/sorumlu.py). Raises Refused."""
     meta, K = job.meta, names.FM_KEYS
     project, session = meta.get(K.PROJECT) or "", meta.get(K.SESSION) or ""
+    if isolated(cfg, project):
+        raise Refused(ISOLATION_REFUSAL)
     if not PROJECT_NAME.fullmatch(project) or not SESSION_NAME.fullmatch(session):
         raise Refused(f"{job.name} has no valid {K.PROJECT}/{K.SESSION}")
     model, effort, mode = meta.get(K.MODEL) or None, meta.get(K.EFFORT) or None, meta.get(K.PERMISSION_MODE) or None
@@ -753,6 +821,20 @@ has a Kontrol (a job without one would never be measured).
     trial = yes if names.canon("yesno", (extra or {}).get(K.SELFTEST)) == yes else ""
     title, brief, tier, model, effort, budget = validate_job(cfg, project, title, brief, tier, model, effort, budget)
     source = MS.MANUAL if explicit_model else (tier_entry(cfg, project, tier)[2] or MS.TIER)
+    pin = None
+    if adim in (None, names.STEP.CODE):
+        try:
+            version = acceptance.configured(cfg, project)
+            if version:
+                if not dis_kodlayici or not (brief.get(B.CHECK) or "").strip():
+                    raise Refused("acceptance requires an external coder and a Check")
+                pin, _ = acceptance.read(durum_dir, project, version)
+        except acceptance.Invalid as exc:
+            raise Refused(str(exc)) from exc
+    host = isolation_host(cfg, project)
+    if host:
+        if not dis_kodlayici or adim is not None or not durum_dir:
+            raise Refused(ISOLATION_REFUSAL)
     dis_model = ""
     if dis_kodlayici:
         import dis_kodlayici as dis  # lazy: it imports this module's helpers lazily too
@@ -826,7 +908,7 @@ has a Kontrol (a job without one would never be measured).
                   K.EXTERNAL_CODER: dis_model or None,
                   # who does the work, for reading (jobs.create writes "claude" otherwise; a takeover sets it back)
                   # a workflow step's own executor (codex, deniz) in extra wins
-                  K.RUNNER: "opencode" if dis_model else
+                  K.RUNNER: dis.program(cfg, dis_model)[0] if dis_model else
                   ((extra or {}).get(K.RUNNER) or (api_kredisi.YURUTUCU_NOTU if payer == api_kredisi.API else None))}
         try:
             job = jobs.create(vault, project, title, fields=fields, now=now, brief=brief, cfg=cfg)
@@ -839,7 +921,10 @@ has a Kontrol (a job without one would never be measured).
                                                      **{k: v for k, v in choice.items() if v},
                                                      R.CHECK_ATTEMPT: 0, R.CHECK_RESULT: "", R.SELFTEST: trial,
                                                      **role, **advisor, R.EXTERNAL_CODER: dis_model,
-                                                     R.BILLING: payer, **(kayit or {})})
+                                                     R.BILLING: payer, **(kayit or {}),
+                                                     **({R.ACCEPTANCE_PIN: pin} if pin else {}),
+                                                     **({R.ISOLATION_HOST: host} if host else {})})
+                job_history.record(durum_dir, job.name, "queued")
                 if pilot_id:
                     model_secimi.add_pilot_job(durum_dir, project, tier, pilot_id, job.name)
                 if advisor:
@@ -869,6 +954,17 @@ def office_worktree(path, calisma):
     return real
 
 
+def _needs_claude(cfg, durum_dir, saved, worktree, now=None):
+    """False for a job that starts without the claude program: the external coder's, and the API credit's while the
+    credit can take it (else it starts on the subscription, _start_sdk)."""
+    if saved.get(names.RECORD_KEYS.EXTERNAL_CODER):
+        return False
+    if saved.get(names.RECORD_KEYS.BILLING) != names.BILLING.API or worktree:
+        return True
+    import api_kredisi as api
+    return bool(api.yetmez_nedeni(cfg, durum_dir, saved.get(names.RECORD_KEYS.BUDGET_USD), now))
+
+
 def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=False, permission_mode=None,
               git_bin="git", durum_dir=None, gate=None, task=None, calisma=None):
     """Starts a `sirada` job; returns {project, name, short_id, path, note, is}. Raises Refused. With durum_dir the
@@ -887,9 +983,33 @@ def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=Fa
     if job.meta.get(K.STATUS) != S.QUEUED:
         raise Refused(f"{job.name} is '{job.meta.get(K.STATUS)}'; only a '{S.QUEUED}' job is started (a job is "
                       "started once — add a new job instead)")
+    if durum_dir and records.unusable(durum_dir, job.name):
+        raise Refused(f"the server record of {job.name} cannot be read; if it stays so, add the job again")
     project = job.meta.get(K.PROJECT)
+    saved = (records.load(durum_dir, job.name) or {}) if durum_dir else {}
+    registered = saved.get(names.RECORD_KEYS.PROJECT) or project
+    pin = saved.get(names.RECORD_KEYS.ACCEPTANCE_PIN)
+    if pin:
+        if project != registered or not saved.get(names.RECORD_KEYS.EXTERNAL_CODER):
+            raise Refused("acceptance requires the original external coder project")
+        try:
+            acceptance.verify(durum_dir, registered, pin)
+        except acceptance.Invalid as exc:
+            raise Refused(str(exc)) from exc
+    elif acceptance.required(cfg, registered, saved) or acceptance.required(cfg, project, saved):
+        raise Refused("missing acceptance pin, add the job again")
+    host = checked_host(cfg, registered, saved)
+    if host or isolated(cfg, project):
+        if project != registered or not saved.get(names.RECORD_KEYS.EXTERNAL_CODER) or worktree or calisma:
+            raise Refused(ISOLATION_REFUSAL)
+    if worktree and saved.get(names.RECORD_KEYS.EXTERNAL_CODER):
+        raise Refused("an external coder job is not started with --worktree")
     path = resolve_project(cfg, project)
-    check_trusted(path)  # before anything is recorded: an untrusted folder leaves the job queued
+    needs_claude = _needs_claude(cfg, durum_dir, saved, worktree, now)
+    if needs_claude and not claude_bin:
+        check_claude()
+    if needs_claude or os.path.exists(claude_config_path()):  # else Claude has never run here, and need not
+        check_trusted(path)  # before anything is recorded: an untrusted folder leaves the job queued
     task = jobs.prompt(job) if task is None else task
     check_task(task)
     model, effort = job.meta.get(K.MODEL) or None, job.meta.get(K.EFFORT) or None
@@ -940,24 +1060,34 @@ def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=Fa
         except jobs.JobError as e:
             raise Refused(f"cannot update the job note ({e}); nothing was started") from e
 
+        job_history.record(durum_dir, job.name, "starting")
+
     def fail(reason, output=""):
         detail = f"{reason}\n\n```\n{output[-500:]}\n```" if output else reason
         try:
             failed = jobs.update(vault, job.name, status=S.FAILED,
                                  append_result=f"{names.label('LAUNCH_FAILED', dil.kod(cfg))}: {detail}",
                                  fields={K.FINISHED: f"{datetime.now():%Y-%m-%dT%H:%M:%S}"}, expect=(S.STARTING,))
+            job_history.record(durum_dir, job.name, "failed")
             where = failed.path
         except jobs.JobError:
             where = job.name
         raise Refused(f"{reason} (note: {where})")
 
     if durum_dir and (records.load(durum_dir, job.name) or {}).get(names.RECORD_KEYS.EXTERNAL_CODER):
-        started = _start_external(cfg, job, durum_dir, project, name, path, task, model, now, worktree)
-        if started is not None:
-            return started
+        try:
+            started = _start_external(cfg, job, durum_dir, project, name, path, task, now)
+        except IsolationFailure as e:
+            fail(str(e))
+        if not started.get("bekliyor"):
+            job_history.record(durum_dir, job.name, "running")
+        return started
+    elif host or pin:
+        fail(ISOLATION_REFUSAL)
     elif durum_dir and (records.load(durum_dir, job.name) or {}).get(names.RECORD_KEYS.BILLING) == names.BILLING.API:
         started = _start_sdk(cfg, job, durum_dir, project, name, path, task, model, now, worktree)
         if started is not None:
+            job_history.record(durum_dir, job.name, "running")
             return started
     advisor = None
     if durum_dir:
@@ -1007,36 +1137,29 @@ def start_job(cfg, job_name, claude_bin=None, now=None, suffix=None, worktree=Fa
     except jobs.StatusConflict:
         # The session reported (bitti/soru) before this update: keep its status, record the short id only.
         job = jobs.update(vault, job.name, fields={K.SHORT_ID: short_id})
+    job_history.record(durum_dir, job.name, "running")
     return {"project": project, "name": name, "short_id": short_id, "path": path, "note": job.path, "is": job.name}
 
 
 DIS_FALLBACK = dil.N_("{unvan} başlayamadı: {neden}; iş Claude ({model}) ile başlatıldı.")  # dil.t(…, cfg)
 
 
-def _dis_fallback(cfg, durum_dir, job_name, reason, model):
-    """Decision 2 (2026-11-27): the external coder cannot take the job, so it goes on as a Claude job — the record
-    (dis_durum claude, dis_geri_donus) and one line in the note's Sonuç."""
-    import dis_kodlayici as dis
-    rec = records.load(durum_dir, job_name) or {}
-    reason = " ".join(str(reason or "").split())[:300] or dil.t("neden bilinmiyor", cfg)
-    R = names.RECORD_KEYS
-    records.update(durum_dir, job_name, {R.EXTERNAL_STATE: dis.CLAUDE, R.EXTERNAL_FALLBACK: reason}, create=False)
-    try:
-        jobs.update(_vault(cfg), job_name, append_result=dil.t(
-            DIS_FALLBACK, cfg, unvan=dis.unvan(rec.get(R.EXTERNAL_CODER), cfg), neden=reason,
-            model=model or rec.get(R.MODEL) or "?"),
-            fields={names.FM_KEYS.RUNNER: "claude"})
-    except jobs.JobError:
-        pass  # the record is what the server acts on; the line is for reading
+class IsolationFailure(Refused):
+    """Nothing started and nothing may take the job over: the launch failed."""
 
 
-def _start_external(cfg, job, durum_dir, project, name, path, task, model, now, worktree):
+def _start_external(cfg, job, durum_dir, project, name, path, task, now):
     """The external coder's first run of a job just set `baslatiliyor` (bin/dis_kodlayici.py). Returns start_job's
-    dict, or None after a fallback (the caller then starts the Claude session as usual)."""
+    dict. When it cannot start, nothing runs: the record waits for a handover (dis_durum geri_donus) and the post office
+    stops the job and asks the owner — a Claude session would leave the sandbox (yurutucu.handover)."""
     import dis_kodlayici as dis
     rec = records.load(durum_dir, job.name) or {}
     tier = rec.get(names.RECORD_KEYS.TIER) or job.meta.get(names.FM_KEYS.TIER) or None
-    reason = "worktree ile başlatılmak istendi" if worktree else dis.hazirlik(cfg, project, tier)
+    try:
+        dis.gorev_yaz(durum_dir, job.name, task)
+    except OSError as e:  # without its task the job could not be handed over later
+        raise IsolationFailure(f"the task could not be saved: {type(e).__name__}") from e
+    reason, handover = dis.hazirlik(cfg, project, tier), True
     if not reason:
         try:
             prompt = dis.gorev_metni(project, name, tier, task, kurallar=sorumlu.sozlesme_bolumu(cfg, project, tier),
@@ -1046,10 +1169,26 @@ def _start_external(cfg, job, durum_dir, project, name, path, task, model, now, 
         except dis.Belirsiz as e:  # a wrapper may still run: never a second executor (stays baslatiliyor)
             raise Refused(f"launch unconfirmed: {e}; {job.name} stays '{names.STATUS.STARTING}'") from e
         except (dis.Hata, OSError) as e:
+            if getattr(e, "tur", "") == ariza.CLOSED:  # cancelled while it was being started: nothing to hand over
+                raise Refused(str(e)) from e
             reason = str(e) or type(e).__name__
+            kind = getattr(e, "tur", ariza.ERROR)
+            # nothing runs after an ERROR: a job that only waited for Claude's quota waits again
+            handover = kind in ariza.HANDOVER or (kind == ariza.ERROR and bool(rec.get(names.RECORD_KEYS.QUOTA_SECOND)))
     if reason:
-        _dis_fallback(cfg, durum_dir, job.name, reason, model)
-        return None
+        if rec.get(names.RECORD_KEYS.ACCEPTANCE_PIN) or isolated(cfg, project):
+            raise IsolationFailure(f"project isolation: {reason}")
+        if not handover:  # something may run, the office's own rule, a fault: never offered to another runner
+            raise IsolationFailure(reason)
+        R = names.RECORD_KEYS
+        try:
+            records.update(durum_dir, job.name, {R.EXTERNAL_STATE: dis.GERI_DONUS,
+                                                 R.EXTERNAL_FALLBACK: " ".join(reason.split())[:300]}, create=False)
+            dis.dinlendir(durum_dir, rec.get(R.EXTERNAL_CODER))
+        except OSError as e:
+            raise IsolationFailure(f"{reason}; {type(e).__name__}") from e
+        return {"project": project, "name": name, "short_id": "-", "path": path, "note": job.path, "is": job.name,
+                "durum": names.STATUS.STARTING, "bekliyor": reason}
     records.update(durum_dir, job.name, {names.RECORD_KEYS.SHORT_ID: "dis"}, create=False)
     try:
         updated = jobs.update(_vault(cfg), job.name, status=names.STATUS.RUNNING, fields={names.FM_KEYS.SHORT_ID: "dis"},
@@ -1104,6 +1243,17 @@ def _start_sdk(cfg, job, durum_dir, project, name, path, task, model, now, workt
             "kimlik": api.API}
 
 
+def takeover_refusal(cfg, rec, job):
+    """Why no Claude session may ever take this job over ("" when one may, by yurutucu.handover's rule)."""
+    RK = names.RECORD_KEYS
+    if rec.get(RK.ACCEPTANCE_PIN):
+        return "acceptance forbids Claude takeover"
+    if rec.get(RK.ISOLATION_HOST) or isolated(cfg, rec.get(RK.PROJECT)) or \
+            isolated(cfg, job.meta.get(names.FM_KEYS.PROJECT)):
+        return ISOLATION_REFUSAL
+    return ""
+
+
 def devral(cfg, job_name, durum_dir, claude_bin=None, now=None):
     """Decision 2 for a run that hit Go's limit (or could not start) after the job had started: the job goes on as a
     Claude session under the same session name, in the same folder, with the original task and what the external
@@ -1120,6 +1270,9 @@ def devral(cfg, job_name, durum_dir, claude_bin=None, now=None):
         raise Refused(str(e)) from e
     rec = records.load(durum_dir, job.name) or {}
     RK = names.RECORD_KEYS
+    refusal = takeover_refusal(cfg, rec, job)
+    if refusal:
+        raise Refused(refusal)
     model = rec.get(RK.MODEL) or None
     if yurutucu.kind(rec) == yurutucu.SDK:  # the API credit's job
         state_key, waiting, handed = RK.SDK_STATE, (api.GERI_DONUS, api.SORULDU), \
@@ -1181,7 +1334,8 @@ def devral(cfg, job_name, durum_dir, claude_bin=None, now=None):
         if current.meta.get(K.STATUS) not in (S.STARTING, S.RUNNING) or \
                 (records.load(durum_dir, job.name) or {}).get(state_key) not in waiting:
             raise Refused(f"{job.name} changed meanwhile ('{current.meta.get(K.STATUS)}'); not taken over")
-        records.update(durum_dir, job.name, handed, create=False)
+        # the Claude session is a new attempt: reports written before now are the earlier executor's (postoffice._check_attempt)
+        records.update(durum_dir, job.name, {**handed, R.ATTEMPT_SINCE: f"{time.time_ns():019d}"}, create=False)
         try:
             jobs.update(vault, job.name, append_result=line, fields={K.SHORT_ID: "-", K.RUNNER: "claude"})
         except jobs.JobError:

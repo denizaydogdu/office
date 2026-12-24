@@ -5,6 +5,10 @@
 > [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
+**Roadmap items [08](../ROADMAP.md#08--improve-operational-visibility) · [14](../ROADMAP.md#14--assess-video-studio-distribution)**
+
+Demo visuals provide no evidence of a working video engine or live job metrics.
+
 ## The living office scene (part of "The office page")
 - **Performance** (NPC audit 2026-11-12, the owner's fan): the scene draws on change only, capped (`hedefFps`: about 60 fps
   while the camera moves, 30 while someone walks or the ball flies, 9 at rest; `setActors` draws the next frame at
@@ -49,7 +53,12 @@
   shadow map is redrawn only while something moves (and every 2 s); walks come from a cached heap Dijkstra on a per-plan
   adjacency (`yol`; `yolUzunlugu`), and the label sizes are read in one pass per frame.
 - `?hafif=1` lowers render quality (pixel ratio 1, no shadows, no tea server, no leg swing); `?demo=1` runs the page
-  on fake data with no backend calls (also the board, reports and quality views). In the scene the demo plays a
+  on fake data with no backend calls (also the board, reports and quality views). The simulated Check lamp
+  runs no commands and writes no [job history](jobs.md#job-history). In a live office, use the [job progress and decisions](page.md#recovery-cards) to
+  diagnose an interrupted Check. A robot returning to its desk after a page reload is a rendering event.
+  To check whether a worker really restarted, compare the [job and session records](../OFFICE-1.0.md#trace-one-job)
+  and reproduce the transition with the [restart tests](../../CONTRIBUTING.md#testing-interruption-recovery).
+  In the scene the demo plays a
   scripted ~3-minute loop (`web/demo.js`: `DEMO_SAHNELERI`, `DEMO_SURE` = 200 s; `demoDurumu(t, now)` is the pure
   state at loop second t) showing every event in order: a new job comes up the lift and waits in the lobby, goes to
   its desk and types, a helper (subagent) joins and leaves with ✓, a permission prompt (!), its Check (test lamp),

@@ -12,6 +12,7 @@ any failure. Job times are kept in test/__pycache__/hepsi-sureler.json (git-igno
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -22,7 +23,11 @@ from pathlib import Path
 TEST = Path(__file__).resolve().parent
 ROOT = TEST.parent
 BOLUNEN = {"test_npc.py", "test_denetci.py", "test_web.py", "test_ofis_plani.py", "test_akis.py", "test_kontrol.py",
-           "test_postoffice.py"}
+           "test_postoffice.py", "test_dis_kodlayici.py"}
+# Groups whose tests need something of the machine: their results and skips are shown on lines of their own
+NODE_ISARETI = "node is not installed"
+GRUPLAR = {"isolation": {"test_dis_kodlayici.SandboxCanaryTest", "test_dis_kodlayici.RunTest"},
+           "acceptance": {"test_dis_kodlayici.AcceptanceTest", "test_dis_kodlayici.JavaAcceptanceTest"}}
 SURELER = TEST / "__pycache__" / "hepsi-sureler.json"
 LISTE = r"""
 import sys, unittest
@@ -77,6 +82,39 @@ def calistir(is_, env, sure):
     return ad, durum, sn, (son[-1] if son else ""), cikti
 
 
+def sayilar(cikti):
+    """(tests run, tests skipped) of a job's output."""
+    ran = re.findall(r"^Ran (\d+) tests?", cikti, re.M)
+    skipped = re.findall(r"^(?:OK|FAILED) \(.*?skipped=(\d+)", cikti, re.M)
+    return int(ran[-1]) if ran else 0, int(skipped[-1]) if skipped else 0
+
+
+def javascript_isi(ad):
+    """True when the job's file, or its class when the file runs class by class, has tests that need node."""
+    dosya, _, cls = ad.partition(".")
+    text = (TEST / f"{dosya}.py").read_text(encoding="utf-8")
+    if cls:  # the class with its decorators
+        found = re.search(rf"(?:^@.*\n)*^class {cls}\b.*\n(?:(?![@\w]).*\n?)*", text, re.M)
+        text = found.group(0) if found else ""
+    return NODE_ISARETI in text
+
+
+def atlananlar(sonuc):
+    """The summary lines of the groups and of every job that skipped a test: an OK that did not run is not a pass."""
+    javascript = {ad for ad, *_ in sonuc if javascript_isi(ad)}
+    out = []
+    for grup, adlar in {"JavaScript": javascript, **GRUPLAR}.items():
+        jobs = [x for x in sonuc if x[0] in adlar]
+        if jobs:
+            ran, skipped = (sum(n) for n in zip(*(sayilar(x[3]) for x in jobs)))
+            bad = sum(x[1] != "OK" for x in jobs)
+            out.append(f"{grup}: {ran} tests, {skipped} skipped, {bad} failed jobs")
+    each = [(x[0], sayilar(x[3])[1]) for x in sorted(sonuc)]
+    total = sum(n for _, n in each)
+    out.append(f"skipped in all: {total}" + "".join(f"\n  {ad}: {n}" for ad, n in each if n))
+    return out
+
+
 def parser():
     ap = argparse.ArgumentParser(description="Runs every test file in parallel.")
     ap.add_argument("secim", nargs="*", help="only files whose name contains one of these words")
@@ -121,6 +159,7 @@ def main():
         SURELER.write_text(json.dumps({**eski, **{x[0]: round(x[2], 1) for x in sonuc}}, indent=0), encoding="utf-8")
     except OSError:
         pass
+    print("\n" + "\n".join(atlananlar(sonuc)))
     print(f"\n{len(sonuc) - len(kotu)}/{len(sonuc)} jobs OK · wall {time.monotonic() - t0:.0f}s · "
           f"job time {sum(x[2] for x in sonuc):.0f}s")
     return 1 if kotu else 0

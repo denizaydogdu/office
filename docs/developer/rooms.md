@@ -5,6 +5,10 @@
 > [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
+**Roadmap items [12](../ROADMAP.md#12--define-integration-permissions) · [14](../ROADMAP.md#14--assess-video-studio-distribution)**
+
+Video Studio remains disabled by default while distribution depends on engine availability.
+
 ## Announcements (duyurular)
 The owner's announcement to every office session (`bin/duyuru.py`; owner decision 2026-11-12). The owner sends it from the page (the
 Komuta masası's "Duyuru yap": the text, at most 2000 characters, and a duration — yalnız şimdi / bugün / bu hafta / a
@@ -109,6 +113,14 @@ Plan "Sonraki iş (6)", owner decision 2026-11-12; `bin/arge.py`. The office's r
 git state, which is fine for read-only research; never in `free_reviewer_projects`). Its `notes` are its rules:
 read-only research; only the office projects' names and descriptions may leave the machine, never code; a source link
 for every claim, inventing is forbidden; every model suggestion states its license.
+- **Retention.** The 90-day window below applies to CLI version snapshots. The separate
+  [job timeline](jobs.md#job-history) stays with research job records without automatic deletion.
+
+- **Tracing a research report.** Several jobs can share a daily research note. Match the job link and
+  report identifier before attributing a result to a particular run. See [job records](../OFFICE-1.0.md#trace-one-job).
+- **Research reports after interruption.** A pending report waits for the job's recorded outcome.
+  If an interrupted Check leaves the job stuck, inspect the [recovery question](page.md#recovery-cards).
+  Answering it supplies no passing evidence and does not publish the research report.
 - **The free daily check** (server code, no model call; the Ar-Ge thread): once per office day — the first pass after
   midnight, so also once at a server start when today's is not done — it runs, one after another with a 10 s timeout
   each, `opencode models`, `claude --version`, `codex --version`, `opencode --version` (office.json `codex_bin` /
@@ -274,6 +286,9 @@ module doc of `bin/studyo.py`; in short:
 Plan "Sonraki iş (7)", owner decision 2026-11-12; `bin/sorumlu.py`. Every registered project (except the `arge` workspace)
 has a sorumlu, for now with the generic name "<proje> sorumlusu". Projects are added, changed and removed on the
 page's **Ayarlar** tab (`page.md` "Ayarlar"); a new project's note appears within a minute (the 60 s thread).
+- Project notes can describe the expected behavior. Configure [independent cases](acceptance.md)
+  in the owner's suite file and select the version in `office.json`. Editing a project note leaves
+  the server's selection and existing job pins unchanged.
 - **The note** `Office/Projects/<proje>.md` is written by the server (a thread every 60 s; deterministic, no clock in the
   text, atomic, only when its text changed, never through a link, never outside `Office/Projects`, never a forbidden
   project). Sections: Proje (description, folder base name), **Proje kuralları** (`office.json` `projects.<P>.notes`,

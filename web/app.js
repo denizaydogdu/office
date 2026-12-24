@@ -10,7 +10,7 @@ import {
   budgetText, escalationText, postofficeWarnings, queueText,
   bildirimKarti, notKlasoru, obsidianHref, obsidianUri, wikiParcalari, KASA_KLASORU, KLASOR,
   stepText, verdictText, zamanlanmisSatirlari, olayRozeti,
-  QUALITY_HEAD, boardColumns, budgetBar, minutesText, qualityCells, ratioText, reportBlocks, reportCostText, reportSummaryText,
+  QUALITY_HEAD, boardColumns, panoCalisanAdi, panoCalisani, panoOzeti, panoSuz, budgetBar, minutesText, qualityCells, ratioText, reportBlocks, reportCostText, reportSummaryText,
   usdText, harcamaText, tokenMetni, MAPPING_HEAD, mappingCells, modelCardText, pilotText, kararIsaretleri,
   apiGeriDonusMetni, apiKimlikMetni, apiKrediCipi, apiKrediSatiri, apiKullanimMetni,
   danismanMetni, danismanPilotuSatirlari, disGeriDonusMetni, disKodlayiciMetni, disKullanimMetni,
@@ -33,6 +33,10 @@ import {
   GUVEN_IPUCU, SORUMLU, acikIsMetni, eklemeGovdesi, formDegerleri, guncellemeGovdesi, guvenRozeti, istemciHatalari,
   kirli, dilGovdesi, genelGovdesi, npcSohbetGovdesi, ofisAdiKirli, silmeSorusu, sonucMetni, sunucuHatalari, bosForm, FORM_ALANLARI,
 } from './ayarlar.js';
+import {
+  GIZLILIK_ALANLARI, SINIR_ALANLARI, alanHatalari, disCalisan, duzelt, gizliligiCiz, gizlilikDegerleri, isim, projeleriCiz, projesizUyarisi,
+  secimiCiz, sinirDegerleri, sinirlariCiz, uyelikleriCiz,
+} from './calisanlar.js';
 import { profilFormDegerleri, profilGovdesi, profilOzeti, studyoKartSatiri, studyoOzeti } from './studyo.js';
 // the codes the page compares (job status, tier, kinds, …) in any spelling -> the write form (web/names.js), once at
 // the read boundary: applyState and the job detail
@@ -559,6 +563,7 @@ function renderDil() {
 dilDinle(() => {
   ceviriUygula(document); // the static HTML and the once-built DOM marked by sabitMetin
   if ($('ayar-dil')) $('ayar-dil').value = aktifDil();
+  tick();
   dilSecimGoster();
   ofisAdi = null; // the title and the sign are drawn again
   if (office) office.dilDegisti(); // the scene's room labels, door plates and hall screen: the floor is built again
@@ -906,6 +911,7 @@ function renderGreeting() {
   parts.push(T('Bugün toplam {token} token kullanıldı.', { token: fmtUsage(s.usage_today) }));
   parts.push(s.pending_decisions ? T('Seni bekleyen {n} soru var.', { n: s.pending_decisions }) : T('Bekleyen soru yok.'));
   if (!online) parts.push(T('Sunucu şu an kapalı; son bilinen durum gösteriliyor.'));
+  else if (state.claude_yok) parts.push(T('Bu Mac\'te claude komutu bulunamadı; kurulana kadar işler sırada bekler.'));
   else if (state.agents_error) parts.push(T('Oturum listesi okunamadı; durumlar eksik olabilir.'));
   $('greeting-text').textContent = parts.join(' ');
 }
@@ -1709,14 +1715,50 @@ setInterval(renderFeed, 30000);
 const BOARD_COLS = ['sirada', 'devam', 'biten'];
 const BOARD_EMPTY = { sirada: N_('Sırada iş yok.'), devam: N_('Şu an çalışan iş yok.'), biten: N_('Henüz biten iş yok.') };
 
+// The board's filters: kept while the page is open, over the jobs the board has (every open job, the newest finished).
+const panoFiltre = { durum: '', proje: '', calisan: '', sure: '' };
+for (const alan of Object.keys(panoFiltre)) {
+  $(`board-suz-${alan}`).addEventListener('change', (e) => { panoFiltre[alan] = e.target.value; renderTasks(); });
+}
+$('board-suz-temizle').addEventListener('click', () => {
+  for (const alan of Object.keys(panoFiltre)) { panoFiltre[alan] = ''; $(`board-suz-${alan}`).value = ''; }
+  renderTasks();
+  $('board-suz-durum').focus();
+});
+function panoSecenekleri(alan, ciftler) {  // [[value, label]]
+  const sec = $(`board-suz-${alan}`);
+  const adlar = new Map(ciftler.filter(([value]) => value));
+  const secili = panoFiltre[alan];  // the choice never changes by itself
+  if (secili && !adlar.has(secili)) adlar.set(secili, sec.selectedOptions[0] ? sec.selectedOptions[0].textContent : secili);
+  const list = [...adlar].sort((a, b) => a[1].localeCompare(b[1]));
+  const imza = JSON.stringify([T('Tümü'), list]);
+  if (sec.dataset.imza === imza) return;  // an open list is not rebuilt at every state update
+  sec.dataset.imza = imza;
+  sec.replaceChildren(...[['', T('Tümü')], ...list].map(([value, text]) => {
+    const o = h('option', null, text);
+    o.value = value;
+    return o;
+  }));
+  sec.value = panoFiltre[alan];
+}
+
 function renderTasks() {
-  const tasks = state ? (state.board || state.tasks) : [];
+  const hepsi = state ? (state.board || state.tasks) : [];
+  panoSecenekleri('proje', hepsi.map((t) => [t.project, t.project]));
+  panoSecenekleri('calisan', hepsi.map((t) => [panoCalisani(t), panoCalisanAdi(t)]));
+  const simdi = new Date().toISOString();
+  const { tasks, uyan } = panoSuz(hepsi, panoFiltre, simdi);
+  const suzgecli = Object.values(panoFiltre).some(Boolean);
+  const ozet = panoOzeti(uyan, simdi);
+  $('board-ozet').hidden = !ozet;
+  if ($('board-ozet').textContent !== ozet) $('board-ozet').textContent = ozet;
+  $('board-suz-temizle').hidden = !suzgecli;
   const cols = boardColumns(tasks, state ? state.workflows : [], 20, state ? state.board_hidden : 0);
   for (const col of BOARD_COLS) {
     const items = cols[col];
     $(`board-${col}`).replaceChildren(...(items.length
       ? items.map((it) => (it.kind === 'task' ? boardCard(it.task) : workflowCard(it)))
-      : [h('p', 'empty', T(BOARD_EMPTY[col]))]));
+      : [h('p', 'empty', T(suzgecli ? N_('Süzgece uyan iş yok.') : BOARD_EMPTY[col]))]));
     $(`board-count-${col}`).textContent = items.length ? String(items.length) : '';
   }
   const kredi = apiKrediSatiri(state && state.api_kredisi);  // the API credit's estimate (bin/api_kredisi.py)
@@ -2685,6 +2727,9 @@ let ayarForm = null; // {mod: 'ekle' | 'duzenle', proje (the row being edited), 
 let ayarGenelBaslangic = null; // the office name field's value when the tab was drawn
 let ayarSahipBaslangic = null; // the owner's name field's value when the tab was drawn
 let ayarNpcKirli = false; // the NPC chat switch or its limit edited and not saved yet
+let ayarCalisan = null; // the edited copy of ayarlar.calisanlar (memberships, choices, projects)
+let ayarProgramlar = null; // GET /api/programlar; null: not asked yet
+const ayarBolumKirli = { calisanlar: false, sinirlar: false, gizlilik: false }; // edited and not saved yet
 
 function ayarAlani(alan) { return $(`ayar-f-${alan}`); }
 function ayarDegerleri() {
@@ -2693,7 +2738,7 @@ function ayarDegerleri() {
 // Unsaved edits on the tab: the project form, the office name or the owner's name.
 function ayarlarKirli() {
   if (ayarForm && kirli(ayarForm.baslangic, ayarDegerleri())) return true;
-  if (studyoKirli()) return true;
+  if (studyoKirli() || Object.values(ayarBolumKirli).some(Boolean)) return true;
   return ayarApiKirli || ofisAdiKirli(ayarGenelBaslangic, $('ayar-ofis-adi').value)
     || ofisAdiKirli(ayarSahipBaslangic, $('ayar-sahip-adi').value);
 }
@@ -2765,6 +2810,14 @@ function renderAyarlar(data) {
     $('ayar-npc-sinir').value = String(npc.saatlik_sinir || 20);
   }
   if (!ayarApiKirli) renderApiKredisi(data.api_kredisi);
+  renderAyarCalisanlari(data);
+  if (!ayarBolumKirli.sinirlar) {
+    sinirlariCiz($('ayar-sinirlar'), { sinirlar: data.sinirlar || {}, onek: 'ayar-l', degisti: () => { ayarBolumKirli.sinirlar = true; } });
+  }
+  if (!ayarBolumKirli.gizlilik) {
+    gizliligiCiz($('ayar-gizlilik'), { gizlilik: data.gizlilik || {}, onek: 'ayar-g', degisti: () => { ayarBolumKirli.gizlilik = true; } });
+  }
+  $('ayar-notlar').textContent = data.notlar_klasoru || '—';
   const list = $('ayar-projeler');
   const rows = Array.isArray(data.projeler) ? data.projeler : [];
   list.replaceChildren(...rows.map(ayarKarti));
@@ -2870,6 +2923,79 @@ async function ayarGonder(govde) {
   if (demo) return { status: -1, data: { error: T('Demo modunda kaydedilmez.') } };
   try { return await post('/api/ayarlar', govde); } catch { return { status: 0, data: {} }; }
 }
+
+// Memberships, first and second choice (web/calisanlar.js draws them; bin/workers.py judges). An unsaved edit is kept
+// when the tab is drawn again; a project removed meanwhile leaves the ticked ones.
+function renderAyarCalisanlari(data) {
+  const adlar = (Array.isArray(data.projeler) ? data.projeler : []);
+  if (!ayarBolumKirli.calisanlar || !ayarCalisan) ayarCalisan = structuredClone(data.calisanlar || {
+    uyelikler: { codex: false, opencode_go: false }, birinci: 'claude', ikinci: 'yok', kendiliginden: false, projeler: [], ucretsiz_projeler: [] });
+  for (const k of ['projeler', 'ucretsiz_projeler']) ayarCalisan[k] = ayarCalisan[k].filter((ad) => adlar.some((p) => p.ad === ad));
+  calisanlariCiz();
+  if (ayarProgramlar === null) programlaraBak();
+}
+
+function calisanlariCiz(bolum) {
+  const kirlet = () => { ayarBolumKirli.calisanlar = true; };
+  const projeler = ((ayarlar && ayarlar.projeler) || []).filter((p) => !p.yerlesik).map((p) => p.ad);
+  if (!bolum || bolum === 'uyelik') {
+    uyelikleriCiz($('ayar-w-uyelikler'), { programlar: ayarProgramlar, uyelikler: ayarCalisan.uyelikler, onek: 'ayar-w',
+      degisti: () => { kirlet(); Object.assign(ayarCalisan, duzelt(ayarCalisan)); calisanlariCiz('secim'); } });
+  }
+  if (bolum === 'uyelik') return;
+  secimiCiz($('ayar-w-secim'), { deger: ayarCalisan, onek: 'ayar-w', degisti: () => { kirlet(); disProjeleriCiz(projeler, kirlet); } });
+  disProjeleriCiz(projeler, kirlet);
+  if (!bolum) projeleriCiz($('ayar-w-ucretsiz'), { projeler, secili: ayarCalisan.ucretsiz_projeler, onek: 'ayar-w-u', degisti: kirlet });
+}
+
+function disProjeleriCiz(projeler, kirlet) {
+  const dis = disCalisan(ayarCalisan);
+  $('ayar-w-projeler-kap').hidden = !dis;
+  if (!dis) return;
+  $('ayar-w-projeler-baslik').textContent = T('{ad} hangi projelerde çalışsın', { ad: isim(dis) });
+  const uyar = () => {
+    const m = projesizUyarisi(ayarCalisan, ayarCalisan.projeler);
+    $('ayar-w-projesiz').textContent = m;
+    $('ayar-w-projesiz').hidden = !m;
+  };
+  projeleriCiz($('ayar-w-projeler'), { projeler, secili: ayarCalisan.projeler, onek: 'ayar-w-p', degisti: () => { kirlet(); uyar(); } });
+  uyar();
+}
+
+async function programlaraBak() {
+  $('ayar-w-bak').disabled = true;
+  ayarProgramlar = undefined; // asked: not again on the next draw
+  const r = await getJson('/api/programlar');
+  ayarProgramlar = r.status === 200 && r.data ? r.data : {};
+  $('ayar-w-bak').disabled = false;
+  if (ayarCalisan) calisanlariCiz('uyelik');
+}
+$('ayar-w-bak').addEventListener('click', programlaraBak);
+
+// The three sections with one save each: POST {islem, …}; the server's errors under their fields, the rest in one line.
+function bolumKaydet(islem, form, hataId, { onek, alanlar, govde }) {
+  $(form).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $(form).querySelector('button[type="submit"]');
+    btn.disabled = true;
+    const r = await ayarGonder({ islem, ...govde() });
+    btn.disabled = false;
+    if (r.status === 200) ayarBolumKirli[islem] = false;
+    const hatalar = r.status === 200 ? [] : r.status === 400 ? sunucuHatalari(r.data) : [{ alan: '', metin: sonucMetni(r.status, r.data) }];
+    const kalan = alanHatalari(onek, alanlar, hatalar);
+    $(hataId).textContent = kalan.join(' ');
+    $(hataId).hidden = !kalan.length;
+    if (r.status !== 200) return;
+    if (r.data && r.data.ayarlar) renderAyarlar(r.data.ayarlar);
+    ayarDurum(sonucMetni(200, r.data));
+  });
+}
+bolumKaydet('calisanlar', 'ayar-w-form', 'ayar-w-hata', { onek: 'ayar-w', alanlar: [], govde: () => {
+  const { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler } = ayarCalisan;
+  return { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler };
+} });
+bolumKaydet('sinirlar', 'ayar-sinir-form', 'ayar-sinir-hata', { onek: 'ayar-l', alanlar: SINIR_ALANLARI.map((a) => a.alan), govde: () => sinirDegerleri('ayar-l') });
+bolumKaydet('gizlilik', 'ayar-gizli-form', 'ayar-gizli-hata', { onek: 'ayar-g', alanlar: GIZLILIK_ALANLARI.map((a) => a.alan), govde: () => gizlilikDegerleri('ayar-g') });
 
 $('ayar-proje-ekle').addEventListener('click', (e) => ayarFormAc('ekle', null, e.currentTarget));
 $('ayar-form-vazgec').addEventListener('click', () => {
@@ -3048,7 +3174,9 @@ function httpsHref(v) {
   return u.protocol === 'https:' ? u.href : '';
 }
 
-let ayarApiCizilen = { bakiye: '', bitis: '' };  // the drawn balance and end date: a save sends them only when edited
+let ayarApiCizilen = { bakiye: '', bitis: '', sinirlar: '' };  // as drawn: a save sends them only when edited
+const API_SINIR_ALANLARI = { day: 'ayar-api-gun', week: 'ayar-api-hafta', month: 'ayar-api-ay' };  // bin/credit_limits.py periods
+const apiSinirMetni = () => Object.values(API_SINIR_ALANLARI).map((id) => $(id).value.trim()).join('|');
 function renderApiKredisi(a) {
   const k = a && typeof a === 'object' ? a : {};
   $('ayar-api-acik').checked = k.acik === true;
@@ -3056,7 +3184,9 @@ function renderApiKredisi(a) {
   $('ayar-api-varsayilan').disabled = k.acik !== true;
   $('ayar-api-bakiye').value = Number.isFinite(Number(k.bakiye_usd)) ? String(k.bakiye_usd) : '';
   $('ayar-api-bitis').value = typeof k.bitis_tarih === 'string' ? k.bitis_tarih : '';
-  ayarApiCizilen = { bakiye: $('ayar-api-bakiye').value, bitis: $('ayar-api-bitis').value };
+  const sinirlar = k.sinirlar && typeof k.sinirlar === 'object' ? k.sinirlar : {};
+  for (const [p, id] of Object.entries(API_SINIR_ALANLARI)) $(id).value = Number(sinirlar[p]) > 0 ? String(sinirlar[p]) : '';
+  ayarApiCizilen = { bakiye: $('ayar-api-bakiye').value, bitis: $('ayar-api-bitis').value, sinirlar: apiSinirMetni() };
   const fatura = httpsHref(k.fatura_url);
   if (fatura) $('ayar-api-fatura').setAttribute('href', fatura);  // only a parsed https URL, never javascript: or data:
   const uyari = $('ayar-api-uyari');
@@ -3067,7 +3197,7 @@ function renderApiKredisi(a) {
 }
 // the payer select's option values in the names.js write form (index.html carries today's spelling)
 for (const o of $('ayar-api-varsayilan').options) o.value = canon('billing', o.value);
-for (const id of ['ayar-api-acik', 'ayar-api-varsayilan', 'ayar-api-bakiye', 'ayar-api-bitis']) {
+for (const id of ['ayar-api-acik', 'ayar-api-varsayilan', 'ayar-api-bakiye', 'ayar-api-bitis', ...Object.values(API_SINIR_ALANLARI)]) {
   $(id).addEventListener('input', () => { ayarApiKirli = true; });
   $(id).addEventListener('change', () => { ayarApiKirli = true; });
 }
@@ -3097,6 +3227,11 @@ $('ayar-api-form').addEventListener('submit', async (e) => {
     const n = Number(bakiye);
     if (!Number.isFinite(n) || n < 0) { red(T('Kalan bakiye 0 ya da daha büyük bir sayı olmalı.')); return; }
     govde.api_kredisi_bakiye_usd = n;
+  }
+  if (Object.values(API_SINIR_ALANLARI).some((id) => $(id).validity.badInput)) { red(T('Sınırlar sayı olmalı.')); return; }
+  if (apiSinirMetni() !== ayarApiCizilen.sinirlar) {
+    govde.api_kredisi_sinirlar = Object.fromEntries(Object.entries(API_SINIR_ALANLARI)
+      .map(([p, id]) => [p, $(id).value.trim() === '' ? null : Number($(id).value)]));
   }
   const btn = $('ayar-api-kaydet');
   btn.disabled = true;
@@ -3207,6 +3342,7 @@ function ayarlardanCikilsinMi() {
   ayarSahipBaslangic = null;
   ayarApiKirli = false;
   ayarNpcKirli = false;
+  for (const k of Object.keys(ayarBolumKirli)) ayarBolumKirli[k] = false;
   return true;
 }
 

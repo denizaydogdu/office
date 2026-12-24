@@ -20,6 +20,16 @@ def isolate_jobs_lock():
 isolate_jobs_lock()
 
 
+def reopenings_delivered(durum):
+    """The waiting messages that send a job back to work (devam, a failed Kontrol, review findings) count as delivered:
+    the session's next report is the new attempt's (postoffice._check_attempt ignores one written before)."""
+    for folder in ("outbox", "giden"):
+        folder = os.path.join(durum, folder)
+        for name in os.listdir(folder) if os.path.isdir(folder) else []:
+            if name.split("-", 1)[-1].startswith(("devam-", "kontrol-", "inceleme-")):
+                os.remove(os.path.join(folder, name))
+
+
 def isolate_codex():
     """Codex is installed on the owner's machine and its quota is real: no test may ever run it. bin/akis.py takes
     $OFIS_CODEX_BIN before ofis.json and PATH, so every test process points it at a path that does not exist (a

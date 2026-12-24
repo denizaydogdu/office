@@ -79,6 +79,7 @@ from datetime import datetime
 
 import gitsafe
 import jobs
+import durable
 import kontrol
 import launch
 import records
@@ -179,6 +180,8 @@ def max_parca(cfg):
 
 def izin_reddi(cfg, project):
     """Why a project may not get a parallel job now (Turkish), else None."""
+    if launch.isolated(cfg, project):
+        return launch.ISOLATION_REFUSAL
     a = ayarlar(cfg)
     if not a["acik"]:
         return f"paralel iş kapalı ({names.CONFIG_FILE} {CONFIG_KEY}.{CONFIG_KEY.ENABLED})"
@@ -215,6 +218,32 @@ def load_state(durum_dir, grup):
             data = kontrol._read_json(path)
             return data if isinstance(data, dict) and data.get("grup") == grup else None
     return None
+
+
+def _state_path(durum_dir, grup):
+    """The state file load_state() reads, or None."""
+    try:
+        _dir(durum_dir, grup)
+    except Refused:
+        return None
+    paths = (os.path.join(f, grup, STATE_FILE) for f in _state_dirs(durum_dir))
+    return next((p for p in paths if os.path.lexists(p)), None)
+
+
+def unusable(durum_dir, grup):
+    """True when the parallel job has a state file that load_state() cannot use, for whatever reason."""
+    return _state_path(durum_dir, grup) is not None and load_state(durum_dir, grup) is None
+
+
+def damaged(durum_dir, grup):
+    """True when the parallel job's state will stay unusable (see records.damaged)."""
+    return unusable(durum_dir, grup) and not durable.refused(_state_path(durum_dir, grup)) and \
+        unusable(durum_dir, grup)
+
+
+def damaged_groups(durum_dir):
+    """{group: its damaged state file}"""
+    return {n: _state_path(durum_dir, n) for n in groups(durum_dir) if damaged(durum_dir, n)}
 
 
 def save_state(durum_dir, state):
@@ -390,12 +419,15 @@ def iste(cfg, durum_dir, data, now):
             api.kimlik_sec(cfg, api.API)
         except api.Hata as e:
             raise Refused(str(e)) from None
-    if data.get(B.EXTERNAL_CODER):
-        import dis_kodlayici as dis
+    import dis_kodlayici as dis
+    coder = data.get(B.EXTERNAL_CODER)
+    if coder is None and not data.get(B.API_CREDIT):  # the owner's first choice (bin/workers.py)
+        coder = dis.ilk_secenek(cfg, project, launch.KOD_TIER)
+    if coder:
         refusal = dis.izin_reddi(cfg, project, launch.KOD_TIER)
         if refusal:
             raise Refused(refusal)
-    state.update({"butce_parca": budget, "dis_kodlayici": bool(data.get(B.EXTERNAL_CODER)),
+    state.update({"butce_parca": budget, "dis_kodlayici": bool(coder),
                   "api_kredisi": bool(data.get(B.API_CREDIT)), "deneme": bool(data.get(B.SELFTEST)),
                   "kontrol_ozet": records.digest(state["kontrol"])})
     if len(plan_prompt(state)) > launch.MAX_TASK:
@@ -610,6 +642,7 @@ def _commands(grup):
     cmd, decide = names.COMMANDS.PARALLEL, names.COMMANDS.PARALLEL.DECIDE
     base = f"{names.CMD_FILE} {cmd} {decide} {grup}"
     return {"iptal": f"{base} {decide.CANCEL}", "birlestir": f"{base} {decide.MERGE}",
+            "yeniden": f"{base} {decide.RETRY}",
             "devam": f"{names.CMD_FILE} {names.COMMANDS.RESUME}"}
 
 
@@ -665,6 +698,15 @@ def _note_name(vault, project, kind, now):
         if not any(os.path.lexists(os.path.join(folder, name)) for folder in folders):
             return name
     raise Refused("boş bir karar notu adı bulunamadı")
+
+
+def card_name(vault, durum_dir, state, key, kind, now):
+    """The name of the group's card, saved before the card is written: a server stopped in between writes the same card
+    again instead of a second one."""
+    if not state.get(key):
+        state[key] = _note_name(vault, state["proje"], kind, now)
+        save_state(durum_dir, state)
+    return state[key]
 
 
 def _write_card(vault, name, text):
@@ -732,7 +774,7 @@ def split_card(cfg, durum_dir, state, now):
                    cfg, butce=budget, n=len(state["parcalar"])),
              dil.t("- Birleştirme ve birleşik Kontrol ofisin kendisinde çalışır (model kullanımı yok).", cfg)]
     if state.get("dis_kodlayici"):
-        usage.append(dil.t("- Parçaları dış kodlayıcı yapar (gerçek para: OpenCode Go aboneliği).", cfg))
+        usage.append(dil.t("- Parçaları dış kodlayıcı yapar (Claude'dan değil, kendi aboneliğinden).", cfg))
     if dirty_state == "tam":
         dirty_text = dil.t("şu an {n} dosya", cfg, n=len(dirty))
     else:
@@ -959,6 +1001,8 @@ def karar(cfg, durum_dir, grup, action, now):
             if state.get("durum") != "durdu" or state.get("durdu_nedeni") != "birlestirme":
                 raise Refused(f"{grup} birleştirme hatasıyla durmuş değil (durum: {state.get('durum')})")
             state["durum"] = "birlestiriliyor"
+            for key in ("birlestirme", "kontrol_basladi"):  # the owner's word: a new attempt, its Kontrol included
+                state.pop(key, None)
             state.setdefault("kararlar", []).append({"zaman": _stamp(now), "karar": "yeniden"})
             save_state(durum_dir, state)
             return {"grup": grup, "durum": state["durum"]}
@@ -1316,7 +1360,7 @@ class Engine:
                 next(p for p in parts if p["kod"] == code)["hat"] = ln["ad"]
         state.update(parcalar=parts, hatlar=lines, sira_nedenleri=reasons)
         now = self.now()
-        note = _note_name(self.vault, state["proje"], TUR_BOLME, now)
+        note = card_name(self.vault, self.durum_dir, state, "bolme_karti", TUR_BOLME, now)
         _write_card(self.vault, note, split_card(self.cfg, self.durum_dir, state, now))
         state.update(durum="bolme-karti", bolme_karti=note)
         self._notify(state, f"paralel-{state['grup']}-bolme", dil.t(
@@ -1551,7 +1595,7 @@ class Birlestirici:
             state.update(durum="durdu", durdu_nedeni="birlestirme", hatalar=[str(error)[:500]])
             self._notify(state, f"paralel-{grup}-birlestirme-hatasi-{n}", dil.t(
                 "{proje} paralel işinin birleştirmesi yapılamadı: {baslik}. Neden: {neden}. Çalışma kopyaları duruyor. "
-                "{sahip_e} bildir; kapatmak için `{iptal}`.", self.cfg,
+                "{sahip_e} bildir; yeniden denemek için `{yeniden}`, kapatmak için `{iptal}`.", self.cfg,
                 proje=state["proje"], baslik=state["baslik"], neden=str(error)[:300], sahip_e=sahip.e(self.cfg),
                 grup=grup, **_commands(grup)))
             save_state(self.durum_dir, state)
@@ -1562,11 +1606,19 @@ class Birlestirici:
             state = load_state(self.durum_dir, grup)
             if state is None or state.get("durum") != "birlestiriliyor":
                 return
-            n = int(state.get("birlestirme_turu") or 0) + 1
-            state["birlestirme_turu"] = n  # a crash mid-merge starts the next attempt under a new name
-            save_state(self.durum_dir, state)
+            n = int(state.get("birlestirme_turu") or 0)
+            result = state.get("birlestirme") if n and (state.get("birlestirme") or {}).get("tur") == n else None
+            unknown = result is None and n and state.get("kontrol_basladi") == n
+            if result is None and not unknown:
+                n += 1
+                state["birlestirme_turu"] = n  # a crash before the Kontrol starts the next attempt under a new name
+                save_state(self.durum_dir, state)
         try:
-            result = self._merge(state, n)
+            if unknown:  # its outcome was lost: a command is never repeated without the owner's word
+                raise GitError(dil.t("birleşik Kontrol çalışırken ofis kapandı; sonucu bilinmiyor, komut yeniden "
+                                     "çalıştırılmadı", self.cfg))
+            if result is None:
+                result = self._merge(state, n)
             self._card(grup, n, result)
         except Exception as e:  # noqa: BLE001 — never an endless retry that makes a new worktree each time
             self._stop(grup, e)
@@ -1578,7 +1630,8 @@ class Birlestirici:
                 return  # cancelled meanwhile
             current["birlestirme"] = result
             now = self.now()
-            note = _note_name(self.vault, current["proje"], TUR_BIRLESTIRME, now)
+            save_state(self.durum_dir, current)  # the outcome first: a restart writes the card, it runs nothing again
+            note = card_name(self.vault, self.durum_dir, current, "birlestirme_karti", TUR_BIRLESTIRME, now)
             _write_card(self.vault, note, merge_card(self.cfg, self.durum_dir, current, now))
             current.update(durum="birlestirme-karti", birlestirme_karti=note)
             k = result.get("kontrol") or {}
@@ -1649,7 +1702,8 @@ class Birlestirici:
             return result
         extra = {}
         import dis_kodlayici
-        if state.get("dis_kodlayici") or state["proje"] in dis_kodlayici.pilot_projeleri(self.cfg):
+        if (state.get("dis_kodlayici") or state["proje"] in dis_kodlayici.pilot_projeleri(self.cfg)
+                or launch.isolated(self.cfg, state["proje"])):
             # model-written code may be in the merged copy: the external coder's sandbox, as for a part's Kontrol
             try:
                 shell, env = dis_kodlayici.kontrol_kabugu(self.cfg, state["plan_isi"], folder, state["proje"])
@@ -1657,6 +1711,13 @@ class Birlestirici:
                 result["kontrol_red"] = str(e)
                 return result
             extra = {"shell": shell, "env": env}
+        with jobs.locked(self.vault):  # on disk before the command starts (see merge)
+            current = load_state(self.durum_dir, state["grup"])
+            if current is None or current.get("durum") != "birlestiriliyor":
+                raise GitError("paralel iş bu arada değişti")
+            current["kontrol_basladi"] = n
+            save_state(self.durum_dir, current)
+            durable.sync_folder(_dir(self.durum_dir, state["grup"]))
         self.log(f"{state['grup']}: running the combined kontrol")
         run = self.runner(command, folder, timeout=self.timeout, **extra)
         result["kontrol"] = {"cikis": run.exit_code, "sure_sn": round(run.seconds, 1), "zaman_asimi": run.timed_out,

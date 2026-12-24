@@ -82,6 +82,7 @@ from channel import (GRACE_SECONDS, RETRY_SECONDS, STALE_TURN_SECONDS, Channel, 
 DEFAULTS = {"baglam_esigi": 150_000, "soguk_esik": 60_000, "soguk_dk": 55, "gunluk": True}
 RETRY_ROTATION = 600.0  # seconds without a new rotation attempt after one failed
 MAX_IDS = 60            # session ids kept in durum/ceo.json
+INTERRUPTED = "yarim-iletim-"  # keys of the notices about a message the office stopped while sending
 MAX_ROTATIONS = 50      # rotation entries kept in durum/ceo.json (more than a busy day's)
 NEDEN_METNI = {"baglam": "bağlam eşiği aşıldı", "soguk": "önbellek soğumuştu", "gunluk": "yeni gün",
                "elle": "elle istendi", "talimat": "ofisin talimatları (CLAUDE.md) değişti"}
@@ -420,6 +421,7 @@ class CeoController(Channel):
             except (TypeError, ValueError):
                 last = 0
             n = max(last + 1, int(self.wallclock() * 1000))
+            self._handed = True
             proc = api_kredisi.ceo_baslat(cfg, self.durum_dir, n, self.root, self.name, text,
                                           ceo_system_prompt(self.sahip_adi(), self.dil()),
                                           oturum_kimligi=oturum_kimligi, devam_kimligi=devam_kimligi,
@@ -642,11 +644,35 @@ class CeoController(Channel):
     def _next(self, items):
         """Channel._next, except in a new office: until the CEO was ever started, the server's own notices (queued
         with a key: the morning summary, a health check) never start it by themselves — that would spend the owner's
-        usage before they said a word and, in a folder Claude does not trust yet, show an error as the first thing they
-        see. The owner's first message (queued without a key) goes first; the notices follow it, oldest first."""
-        if self.ever_started():
-            return items[0]
-        return next((i for i in items if not i.get("keyed")), None)
+        usage before they said a word and, in a folder Claude does not trust yet, show an error as the first thing
+        they see. A notice about an interrupted message of theirs may. The owner's first message (queued without a
+        key) goes first; the notices follow it, oldest first."""
+        return items[0] if self.ever_started() else self._first_start(items)
+
+    def _first_start(self, items):
+        return next((i for i in items if not i.get("keyed") or self._key(i).startswith(INTERRUPTED)), None)
+
+    def _candidates(self, items):
+        """Also the one that would have started a new CEO: whether it had started then is not known."""
+        first = self._first_start(items)
+        return items[:1] + ([first] if first is not None and first is not items[0] else [])
+
+    def _interrupted(self, item):
+        """The CEO's own history knows whether the message arrived: it is told what the message was, quoted as data."""
+        if self._key(item).startswith(INTERRUPTED):
+            return
+        lines = sahip.hatirlatmayi_sil(item["text"]).strip().splitlines()
+        if len(lines) > 1 and lines[0].startswith("["):
+            # the source line in plain words (which card an answer was for): never a prompt of its own
+            head, _, note = lines[0].strip("[ ").partition("]")
+            lines[0] = f"({head.split('·', 1)[-1].strip()}{': ' if note.strip() else ''}{note.strip()})"
+        quote = "\n".join("> " + line.lstrip("[") for line in "\n".join(lines)[:400].splitlines())
+        code = self.dil()
+        self.enqueue(names.PREFIXES.SYSTEM + dil.t(
+            "Ofis bir mesajı sana iletirken kapandı; ulaşıp ulaşmadığı bilinmiyor, yeniden gönderilmedi. Mesaj:\n"
+            "{alinti}\nBu mesajı geçmişinde görüyorsan hiçbir şeyi tekrarlama. Görmüyorsan {sahip_e} söyle ve ne "
+            "istediğini sor.", code, alinti=quote, sahip_e=sahip.ek_dilde(self.sahip_adi(), "e", code)),
+            f"{INTERRUPTED}{self._key(item)}")
 
     def enqueue(self, text, key):
         return super().enqueue(with_reminder(text, self.sahip_adi(), self.dil()), key)

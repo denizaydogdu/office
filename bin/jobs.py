@@ -22,6 +22,7 @@ import threading
 from collections import namedtuple
 
 import dil
+import durable
 import names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -408,6 +409,7 @@ def _write_atomic(path, text):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+            durable.sync(f)
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):

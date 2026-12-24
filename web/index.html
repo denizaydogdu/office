@@ -150,6 +150,28 @@
         <h2 data-t="İşler">İşler</h2>
         <p class="muted" data-t="Bir işe tıklayınca ayrıntısı açılır. Çubuklar işin harcadığı parayı ve çağrılarını işin sınırıyla karşılaştırır.">Bir işe tıklayınca ayrıntısı açılır. Çubuklar işin harcadığı parayı ve çağrılarını işin sınırıyla karşılaştırır.</p>
         <p class="muted board-kredi" id="board-kredi" hidden></p>
+        <div class="board-suz" id="board-suz" role="group" aria-label="İşleri süz" data-t-aria-label="İşleri süz">
+          <label><span data-t="Durum">Durum</span>
+            <select class="input" id="board-suz-durum" autocomplete="off">
+              <option value="" data-t="Tümü">Tümü</option>
+              <option value="sirada" data-t="Sırada bekleyen">Sırada bekleyen</option>
+              <option value="devam" data-t="Şu an çalışan">Şu an çalışan</option>
+              <option value="karar" data-t="Karar bekleyen">Karar bekleyen</option>
+              <option value="takilan" data-t="Takılan">Takılan</option>
+              <option value="biten" data-t="Biten">Biten</option>
+            </select></label>
+          <label><span data-t="Proje">Proje</span> <select class="input" id="board-suz-proje" autocomplete="off"></select></label>
+          <label><span data-t="Kim yapıyor">Kim yapıyor</span> <select class="input" id="board-suz-calisan" autocomplete="off"></select></label>
+          <label><span data-t="Geçen süre">Geçen süre</span>
+            <select class="input" id="board-suz-sure" autocomplete="off">
+              <option value="" data-t="Tümü">Tümü</option>
+              <option value="kisa" data-t="10 dakikadan kısa">10 dakikadan kısa</option>
+              <option value="orta" data-t="10–60 dakika">10–60 dakika</option>
+              <option value="uzun" data-t="1 saat ve üstü">1 saat ve üstü</option>
+            </select></label>
+          <button class="btn" id="board-suz-temizle" type="button" hidden data-t="Süzgeci temizle">Süzgeci temizle</button>
+        </div>
+        <p class="muted board-ozet" id="board-ozet" hidden></p>
         <div class="board">
           <section class="board-col" aria-labelledby="board-title-sirada">
             <h3 class="board-title" id="board-title-sirada"><span data-t="Sıradakiler">Sıradakiler</span> <span class="count" id="board-count-sirada"></span></h3>
@@ -298,6 +320,32 @@
           </form>
         </section>
 
+        <!-- Memberships, first and second choice, the projects of the external coder (bin/workers.py; the drawing is
+             web/calisanlar.js, shared with the first-run setup page): one save, POST islem calisanlar -->
+        <section class="ayar-bolum" aria-labelledby="ayar-w-baslik">
+          <div class="ayar-bolum-bas">
+            <h3 class="ayar-baslik" id="ayar-w-baslik" data-t="Üyelikler ve çalışanlar">Üyelikler ve çalışanlar</h3>
+            <button class="btn btn-soft btn-sm" id="ayar-w-bak" type="button" data-t="Yeniden bak">Yeniden bak</button>
+          </div>
+          <p class="ayar-ipucu" data-t="Sende olanları işaretle. İşaretlemediğin hiçbir yerde kullanılmaz.">Sende olanları işaretle. İşaretlemediğin hiçbir yerde kullanılmaz.</p>
+          <form class="ayar-genel ayar-calisan" id="ayar-w-form" autocomplete="off" novalidate>
+            <div class="uyelikler" id="ayar-w-uyelikler"></div>
+            <div id="ayar-w-secim"></div>
+            <fieldset class="secim-projeler" id="ayar-w-projeler-kap">
+              <legend class="ayar-etiket" id="ayar-w-projeler-baslik"></legend>
+              <div class="secim-liste" id="ayar-w-projeler"></div>
+              <p class="ayar-hata" id="ayar-w-projesiz" role="status" hidden></p>
+            </fieldset>
+            <fieldset class="secim-projeler">
+              <legend class="ayar-etiket" data-t="Ücretsiz dış denetçilerin bakabileceği projeler">Ücretsiz dış denetçilerin bakabileceği projeler</legend>
+              <p class="ayar-ipucu" data-t="Bu projelerde kod değişiklikleri bu bilgisayardan çıkar ve dışarıdaki bir hizmete gider.">Bu projelerde kod değişiklikleri bu bilgisayardan çıkar ve dışarıdaki bir hizmete gider.</p>
+              <div class="secim-liste" id="ayar-w-ucretsiz"></div>
+            </fieldset>
+            <p class="ayar-hata" id="ayar-w-hata" role="alert" hidden></p>
+            <button class="btn btn-primary" type="submit" id="ayar-w-kaydet" data-t="Kaydet">Kaydet</button>
+          </form>
+        </section>
+
         <!-- Ödeme (the owner, 2026-12-10: the credit's switch, balance and end date on this page, not in the file):
              saved together with one button (POST islem genel, api_kredisi_*; bin/ayarlar.py) -->
         <section class="ayar-bolum" aria-labelledby="ayar-api-baslik">
@@ -318,6 +366,13 @@
               <input class="input ayar-sayi" id="ayar-api-bakiye" type="number" min="0" max="100000" step="0.01" inputmode="decimal" aria-describedby="ayar-api-bakiye-ipucu">
             </div>
             <p class="ayar-ipucu" id="ayar-api-bakiye-ipucu"><span data-t="Console'daki bakiyeyi yaz; ofis bundan sonrasını kendisi düşer.">Console'daki bakiyeyi yaz; ofis bundan sonrasını kendisi düşer.</span> <a id="ayar-api-fatura" href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener noreferrer" data-t="Console'da bakiye">Console'da bakiye</a></p>
+            <label class="ayar-etiket" for="ayar-api-gun" data-t="Günlük sınır ($)">Günlük sınır ($)</label>
+            <input class="input ayar-sayi" id="ayar-api-gun" type="number" min="0.01" max="100000" step="0.01" inputmode="decimal" aria-describedby="ayar-api-sinir-ipucu">
+            <label class="ayar-etiket" for="ayar-api-hafta" data-t="Haftalık sınır ($)">Haftalık sınır ($)</label>
+            <input class="input ayar-sayi" id="ayar-api-hafta" type="number" min="0.01" max="100000" step="0.01" inputmode="decimal" aria-describedby="ayar-api-sinir-ipucu">
+            <label class="ayar-etiket" for="ayar-api-ay" data-t="Aylık sınır ($)">Aylık sınır ($)</label>
+            <input class="input ayar-sayi" id="ayar-api-ay" type="number" min="0.01" max="100000" step="0.01" inputmode="decimal" aria-describedby="ayar-api-sinir-ipucu">
+            <p class="ayar-ipucu" id="ayar-api-sinir-ipucu" data-t="Boş = sınır yok. Yalnız API kredisini (gerçek para) sayar. Dolunca yeni kredi işleri bekler ve sana sorulur.">Boş = sınır yok. Yalnız API kredisini (gerçek para) sayar. Dolunca yeni kredi işleri bekler ve sana sorulur.</p>
             <label class="ayar-etiket" for="ayar-api-bitis" data-t="Bitiş tarihi">Bitiş tarihi</label>
             <div class="ayar-satir">
               <input class="input" id="ayar-api-bitis" type="date" aria-describedby="ayar-api-bitis-ipucu">
@@ -401,6 +456,24 @@
               <button class="btn btn-soft" type="button" id="ayar-form-vazgec" data-t="Vazgeç">Vazgeç</button>
               <button class="btn btn-primary" type="submit" id="ayar-form-kaydet" data-t="Kaydet">Kaydet</button>
             </div>
+          </form>
+        </section>
+        <!-- the running limits and the privacy lists (bin/ayarlar.py SINIRLAR, GIZLILIK; drawn by web/calisanlar.js) -->
+        <section class="ayar-bolum" aria-labelledby="ayar-sinir-baslik">
+          <h3 class="ayar-baslik" id="ayar-sinir-baslik" data-t="Sınırlar">Sınırlar</h3>
+          <form class="ayar-genel" id="ayar-sinir-form" autocomplete="off" novalidate>
+            <div class="sinirlar" id="ayar-sinirlar"></div>
+            <p class="ayar-hata" id="ayar-sinir-hata" role="alert" hidden></p>
+            <button class="btn btn-primary" type="submit" id="ayar-sinir-kaydet" data-t="Kaydet">Kaydet</button>
+          </form>
+        </section>
+        <section class="ayar-bolum" aria-labelledby="ayar-gizli-baslik">
+          <h3 class="ayar-baslik" id="ayar-gizli-baslik" data-t="Gizlilik">Gizlilik</h3>
+          <form class="ayar-genel" id="ayar-gizli-form" autocomplete="off" novalidate>
+            <div class="gizlilik" id="ayar-gizlilik"></div>
+            <p class="ayar-ipucu"><span data-t="Ofisin Obsidian'daki klasörü (buradan değiştirilemez):">Ofisin Obsidian'daki klasörü (buradan değiştirilemez):</span> <code id="ayar-notlar"></code></p>
+            <p class="ayar-hata" id="ayar-gizli-hata" role="alert" hidden></p>
+            <button class="btn btn-primary" type="submit" id="ayar-gizli-kaydet" data-t="Kaydet">Kaydet</button>
           </form>
         </section>
         <!-- the Video Studio's per-project profiles (bin/ayarlar.py studyo_profili_dogrula; web/studyo.js) -->

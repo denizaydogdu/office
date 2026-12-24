@@ -943,6 +943,7 @@ class LivingOfficeStateTest(Base):
         self.assertNotIn("bbb1", json.dumps(s))
 
     def test_models_and_scene_in_the_state(self):
+        self.cfg["ofis_sahnesi"] = {"saat_dilimi": "Europe/Istanbul"}  # independent of the CI host zone
         fakes.write_transcript(self.projects_dir, self.blog, W1,
                                [fakes.assistant(TODAY, "m1", [], model="claude-opus-5-5", hour=10),
                                 self.quota_record()])

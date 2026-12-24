@@ -47,9 +47,14 @@ are added without this limit once the owner approved the split).
 import hashlib
 import json
 import os
+import shutil
 import sys
+import time
 from datetime import datetime
 
+import credit_limits
+import dis_kodlayici
+import job_history
 import jobs
 import launch
 import model_durum
@@ -180,13 +185,19 @@ def part_limit(cfg, durum_dir, vault, project):
     return paralel.part_count(cfg, vault, durum_dir, project), paralel.max_parca(cfg)
 
 
-def start_gate(cfg, durum_dir, worktree=False, resume=False):
+def start_gate(cfg, durum_dir, worktree=False, resume=False, correction=False):
     """A gate for launch.start_job: raises LimitReached (Turkish: the CEO reads it) when a WIP limit is full. Called
     under the job lock right before the job becomes `baslatiliyor`. resume=True: the same limits for `ofis.py devam`
     (a stopped job's session goes on in its folder); the job stays `tikandi` and the CEO tries again later. A part of a
-    parallel job is held by the part cap instead of the per-project folder limit (is_part)."""
+    parallel job is held by the part cap instead of the per-project folder limit (is_part). correction=True: a review's findings go back to work that already
+    runs, which an API credit limit never holds."""
     def gate(job):
         vault = _vault(cfg)
+        reason = None if correction else credit_limits.hold(cfg, durum_dir, job)
+        if reason:
+            raise LimitReached(credit_limits.reason_text(reason) + (
+                "; devam şimdi olmaz, iş takıldı olarak kalır" if resume else
+                "; iş sırada kalır, sınır açılınca dağıtıcı kendiliğinden başlatır"))
         total, per_project, _ = limits(cfg)
         running = running_count(vault)
         if running >= total:
@@ -297,6 +308,10 @@ def waiting_text(durum_dir, job, cfg="tr"):
         parts.append(dil.t("engel: {engel}", cfg, engel=engel))
     elif dependencies(durum_dir, job):
         parts.append(dil.t("bekliyor: {isler}", cfg, isler=",".join(jobs.stem(d) for d in dependencies(durum_dir, job))))
+    if isinstance(cfg, dict):
+        credit = credit_limits.reason_text(credit_limits.hold(cfg, durum_dir, job), cfg)
+        if credit:
+            parts.append(credit)
     return "; ".join(parts)
 
 
@@ -306,14 +321,43 @@ def queue_info(cfg, vault, durum_dir):
     out, positions = {}, {}
     waiting = queued(vault)
     full = bool(waiting) and onay_birikti(cfg, vault)["dolu"]
+    credit = credit_limits.reason_text(credit_limits.hold_reason(cfg, durum_dir), cfg) if waiting and durum_dir else ""
     for job in waiting:
         project = job.meta.get(names.FM_KEYS.PROJECT, "")
         positions[project] = positions.get(project, 0) + 1
         out[job.name] = {"position": positions[project], "held": is_held(durum_dir, job),
                          "depends": dependencies(durum_dir, job), "blocked": records.get(durum_dir, job, names.RECORD_KEYS.BLOCKED_BY),
                          "onay_birikti": full and onay_bekletir(durum_dir, job),
+                         "credit_wait": credit if credit and credit_limits.on_credit(durum_dir, job) else "",
                          "kota_bekliyor": records.server_value(durum_dir, job.name, names.RECORD_KEYS.QUOTA_WAIT)}
     return out
+
+
+def back_to_claude(cfg, durum_dir, name, rec, line=""):
+    """A job the second choice took at quota (Dispatcher._to_second) but could not begin goes back to the queue as the
+    Claude job it was: its first run failed and used no tool. line: what its note says about it. False when this is not
+    such a job. The note moves first; a stop before the record is written is finished on the next pass."""
+    before = rec.get(R.QUOTA_SECOND)
+    if not isinstance(before, dict) or not rec.get(R.EXTERNAL_CODER) or \
+            rec.get(R.EXTERNAL_STATE) != dis_kodlayici.GERI_DONUS or str(rec.get(R.EXTERNAL_RUN) or "1") != "1" or \
+            dis_kodlayici.arac_kullandi(durum_dir, name):
+        return False
+    vault, F, S = _vault(cfg), names.FM_KEYS, names.STATUS
+    with jobs.locked(vault):
+        job = jobs.load(vault, name)
+        if (records.load(durum_dir, name) or {}).get(R.EXTERNAL_STATE) != dis_kodlayici.GERI_DONUS:
+            return False
+        if job.meta.get(F.STATUS) != S.QUEUED:
+            jobs.update(vault, name, status=S.QUEUED, append_result=line or None, expect=(S.STARTING, S.RUNNING),
+                        fields={F.EXTERNAL_CODER: None, F.RUNNER: before.get("runner") or None, F.SESSION: None,
+                                F.SHORT_ID: None, F.WORKDIR: None, F.BASE_COMMIT: None, F.STARTED: None})
+        records.update(durum_dir, name, {
+            R.EXTERNAL_CODER: "", R.EXTERNAL_STATE: "", R.EXTERNAL_RUN: "", R.EXTERNAL_SESSION: "", R.EXTERNAL_PID: "",
+            R.EXTERNAL_FALLBACK: "", R.MODEL_SOURCE: before.get("model_source") or "",
+            R.BILLING: before.get("billing") or "", R.SESSION: "", R.SHORT_ID: "", R.WORKDIR: "",
+            R.ATTEMPT_SINCE: f"{time.time_ns():019d}"}, create=False)
+    job_history.record(durum_dir, name, "queued")
+    return True
 
 
 class Dispatcher:
@@ -329,6 +373,7 @@ class Dispatcher:
         self.log_file = log or sys.stderr
         self.last_error = None
         self.kota = kota
+        self._second = {}  # (project, tier) -> (when, may the second choice take a job now)
 
     def log(self, text):
         try:
@@ -454,6 +499,7 @@ class Dispatcher:
         else:  # a folder the owner trusted since the refusal is tried again
             h.update({True: b"t1", False: b"t0", None: b"t?"}[launch.folder_trusted(
                 launch.resolve_project(self.cfg, job.meta.get(names.FM_KEYS.PROJECT)))])
+        h.update(b"c1" if shutil.which("claude") else b"c0")  # installed since the refusal: tried again
         return h.hexdigest()
 
     def _back_off(self, job, error):
@@ -485,6 +531,12 @@ class Dispatcher:
                          "`claude` çalıştırıp güven sorusuna evet desin; iş ondan sonra kendiliğinden başlar.",
                          self.cfg, proje=job.meta.get(names.FM_KEYS.PROJECT, ""), what=self._what(job),
                          neden=error.split("(", 1)[-1].split(")", 1)[0], sahip_e=sahip.e(self.cfg))
+        elif str(error).startswith(launch.CLAUDE_MISSING):
+            text = dil.t("{proje} işi sırada bekliyor: {what}. Bu Mac'te `claude` komutu bulunamadı; iş başarısız "
+                         "sayılmadı. {sahip_e} söyle: Claude Code'u kursun (https://code.claude.com/docs/en/setup) ve "
+                         "`claude` ile giriş yapsın; iş ondan sonra kendiliğinden başlar.",
+                         self.cfg, proje=job.meta.get(names.FM_KEYS.PROJECT, ""), what=self._what(job),
+                         sahip_e=sahip.e(self.cfg))
         else:
             text = dil.t("{proje} işi başlatılamadı: {what}. Dağıtıcı işi kendiliğinden başlatmayı denedi; neden: "
                          "{neden}. {sahip_e} bildir.",
@@ -579,7 +631,8 @@ class Dispatcher:
             "{unvan} kotada; yeni işler {yedek} ile başlıyor, {saat} dönüyor. {sahip_e} tek satırla söyle. Çalışan "
             "işler başka modele geçmez; kotaya takılan bir iş kota bitince kendiliğinden sürmez (sayfada sessiz "
             "görünür).",
-            self.cfg, unvan=dil.t(model_durum.UNVAN[fam], self.cfg), yedek=dil.t(model_durum.UNVAN[backup], self.cfg),
+            self.cfg, unvan=dil.t(model_durum.UNVAN[fam], self.cfg), yedek=dil.t(model_durum.UNVAN[backup], self.cfg)
+            if backup in model_durum.UNVAN else dis_kodlayici.unvan(backup, self.cfg),
             saat=saat_eki(back.astimezone(tz)) if dil.kod(self.cfg) != "en" else f"at {back.astimezone(tz):%H:%M}",
             sahip_e=sahip.e(self.cfg)), key)
         try:
@@ -593,13 +646,18 @@ class Dispatcher:
 
     def _quota_choice(self, job, quotas):
         """(start?, revert fields or None): a job whose effective model is on quota gets its backup (record and note,
-        model_kaynagi "kota"); both on quota → it waits with kota_bekliyor. revert puts the job back if the start is
+        model_kaynagi "kota"); both on quota → the owner's second choice takes it (_second_ready), else it waits with
+        kota_bekliyor. revert puts the job back if the start is
         refused (it stays queued)."""
         rec = records.load(self.durum_dir, job.name) or {}
+        if back_to_claude(self.cfg, self.durum_dir, job.name, rec):  # stopped between its note and its record
+            rec = records.load(self.durum_dir, job.name) or {}
         if names.canon("step", rec.get(names.RECORD_KEYS.STEP_KIND)) == names.STEP.APPROVAL or (
                 names.canon("step", rec.get(names.RECORD_KEYS.STEP_KIND)) == names.STEP.CODE_REVIEW and
                 rec.get(names.RECORD_KEYS.REVIEW_RUNNER) == "codex"):
             return True, None  # no Claude session starts (an approval card, the review panel)
+        if dis_kodlayici.aktif(rec):
+            return True, None  # Claude's quota does not hold the external coder's job
         if rec.get(names.RECORD_KEYS.WORKFLOW):
             import akis  # imports this module
             try:
@@ -617,6 +675,8 @@ class Dispatcher:
             return True, None
         backup = kota_yedegi(self.cfg).get(fam)
         if not backup or backup in quotas:
+            if self._second_ready(job, rec):
+                return self._to_second(job, rec, fam, quotas[fam])
             tz = model_durum.office_tz(model_durum.sahne(self.cfg)["saat_dilimi"])
             back = min(quotas[fam], quotas[backup]) if backup in quotas else quotas[fam]
             self._set_quota_wait(job, f"{model_durum.UNVAN[fam]}" + (f" ve yedeği {model_durum.UNVAN[backup]}"
@@ -636,6 +696,42 @@ class Dispatcher:
         return True, ({R.MODEL: model, R.QUOTA_FALLBACK: None, R.MODEL_SOURCE: old_source},
                       {names.FM_KEYS.MODEL: model, names.FM_KEYS.QUOTA_FALLBACK: None},
                       (fam, backup, quotas[fam]))
+
+    def _second_ready(self, job, rec):
+        """True when the owner's second choice, the external coder, may take this queued job now (dis_kodlayici.yedek):
+        a plain job whose Claude model nobody named, that nobody kept on Claude, that is not paid from the API credit
+        that counts in no pilot (its result would be read as the Claude model's) and that it has not failed to start
+        before. The answer is kept for a minute (it asks the program for its login), its rest is looked up every time."""
+        if rec.get(R.WORKFLOW) or is_part(self.durum_dir, job) or rec.get(R.CLAUDE_ONLY) or rec.get(R.QUOTA_SECOND) or \
+                rec.get(R.BILLING) == names.BILLING.API or rec.get(R.PILOT) or rec.get(R.ADVISOR_PILOT) or \
+                dis_kodlayici.dinleniyor(self.durum_dir) or \
+                names.canon(names.MODEL_SOURCE, rec.get(R.MODEL_SOURCE)) == names.MODEL_SOURCE.MANUAL:
+            return False
+        key = (rec.get(R.PROJECT) or job.meta.get(names.FM_KEYS.PROJECT),
+               rec.get(R.TIER) or job.meta.get(names.FM_KEYS.TIER))
+        at, ready = self._second.get(key, (None, False))
+        if at is None or time.monotonic() - at > 60:
+            ready = dis_kodlayici.yedek(self.cfg, self.durum_dir, *key)
+            self._second[key] = (time.monotonic(), ready)
+        return ready
+
+    def _to_second(self, job, rec, fam, back):
+        """The job becomes the external coder's, as if it had been added that way (_quota_choice's return value)."""
+        model = dis_kodlayici.ayarlar(self.cfg)["model"]
+        F = names.FM_KEYS
+        before = {"model_source": str(rec.get(R.MODEL_SOURCE) or ""), "billing": str(rec.get(R.BILLING) or ""),
+                  "runner": job.meta.get(F.RUNNER) or ""}
+        old = ({R.EXTERNAL_CODER: "", R.QUOTA_SECOND: None, R.MODEL_SOURCE: before["model_source"],
+                R.BILLING: before["billing"]}, {F.EXTERNAL_CODER: None, F.RUNNER: before["runner"]})
+        try:
+            self._swap(job, {R.EXTERNAL_CODER: model, R.MODEL_SOURCE: dis_kodlayici.MODEL_SOURCE,
+                             R.BILLING: names.BILLING.SUBSCRIPTION, R.QUOTA_WAIT: "", R.QUOTA_SECOND: before},
+                       {F.EXTERNAL_CODER: model, F.RUNNER: dis_kodlayici.program(self.cfg, model)[0]})
+        except (OSError, ValueError, FileNotFoundError, jobs.JobError) as e:
+            self.log(f"second choice of {job.name} not written: {e}")
+            return False, None
+        self.log(f"{job.name}: Claude is on quota; starting with {model}")
+        return True, (*old, (fam, model, back))
 
     def _still_queued(self, job):
         try:
@@ -670,10 +766,12 @@ class Dispatcher:
                     backup = kota_yedegi(self.cfg).get(fam)
                     if fam not in quotas or (backup and backup not in quotas):
                         self._set_quota_wait(j, "")
+        import bozuk  # lazy: it imports the engines
         by_name = {}
         total, per_project, _ = limits(self.cfg)
         busy = {}  # project -> unfinished jobs in its folder (this pass)
         started = []
+        credit = credit_limits.hold_reason(self.cfg, self.durum_dir)  # the gate in start() checks it again
         for job in waiting:
             blocked, done = self._blocked(dependencies(self.durum_dir, job), by_name)
             if blocked or records.get(self.durum_dir, job, names.RECORD_KEYS.BLOCKED_BY) or job.meta.get(names.FM_KEYS.BLOCKED_BY):
@@ -686,8 +784,12 @@ class Dispatcher:
                     continue
             if started or not done or is_held(self.durum_dir, job):
                 continue
+            if bozuk.waits(self.durum_dir, job.name):
+                continue  # its record or its group's state cannot be read (bin/bozuk.py)
             if backlog["dolu"] and onay_bekletir(self.durum_dir, job):
                 continue  # approval cards pile up: no new kod work (reading / research jobs still start)
+            if credit and credit_limits.on_credit(self.durum_dir, job):
+                continue  # an API credit limit of the office is full (its card asks the owner)
             if running_count(vault) >= total:
                 continue  # cheap pre-checks; the gate in start() is the authoritative one
             project = job.meta.get(names.FM_KEYS.PROJECT)

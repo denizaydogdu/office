@@ -7,7 +7,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import autostart  # noqa: E402
 import ofis  # noqa: E402
 
 if __name__ == "__main__":
+    autostart.local_programs()
     sys.exit(ofis.main(sys.argv))

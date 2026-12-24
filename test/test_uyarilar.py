@@ -148,6 +148,19 @@ class EkleWarningsTest(unittest.TestCase):
                                                  [row("inceleme", "heyet", cost="0.9")]), [],
                          "the review panel's rows are not a Claude review")
 
+    def test_an_english_office_gets_english_warnings(self):
+        cfg = {**CFG, names.CONFIG.LANGUAGE: "en"}
+        rows = [row("easy", "haiku", cost="0.2")] * 3
+        out = uyarilar.ekle_uyarilari(cfg, "blog", "easy", "haiku", True, "0.1", {"goal": "Fix a.dart. " + "x" * 600},
+                                      rows, call_limit=90)
+        out += uyarilar.ekle_uyarilari(cfg, "blog", "easy", "opus", True, "0.1", {"goal": "x", "check": "true"}, [])
+        out += uyarilar.ekle_uyarilari(cfg, "blog", "easy", "haiku", False, "90", {"goal": "x", "check": "cat a"}, rows)
+        out += uyarilar.akis_uyarilari("blog", {"code-review": "0.4"}, [row("review", "opus", cost="0.9")], cfg)
+        out.append(uyarilar.kontrol_reddi("code", "true", cfg))
+        self.assertGreaterEqual(len(out), 11, out)
+        for text in out:
+            self.assertNotRegex(text, r"[ğışçöüİ{}]|Kontrol|Hedef")
+
     def test_english_tier_brief_and_step_names_give_the_same_warnings(self):
         # phase 1 of the English names (bin/names.py): every spelling at the inputs, the same Turkish warnings out
         import names

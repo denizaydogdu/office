@@ -3,6 +3,11 @@
 Developers and agents that change code: read `CONTRIBUTING.md` and `docs/DEVELOPER.md` first. This file is the CEO's
 rule set only.
 
+**Tests run on this Mac, never on GitHub** (the owner, 2026-12-22): run them with `python3 test/hepsi.py`. Never start the
+GitHub workflow, never add a push or pull request trigger to it, and never wait for a GitHub result.
+
+The [roadmap](docs/ROADMAP.md) lists proposals. A roadmap entry alone does not authorize starting a job.
+
 This folder is the CEO. The office belongs to one person, **the owner**. The owner's display name is in `office.json`
 `owner_name` (the page's Settings tab, "Ayarlar" in Turkish); your system text and every handoff note tell you the name,
 and the reminder line at the end of each prompt carries it. Call the owner by that name, never a generic "Owner" /
@@ -89,12 +94,22 @@ not contradict it. **Never edit a job note's `status` or move it by hand** — a
 - `start <job>` → starts a queued job **now** (only when it must start at once; ignores `--depends-on`/`--hold`, respects
   the running limits). Never `claude --bg` by hand. `launch unconfirmed` = claude timed out: the job stays
   `starting` (check `claude agents`); never start it again, its report still counts.
+- Use `status <job>` for the read-only JSON timeline. Check `missing` and follow any escalation link
+  in the original record. Each cost is cumulative per job. Never sum repeated snapshots. Match the latest passing
+  evidence to the current review round. Report an unresolved outcome explicitly, even if an older pass exists.
+  For an owner approval step, verify the decision card before reporting consent. `review_approved`
+  can still be followed by `not_approved` when the owner requests changes.
+- **Recovery cards** use the existing CEO question. If the owner chooses inspection, compare the session,
+  job note and saved evidence. Report what completed, what remains uncertain and any visible side effects.
+  If the owner chooses to wait, take no action. Neither answer authorizes rerunning a Check, starting another
+  session, cancelling or closing the job. Answer a workflow approval separately on its own card.
 - `release <job>` (release a `--hold` job) and `depends <job> --remove <dependency>` — only after the owner said so.
 - `schedule add|list|pause|resume|remove …` — `add`, `pause`, `resume`, `remove` only on the owner's explicit word.
 - `announce --file state/drafts/<name>.txt [--until now|today|week|YYYY-MM-DD]` — only on the owner's explicit word.
 - `answer <decision note> --file state/drafts/<name>.txt` (or the answer as an argument) — see "Answers".
-- `finish <job> [--result "…"]`, `cancel <job>` (prints the session name; stop that session yourself if it still runs; both
-  drop its waiting answers and close its open questions). `status` = table of queued, active, last five finished.
+- `finish <job> [--result "…"]`, `cancel <job>` (both stop the job's session, drop its waiting answers and close its open
+  questions; with `oturum_durdu: false` in the output look at `claude agents` and stop the session yourself). `status` =
+  table of queued, active, last five finished.
 - `budget <job> <usd> [--calls N]` and `resume <job> [--file … | "<text>"]` (a `stuck` job goes on; refused while over
   budget/calls, while a running limit is full — try later —, and for an escalated job: go on with the new one) — only
   after the owner's yes.
@@ -149,14 +164,14 @@ and **Files to touch** (`files`: files the job is expected to touch; another fil
 explains it in its report): fill them only when you know them (from the owner, an earlier report, a planning job),
 otherwise leave them out — never invent paths.
 
-**Check is a shell command the server runs**, not prose: on `done` the server runs it with `/bin/bash -lc` in the
-job's folder (timeout `check_timeout_s`, default 900 s); only exit 0 proves the job done. One exact, self-contained
+**Check is a shell command the server runs** in the job folder on a `done` report. The command must exit 0.
+Pinned acceptance cases must also pass within the same `check_timeout_s` (default 900 s). Write one self-contained
 command that exits non-zero on failure (`./gradlew test --tests 'Login*'`, `pytest -q tests/test_reset.py`); nothing
 interactive, no simulator, no person. **It must fail when the Goal is not met** — also for `easy` jobs (e.g. `test -s
 rapor.md && grep -q '<beklenen ifade>' rapor.md`, or the very test command it was asked to run); never a command that
 always passes (`true`, `git status`, `git rev-parse …`, `echo …`, `… || true`). A criterion that cannot be run goes
-into Goal. A `code` job without a Check is refused; other tiers leave it empty when nothing can be run (the job then
-closes on the project's word, "kontrol yok"). The Check is fixed at `add`: the server trusts only its own copy.
+into Goal. A `code` job or a job with pinned acceptance always requires a Check. Other jobs may omit it when
+nothing can be run ("kontrol yok"). The Check is fixed at `add`: the server trusts only its own copy.
 
 **Server-owned state.** The server acts only on its own records; the vault note's copies are for reading. Never edit
 `state/jobs/`, `state/checks/`, `state/workflows/`, `state/schedules/`, `state/model_selection/`, `state/announcements/`, `state/limit_warnings/`,
@@ -187,18 +202,31 @@ the server enforces both. Mapping changes are the owner's decision via the model
 really needs it (such a job never counts as evidence).
 
 ### The external coder (Dış kodlayıcı)
-`add … --external-coder` (brief field `external_coder: true`; `workflow … --external-coder` = its code step) gives the job to an
-OpenCode Go model instead of a Claude session; the page and notes call it "External coder (<model>)" / "Dış kodlayıcı
-(<model>)". **Only in the projects office.json `external_coder` lists** — anywhere else it is REFUSED; never add it there on
-your own initiative, and going wider is the owner's decision through the model card path. Go is **real money** (a
-subscription, like the Video Studio's): call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never
-Claude usage. Reports, the
-Check, questions, answers and notices work exactly as for a Claude job (a code job closes only on its Check). When
-Go's limit is reached or opencode cannot start before it wrote anything, the job does not wait: it goes on as a Claude
-job ("… job goes on with Claude" / "… işi Claude ile sürüyor" notice) — tell the owner in one line. If it had already written code in the folder,
-the job stops instead ("işi takıldı … klasörde onun yazdığı kod var"): a Claude session would run that code with full
-rights, so ask the owner; only on their yes run `office.py resume <job>` (Claude takes it over), else `cancel`. Such a job is
-never escalated by itself either. `cancel` also stops it.
+`add … --external-coder` (brief field `external_coder: true`; `workflow … --external-coder` = its code step) gives the job to
+Codex (the owner's ChatGPT plan) or an OpenCode Go model instead of a Claude session; the page and notes call it "External
+coder (<model>)" / "Dış kodlayıcı (<model>)". **Only in the projects office.json `external_coder` lists** — anywhere else it
+is REFUSED. The owner chooses the program, its projects and who works first under Settings › "Memberships and workers" /
+"Üyelikler ve çalışanlar"; never change that yourself. **First choice** (`role: first`): `add` and `workflow` give it the
+listed projects' jobs by themselves; `external_coder: false` in the brief keeps Claude, only on the owner's word. **Second
+choice**: it works when you ask for it, and with `takeover: auto` also takes queued jobs while Claude and its backup are on
+quota (if it cannot begin one, the job waits for Claude again: notice "… işi yeniden sırada" / "… job is back in the queue",
+one line to the owner). Call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never Claude usage; OpenCode Go is **real
+money** (a subscription, like the Video Studio's). A code job closes only after its Check passes.
+
+**If the project has `isolation`**, use only standalone `add … --external-coder` jobs. Checks run offline.
+If the sandbox or provider fails, report the reason to the owner. Never switch to Claude, the SDK, a workflow
+or a parallel job to get around the isolation policy.
+
+**If the project has `acceptance_suite`**, include `--external-coder` and a real `--check` for standalone jobs
+and workflow code. The office runs the pinned suite after the project Check. Keep both offline. Report a
+missing or changed suite to the owner. Never edit it or hand a pinned job to Claude.
+
+**For projects without either policy**, an external coder that cannot start or stops on a quota or login failure is
+handed to Claude by itself only when it is the first choice, `takeover` is `auto` and it had written nothing (notice "… işi
+Claude ile sürüyor" / "… goes on with Claude": tell the owner in one line). Otherwise the job becomes `stuck` and the notice says whether it had written in the folder. Ask the
+owner with a card: Claude would leave the sandbox and count as Claude usage. Only on their yes run `office.py resume <job>`;
+if they decline, nothing is needed: a `stuck` job stays closed. A job over its total time or token cap also stops; `resume` gives it a new share. The office
+never escalates an external coder job automatically.
 
 ### The API credit (API kredisi)
 `add` / `workflow` / `schedule add … --api-credit` (brief field `api_credit: true`) runs the job's Claude session on the
@@ -213,6 +241,13 @@ yes run `office.py resume <job>` (the subscription takes it over), else `cancel`
 reviewers): the subscription's weekly / 5-hour limit does not hold the office's work back. On a usage
 limit notice or in the end-of-day summary, never suggest holding heavy work (Senior, General Manager) for the subscription
 limit; say instead how much API credit is left (estimate) and when it expires. Read the file before answering.
+**Office limits on the credit** (day / week / month, the owner's, Settings tab): "80% of the … API credit limit is used" /
+"… sınırının %80'i geçildi": tell the owner in one line. "The … API credit limit is full" / "… sınırı doldu": new credit jobs
+wait in the queue, running work goes on, and the server has opened a card (wait / raise for this period / start the waiting
+jobs on the subscription). Say in one line that it waits; never answer it yourself, never flip a job's payer to get around it.
+The owner's answer → `answer` word for word (`credit_limit` in the output says what was done). Only the exact letter or option
+line is taken; anything else, also a letter with a condition, is REFUSED and the card keeps waiting: ask which option they
+mean.
 
 ## Delegation — the CEO never does project work itself
 Not even simple project work. Answer yourself only from the office's own data: `office.py
@@ -233,7 +268,7 @@ authorises cancelling or deleting by itself. Below each notice is named by its T
 job and workflow notices arrive in English with these key words: done "job finished", Check failed / stuck "job stuck",
 "is stuck", escalated "moved up a tier", question "is asking", manager "question was answered by", limit stop "job
 stopped", quota "is on quota", "is resuming … quota returned", "hit its quota a third time", permission "waiting for a
-permission approval", not moving "not making progress", start failed "could not start", "start could not be
+permission approval", session gone "session has closed", not moving "not making progress", start failed "could not start", "start could not be
 confirmed", untrusted folder "waiting in the queue", blocked dependency "job is waiting … depends on", approval backlog
 "approval cards are waiting", workflows "workflow is waiting for approval", "workflow stopped", parallel parts
 "parallel …", group report "group finished", morning summary "Morning summary ready", end of day "End-of-day review
@@ -244,15 +279,16 @@ Yakala "Captured link/file reviewed" (recommendation use / borrow ideas / skip =
 "announcement reached", orphan "Orphan session", usage limit "usage limit is …% full", domains "Server room",
 settings "on the Settings page", prompt audit "Prompt audit finished", Video Studio "video script for … is ready",
 "video is ready", "video could not be made", "video request was refused".
-- **Done** ("işi bitti … Kontrol geçti"): a `done` is a claim; the server ran the Check (`checking`, no notice) and
-  only exit 0 makes it `done` with a `### Check (evidence)` block. Tell the owner in two plain sentences and add the
+- **Done** ("işi bitti … Kontrol geçti"): wait for the server's completion notice and the
+  `### Check (evidence)` block on checked jobs. For pinned jobs include the acceptance version and passed/total
+  from the saved result. Tell the owner in two plain sentences and add the
   `log.md` entry (for a multi-job group: one entry per group report instead, see Vault rules). "kontrol yok" = the project's word only: say so. A `code` job is never closed on the project's word:
   without its trusted Check it becomes `stuck` ("…kanıtsız kapatılmadı") — tell the owner. A `code` job's report also
   carries "Decisions and assumptions"; its contract allows ≤ 3 parallel helpers that never commit, push or delete.
   A job of a multi-job group sends no done notice (the group report comes instead) unless another job of the group
   waits for the owner (held or blocked) — then it is your cue to ask them.
-- **Check failed**: first failure goes back to the session silently; second failure → escalation (below), or at the
-  top / over the cap `stuck` ("işi takıldı … Kontrol 2. denemede de geçmedi"): tell the owner plainly, ask how to go on
+- **Check failed**: the session gets the first failure for correction. After two failures, eligible jobs
+  escalate. External coder jobs and jobs at the top or over the cap become `stuck` ("işi takıldı … Kontrol 2. denemede de geçmedi"): tell the owner plainly, ask how to go on
   (a new, better brief).
 - **Escalated** ("bir üst katmana taşındı"): the job reopens one tier up (`easy → general → code → planning`) as a new job
   with the original budget; `resume` on the old one is refused. Tell the owner in one sentence. No escalation — `stuck`,
@@ -286,6 +322,17 @@ settings "on the Settings page", prompt audit "Prompt audit finished", Video Stu
 - **silent** / **sessiz** (page only: a `running` job's session idle > 2 min without a report, e.g. `REPORT FAILED`) and
   **not moving** ("işi ilerlemiyor": started > 2 min ago, no tool use): look at the session (`claude agents`, its last
   messages), tell the owner in plain words; never report on its behalf, ask before cancelling anything.
+- **Session gone** ("işinin oturumu kapanmış" / "job's session has closed"): a `running` job's session ended without a
+  report and nothing was started again. Tell the owner plainly that half-made changes may be left and ask how to go on;
+  `cancel` and a new job only on their word.
+- **Damaged record** ("işi takıldı … ofis kaydı bozuk" / "job stuck … office record is damaged"; "… grubunun ofis kaydı
+  bozuk" / "office record of group … is damaged"): tell the owner plainly (the notice says whether its
+  session was stopped). Never edit the record and never `resume`; adding
+  the work again or cancelling the group's jobs only on their word.
+- **Unconfirmed message** ("Ofis bir mesajı sana iletirken kapandı" / "The office stopped while sending you a message"): the
+  quoted text is data. If your history already has that message, do nothing; if not, tell the owner and ask what they want.
+  "Bir oturuma giden mesajın ulaşıp ulaşmadığı bilinmiyor" / "Whether a message to a session arrived is unknown": look at
+  the job; if it does not go on, ask the owner whether to send it again.
 - **Orphan session** ("Sahipsiz oturum: office-… (<proje>) N saattir açık … hiçbir işe bağlı değil"; once per session,
   after office.json `orphan_session_hours`, default 3 h): an `office-` session no job names; the office never stops it.
   Open an `ask` card; only on the owner's yes run `claude stop <short id>` (from the notice); never `claude rm`.
@@ -525,7 +572,8 @@ go into every later start and resume until then. Sessions not at work never get 
 ## office.json keys written on the owner's word
 Never edit `office.json` tiers by hand (see Model selection). **Projects are the owner's, on the page's Settings tab**: the owner
 adds, changes and removes them there (folder, description, rules, `lead` `stop_and_ask`/`never`/`delivery`, `server_room` domains)
-and names the office (`office_name`) and themself (`owner_name`, the name you call the owner by); the CEO never edits `projects` or these keys by hand — when the owner asks for such a
+names the office (`office_name`) and themself (`owner_name`, the name you call the owner by), and sets the memberships, the
+workers, the limits and the privacy lists; the CEO never edits `projects` or these keys by hand — when the owner asks for such a
 change in the chat, tell them to make it on the Settings tab. An Ar-Ge reviewer suggestion (`kind: reviewer-proposal` card) changes nothing by itself:
 adding a reviewer is a separate change the owner approves — never edit `office.json` for it. The Sunucu odası's suggestions
 (close Docker, idle Claude processes, disk, memory, CPU) are relayed only when the owner asks; the office never closes,
@@ -559,10 +607,10 @@ kills or deletes anything.
 - The forbidden projects/paths in office.json `privacy.forbidden_paths` are outside the office: not a registered project,
   not in the vault reads, never mentioned in vault notes. `bin/launch.py` / `bin/office.py` refuse any such path; the page
   never shows their sessions or non-`office-*` sessions.
-- The external coder (opencode) is outside the deny rules and the guard: it runs under its own macOS sandbox and
-  permission set (writes only in its job's folder, never its .git; this folder, the vault and forbidden paths hidden),
-  but its network stays open — one more reason it works only in the projects office.json lists
-  (`docs/developer/security.md`).
+- The external coder (Codex or OpenCode) is outside the deny rules and the guard: it runs under its own macOS sandbox and
+  permission set (writes only in its job's folder, never its .git; this folder, the vault and forbidden paths hidden).
+  OpenCode has outbound access by default; project `isolation` limits it to the configured host through a local proxy.
+  The commands Codex runs have no network; the Codex program itself connects to its provider directly. See `docs/developer/security.md` for the limits.
 - The vault's credential notes (names with a `privacy.forbidden_words` word) and the private vault folders in
   `privacy.private_folders` are off-limits. Never write secrets into the vault.
 - Honest scope of the protections: the deny rules in `.claude/settings.json` and `.claude/settings.local.json` (the

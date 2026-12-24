@@ -21,12 +21,14 @@ above (owner decision 2026-11-25).
 import os
 import re
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import karne
 import model_durum
 import names
+import pricing
+import records
 
 S = names.STATUS
 OPEN = (S.STARTING, S.RUNNING, S.CHECKING, S.AWAITING_DECISION, S.IN_REVIEW)  # a board status of any spelling
@@ -146,6 +148,26 @@ def _npc_ekle(totals, npc):
     return out
 
 
+def _abonelik_haftasi(items, week, today, durum_dir):
+    """This week's five jobs with the most subscription usage (list-price dollars): a job's API credit part, which is
+    real money, is taken off."""
+    paid = {}
+    if durum_dir:
+        import api_kredisi
+        paid = api_kredisi._booked(durum_dir)
+        for i in items:  # a credit run going on: metered, not booked yet
+            rec = records.load(durum_dir, i["not"]) or {} if i.get("usd") and i["not"] else {}
+            if rec.get(names.RECORD_KEYS.BILLING) == api_kredisi.API and \
+                    rec.get(names.RECORD_KEYS.SDK_STATE) == api_kredisi.CALISIYOR:
+                paid[i["not"]] = max(paid.get(i["not"], 0.0), api_kredisi.olcum(rec)[1])
+    out = []
+    for i in items:
+        usd = (i["usd"] or 0.0) - paid.get(i["not"], 0.0)
+        if week <= i["tarih"] <= today and usd >= 0.005:
+            out.append({"note": i["not"], "title": i["baslik"], "project": i["proje"], "usd": round(usd, 6)})
+    return sorted(out, key=lambda i: (-i["usd"], i["note"]))[:5]
+
+
 def ozet(vault, board, now=None, tz=None, durum_dir=None, cfg=None):
     """The accounting summary for the page (see the module doc). `board` = the state's board jobs (or tasks); `tz` =
     the office zone's name (default: the system's local zone); `durum_dir` = the server's state folder, for the NPC
@@ -223,8 +245,20 @@ def ozet(vault, board, now=None, tz=None, durum_dir=None, cfg=None):
             studyo_satiri.update(bugun_usd=studyo.harcanan(durum_dir, today), bu_ay_usd=studyo.harcanan(durum_dir, month))
         except studyo.DefterHatasi:  # an untrusted ledger: no figure (the studio itself refuses meanwhile)
             studyo_satiri.update(bugun_usd=None, bu_ay_usd=None, hata="defter okunamadı")
+    kredi = None
+    if durum_dir and isinstance(cfg, dict):
+        import credit_limits  # lazy: the API credit's ledger
+        kredi = credit_limits.totals(cfg, durum_dir, local)
+        for i in kredi["top"] if kredi else []:
+            i["title"] = titles.get(i["note"][:-3], {}).get("title") or i["note"][:-3]
+    week = f"{local - timedelta(days=local.weekday()):%Y-%m-%d}"
     return {
         "gun": today, "ay": month, "saat_dilimi": tz,
+        # real money: the API credit against its limits, never summed with the usage above (bin/credit_limits.py)
+        "credit": kredi,
+        # models without a known price since the server started: their usage is missing from the dollars above
+        "unpriced_models": pricing.unpriced_models(),
+        "week_usage_top": _abonelik_haftasi(items, week, today, durum_dir),
         # real money, never summed with the Claude usage above (bin/studyo.py)
         "studyo": studyo_satiri,
         "bugun": _npc_ekle(_totals(day), npc_gun), "bu_ay": _npc_ekle(_totals(mon), npc_mon),

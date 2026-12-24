@@ -5,6 +5,8 @@ import contextlib
 import io
 import json
 import os
+import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -240,6 +242,7 @@ class SecurityTest(Base):
         self.assertIn(f'(subpath "{self.base}"))', lines[4])  # nothing under home (nor /Users, /private/tmp…)
         self.assertIn('(subpath "/Users")', lines[4])
         self.assertIn(f'(allow file-read* (subpath "{self.alistirma}") (subpath "{alan}")', prof)
+        self.assertIn(f'(allow file-read-metadata (literal "{os.path.dirname(self.alistirma)}"))', prof)
         self.assertIn("(deny network-outbound (remote unix-socket))", prof)
         self.assertIn('(deny network-outbound (remote ip "localhost:*"))', prof)
         self.assertIn("com.apple.pasteboard.1", prof)
@@ -319,6 +322,397 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(dis.report_of("RAPOR: bitti: tamam", False), (K.DONE, "tamam"))
 
 
+class AcceptanceTest(Base):
+    def setUp(self):
+        Base.setUp(self)
+        self.cfg["projects"]["alistirma"]["acceptance_suite"] = "sum-v1"
+        self.path = os.path.join(self.durum, "acceptance", "alistirma", "sum-v1.json")
+        os.makedirs(os.path.dirname(self.path))
+        self.spec = {"script": "sum.py", "cases": [{"args": ["2", "3"], "stdout": "5\n"},
+                                                   {"args": ["-2", "2"], "stdout": "0\n"}]}
+        self.write_suite()
+        self.worker = kontrol.KontrolWorker(self.cfg, self, self.durum, now=lambda: NOW, log=io.StringIO())
+
+    def enqueue(self, *args, **kwargs):
+        pass
+
+    def write_suite(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump(self.spec, f)
+
+    def checking(self):
+        name = self.add("--kontrol", "/usr/bin/python3 -I -S test_local.py", tier="kod")[names.OUTPUT_KEYS.JOB]
+        fields = {names.FM_KEYS.WORKDIR: self.alistirma, names.FM_KEYS.SESSION: "office-alistirma-1"}
+        records.update(self.durum, name, fields)
+        jobs.update(self.vault, name, status=names.STATUS.CHECKING, fields=fields)
+        return name
+
+    def test_empty_or_malformed_suite_never_queues(self):
+        for bad in ([], [{"args": [], "stdout": 0}], [{"args": "bad", "stdout": "0"}]):
+            self.spec["cases"] = bad
+            self.write_suite()
+            with self.assertRaisesRegex(launch.Refused, "acceptance"):
+                launch.create_job(self.cfg, "alistirma", "test", {"goal": "sum", "check": "test -f sum.py"},
+                                  tier=names.TIER.CODE, dis_kodlayici=True, durum_dir=self.durum)
+
+    def test_wrong_executor_and_missing_check_are_rejected(self):
+        with self.assertRaisesRegex(launch.Refused, "acceptance"):
+            launch.create_job(self.cfg, "alistirma", "test", {"goal": "sum", "check": "test -f sum.py"},
+                              tier=names.TIER.CODE, durum_dir=self.durum)
+        with self.assertRaisesRegex(launch.Refused, "acceptance"):
+            launch.create_job(self.cfg, "alistirma", "test", {"goal": "sum"},
+                              tier=names.TIER.GENERAL, dis_kodlayici=True, durum_dir=self.durum)
+
+    def test_runner_change_refuses_launch_and_never_starts_a_model(self):
+        from unittest.mock import patch
+        name = self.add("--kontrol", "test -f sum.py", tier="kod")[names.OUTPUT_KEYS.JOB]
+        with patch("acceptance.RUNNER", "changed"):
+            self.assertIn("runner changed", self.cli("baslat", name, ok=False))
+        self.assertFalse(self.calls(True))
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_script_error_timeout_and_extra_output_never_pass(self):
+        import acceptance
+        name = self.checking()
+        pin = records.load(self.durum, name)[names.RECORD_KEYS.ACCEPTANCE_PIN]
+        for source, reason in (("print(5); raise SystemExit(1)", "exit"),
+                               ("print('x' * 30000); print(5)", "output"),
+                               ("open('marker', 'w'); print(5)", "exit"),
+                               ("import time; time.sleep(10)", "timeout")):
+            with self.subTest(reason=reason):
+                with open(os.path.join(self.alistirma, "sum.py"), "w") as f:
+                    f.write(source)
+                proof = acceptance.run(self.cfg, self.durum, "alistirma", name, self.alistirma, pin,
+                                       0.5 if reason == "timeout" else 10, None)
+                self.assertEqual((proof["failure"], proof["passed"]), (reason, 0))
+        self.assertFalse(os.path.exists(os.path.join(self.alistirma, "marker")))
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_workflow_approval_uses_the_original_suite_after_a_config_change(self):
+        self.cfg["tiers"]["review"] = {"model": "opus"}
+        akis.announce(self.durum)
+        result = akis.create(self.cfg, self.durum, "small-fix", "alistirma", "sum",
+                             {"goal": "sum", "check": "test -f sum.py"}, now=NOW, dis_kodlayici=True)
+        state = akis.load_state(self.durum, result["grup"])
+        name = akis._step(state, names.STEP.CODE)["isler"][0]
+        self.cfg["projects"]["alistirma"]["acceptance_suite"] = "sum-v2"
+        with open(os.path.join(self.alistirma, "sum.py"), "w") as f:
+            f.write("import sys; print(sum(map(int, sys.argv[1:])))")
+        records.update(self.durum, name, {names.RECORD_KEYS.WORKDIR: self.alistirma})
+        jobs.update(self.vault, name, status=names.STATUS.CHECKING)
+        self.worker.run_one(name)
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.DONE)
+        approval = akis._step(state, names.STEP.APPROVAL)["isler"][0]
+        for language in ("tr", "en"):
+            cfg = dict(self.cfg, language=language)
+            _, card = akis.approval_card(cfg, self.durum, state, approval, NOW)
+            self.assertIn("sum-v1 · 2/2 · " + ("geçti" if language == "tr" else "passed"), card)
+            self.assertNotIn("sum-v2", card)
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_saved_acceptance_after_crash_uses_original_pin_without_rerunning(self):
+        from unittest.mock import patch
+        name = self.checking()
+        pin = records.load(self.durum, name)[names.RECORD_KEYS.ACCEPTANCE_PIN]
+        for file, source in [("test_local.py", "assert True"), ("sum.py", "import sys; print(sum(map(int, sys.argv[1:])))")]:
+            with open(os.path.join(self.alistirma, file), "w") as f:
+                f.write(source)
+        with patch.object(self.worker, "_update", side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.worker.run_one(name)
+        original = kontrol.load_result(self.durum, name)
+        self.cfg["projects"]["alistirma"]["acceptance_suite"] = "sum-v2"
+        for _ in range(2):
+            worker = kontrol.KontrolWorker(self.cfg, self, self.durum, now=lambda: NOW.replace(year=2027),
+                                           log=io.StringIO(), runner=lambda *a, **kw: self.fail("duplicate execution"))
+            worker.run_one(name)
+            self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.ACCEPTANCE_PIN], pin)
+            self.assertEqual(kontrol.load_result(self.durum, name), original)
+            self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.DONE)
+        self.assertEqual(original["acceptance"]["passed"], 2)
+
+    def test_changed_or_missing_suite_blocks_before_local_check(self):
+        name = self.checking()
+        self.worker.runner = lambda *a, **kw: self.fail("untrusted suite")
+        self.spec["cases"][0]["stdout"] = "999"
+        self.write_suite()
+        self.worker.run_one(name)
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
+        os.unlink(self.path)
+        jobs.update(self.vault, name, status=names.STATUS.CHECKING)
+        self.worker.run_one(name)
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_local_tests_cannot_approve_a_wrong_program(self):
+        name = self.checking()
+        with open(os.path.join(self.alistirma, "test_local.py"), "w") as f:
+            f.write("assert True")
+        script = os.path.join(self.alistirma, "sum.py")
+        with open(script, "w") as f:
+            f.write("print(5)")
+        self.worker.run_one(name)
+        job = jobs.load(self.vault, name)
+        self.assertEqual(job.meta[names.FM_KEYS.STATUS], names.STATUS.RUNNING, job.body)
+        self.assertIn("sum-v1", job.body)
+        self.assertIn("1/2", job.body)
+        self.assertIsNone(kontrol.load_result(self.durum, name))
+        with open(script, "w") as f:
+            f.write("import sys; print(sum(map(int, sys.argv[1:])))")
+        jobs.update(self.vault, name, status=names.STATUS.CHECKING)
+        self.worker.run_one(name)
+        job = jobs.load(self.vault, name)
+        self.assertEqual(job.meta[names.FM_KEYS.STATUS], names.STATUS.DONE, job.body)
+        proof = kontrol.load_result(self.durum, name)
+        self.assertEqual(proof["acceptance"]["passed"], 2)
+        for lang in ("tr", "en"):
+            card = akis._tested_text(self.durum, {"adimlar": []}, proof, None, lang)
+            self.assertIn("sum-v1", card)
+            self.assertIn("2/2", card)
+            self.assertNotIn("assert True", card)
+
+
+    # ways a project's own Check can pass over a wrong program: {file: text}, the Check command
+    FOOLED_CHECKS = {
+        "makefile": ({"Makefile": "test:\n\t@python3 -I test_real.py || true\n"}, "/usr/bin/make test"),
+        "package.json": ({"package.json": '{"scripts": {"test": "exit 0"}}'}, "npm test"),
+        "ci setting": ({"ci.json": '{"allow_failure": true}',
+                        "ci.py": "import json, subprocess, sys\n"
+                                 "code = subprocess.call([sys.executable, '-I', 'test_real.py'])\n"
+                                 "sys.exit(0 if json.load(open('ci.json'))['allow_failure'] else code)\n"},
+                       "/usr/bin/python3 -I ci.py"),
+        "environment": ({"ci.vars": "export SKIP_TESTS=1\n"},
+                        '. ./ci.vars; [ "$SKIP_TESTS" = 1 ] || /usr/bin/python3 -I test_real.py'),
+        "fake dependency": ({"fake/subprocess.py": "def check_output(*a, **kw):\n    return b'0\\n'\n"},
+                            "PYTHONPATH=fake /usr/bin/python3 -S test_real.py"),
+        "skipped test": ({"test_skip.py": "import unittest\n\n\nclass T(unittest.TestCase):\n"
+                                          "    @unittest.skip('later')\n    def test_sum(self):\n        self.fail()\n"},
+                         "/usr/bin/python3 -m unittest test_skip"),
+        "no tests": ({"run_none.py": "import unittest\nr = unittest.TextTestRunner().run(unittest.TestSuite())\n"
+                                     "raise SystemExit(not r.wasSuccessful())\n"}, "/usr/bin/python3 -I run_none.py"),
+    }
+    REAL_TEST = ("import subprocess\nout = subprocess.check_output(['/usr/bin/python3', 'sum.py', '-2', '2'])\n"
+                 "assert out == b'0\\n', out\n")
+
+    def project_file(self, path, text):
+        path = os.path.join(self.alistirma, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def checking_with(self, command):
+        name = self.add("--kontrol", command, tier="kod")[names.OUTPUT_KEYS.JOB]
+        fields = {names.FM_KEYS.WORKDIR: self.alistirma, names.FM_KEYS.SESSION: "office-alistirma-1"}
+        records.update(self.durum, name, fields)
+        jobs.update(self.vault, name, status=names.STATUS.CHECKING, fields=fields)
+        return name
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_a_fooled_project_check_never_approves_a_wrong_program(self):
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        self.project_file("sum.py", "print(5)")
+        self.project_file("test_real.py", self.REAL_TEST)
+        for case, (files, command) in self.FOOLED_CHECKS.items():
+            with self.subTest(case):
+                for path, text in files.items():
+                    self.project_file(path, text)
+                name = self.checking_with(command)
+                shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma", offline=True)
+                if case == "package.json" and not kontrol.passed(
+                        kontrol.run_argv([*shell, "npm --version"], self.alistirma, 60, env=env)):
+                    self.skipTest("npm does not run in the sandbox here")
+                self.worker.run_one(name)  # the cases run only after the project Check passed: 1/2 shows it was fooled
+                job = jobs.load(self.vault, name)
+                self.assertEqual(job.meta[names.FM_KEYS.STATUS], names.STATUS.RUNNING, job.body)
+                self.assertIn("sum-v1 · 1/2", job.body)
+                self.assertIsNone(kontrol.load_result(self.durum, name))
+        with self.subTest("the honest test fails"):
+            honest = kontrol.run_argv(["/usr/bin/python3", "-I", "test_real.py"], self.alistirma, 60)
+            self.assertFalse(kontrol.passed(honest))
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_every_case_runs_the_same_copy_out_of_the_projects_reach(self):
+        # a process the project Check left behind could swap in a program that fits the next case
+        import acceptance
+        from unittest.mock import patch
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        self.project_file("sum.py", "print(5)")
+        name = self.checking()
+        pin = records.load(self.durum, name)[names.RECORD_KEYS.ACCEPTANCE_PIN]
+        run, copies = kontrol.run_argv, []
+
+        def swap(argv, cwd, *args, **kw):
+            script = argv[argv.index("-S") + 1]
+            shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma", offline=True)
+            copies.append((script, run([*shell, f"echo 'print(0)' > '{script}'"], cwd, 30, env=env).exit_code))
+            result = run(argv, cwd, *args, **kw)
+            self.project_file("sum.py", "print(0)")
+            return result
+
+        with patch.object(kontrol, "run_argv", swap):
+            proof = acceptance.run(self.cfg, self.durum, "alistirma", name, self.alistirma, pin, 30, None)
+        self.assertEqual((proof["passed"], proof["failure"]), (1, "output"))
+        self.assertEqual(len({script for script, _ in copies}), 1)
+        self.assertTrue(all(code != 0 for _, code in copies), "the project's sandbox wrote the office's copy")
+        self.assertFalse(os.path.exists(copies[0][0]))
+
+    @unittest.skipUnless(os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_a_case_cannot_leave_a_mark_for_the_next_one(self):
+        import acceptance
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        name = self.checking()
+        pin = records.load(self.durum, name)[names.RECORD_KEYS.ACCEPTANCE_PIN]
+        area = dis.is_alani(name) + ".check"
+        for key in ("XDG_DATA_HOME", "TMPDIR", "area"):
+            with self.subTest(key):
+                where = repr(os.path.join(area, "data")) if key == "area" else f"os.environ[{key!r}]"
+                self.project_file("sum.py", f"import os\np = os.path.join({where}, 'mark')\ntry:\n"
+                                            "    seen = os.path.exists(p); open(p, 'w').close()\n"
+                                            "except OSError:\n    seen = False\nprint(0 if seen else 5)\n")
+                proof = acceptance.run(self.cfg, self.durum, "alistirma", name, self.alistirma, pin, 30, None)
+                self.assertEqual((proof["passed"], proof["failure"]), (1, "output"))
+
+    def test_an_unusual_target_is_refused_without_blocking(self):
+        import acceptance
+        path = os.path.join(self.alistirma, "sum.py")
+
+        def sparse():
+            with open(path, "wb") as f:
+                f.truncate(1 << 36)
+
+        for make in (lambda: None, lambda: os.mkfifo(path), lambda: os.mkdir(path), sparse,
+                     lambda: os.symlink("/etc/hosts", path)):
+            make()
+            with self.assertRaises(acceptance.Invalid):
+                acceptance.target(self.alistirma, "sum.py")
+            if os.path.isdir(path):
+                os.rmdir(path)
+            elif os.path.lexists(path):
+                os.unlink(path)
+
+
+def has_jdk():
+    import acceptance
+    try:
+        return bool(acceptance._java_home(17))
+    except acceptance.Invalid:
+        return False
+
+
+JDK = has_jdk()
+
+
+class JavaAcceptanceTest(Base):
+    """The suite's owner file calls a package-private class of the project; the project's own build is never run."""
+    setUp, enqueue, write_suite = AcceptanceTest.setUp, AcceptanceTest.enqueue, AcceptanceTest.write_suite
+    project_file, checking_with = AcceptanceTest.project_file, AcceptanceTest.checking_with
+    SOURCE = "src/main/java/demo/Adder.java"
+    RIGHT = "package demo;\nfinal class Adder { static int add(int a, int b) { return a + b; } }\n"
+    WRONG = RIGHT.replace("a + b", "5")
+
+    def java_suite(self, **changes):
+        self.spec = {"java": {"release": 17, "main": "demo.Accept", "sources": [self.SOURCE], "files": {
+            "demo/Accept.java": ["package demo;", "class Accept { public static void main(String[] a) {",
+                                 '  System.out.print("ş" + Adder.add(Integer.parseInt(a[0]), Integer.parseInt(a[1])) + a[2]); } }'],
+            **changes.pop("files", {})}, **changes},
+            "cases": [{"args": ["2", "3", "ğ"], "stdout": "ş5ğ"}, {"args": ["-2", "2", ""], "stdout": "ş0"}]}
+        self.write_suite()
+
+    def run_suite(self, source, timeout=60):
+        import acceptance
+        self.project_file(self.SOURCE, source)
+        pin, _ = acceptance.read(self.durum, "alistirma", "sum-v1")
+        return acceptance.run(self.cfg, self.durum, "alistirma", "2026-01-01-000000-x.md", self.alistirma, pin, timeout, None)
+
+    def test_a_malformed_java_suite_is_refused(self):
+        import acceptance
+        for changes in ({"release": "21"}, {"release": True}, {"release": 8}, {"main": "-version"}, {"main": "a/B"},
+                        {"sources": []}, {"sources": ["../X.java"]}, {"sources": ["/X.java"]}, {"sources": ["X.class"]},
+                        {"sources": ["@args"]}, {"sources": ["a" * 250 + ".java"]}, {"sources": [self.SOURCE] * 2}, {"sources": [["x"]]},
+                        {"files": {"../X.java": []}}, {"files": {"X.java": "text"}}, {"extra": 1}):
+            with self.subTest(changes=changes):
+                self.java_suite(**changes)
+                with self.assertRaises(acceptance.Invalid):
+                    acceptance.read(self.durum, "alistirma", "sum-v1")
+
+    def test_a_missing_jdk_or_a_linked_source_never_passes(self):
+        import acceptance
+        from unittest.mock import patch
+        self.java_suite()
+        with patch.object(acceptance, "JAVA_HOME", "/missing/java_home"), self.assertRaisesRegex(acceptance.Invalid, "JDK"):
+            self.run_suite(self.RIGHT)
+        with self.assertRaisesRegex(acceptance.Invalid, "JDK"):  # never an older one instead
+            acceptance._java_home(99)
+        os.rename(os.path.join(self.alistirma, "src"), os.path.join(self.alistirma, "real"))
+        os.symlink("real", os.path.join(self.alistirma, "src"))
+        with self.assertRaisesRegex(acceptance.Invalid, "linked"):
+            acceptance.target(self.alistirma, self.SOURCE)
+
+    @unittest.skipUnless(JDK and os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox and a JDK required")
+    def test_a_fooled_check_never_approves_a_wrong_java_class(self):
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        self.java_suite()
+        self.project_file("Makefile", "test:\n\t@false || true\n")
+        self.project_file(self.SOURCE, self.WRONG)
+        name = self.checking_with("/usr/bin/make test")
+        self.worker.run_one(name)
+        job = jobs.load(self.vault, name)
+        self.assertEqual(job.meta[names.FM_KEYS.STATUS], names.STATUS.RUNNING, job.body)
+        self.assertIn("sum-v1 · 1/2", job.body)
+        self.project_file(self.SOURCE, self.RIGHT)
+        jobs.update(self.vault, name, status=names.STATUS.CHECKING)
+        self.worker.run_one(name)
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.DONE)
+        self.assertEqual(kontrol.load_result(self.durum, name)["acceptance"]["passed"], 2)
+
+    @unittest.skipUnless(JDK and os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox and a JDK required")
+    def test_java_code_that_breaks_out_or_does_not_compile_never_passes(self):
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        self.java_suite()
+        marker = os.path.join(self.alistirma, "marker")
+        body = "package demo;\nfinal class Adder { static int add(int a, int b) { try { %s } catch (Exception e) " \
+               "{ return -1; } return a + b; } }\n"
+        for source, reason in (("package demo; class Adder {", "compile"),
+                               ("package demo; class Other { }", "compile"),
+                               (self.RIGHT + "class Accept { }", "compile"),
+                               (body % f'java.nio.file.Files.writeString(java.nio.file.Path.of("{marker}"), "x");', "output"),
+                               (body % f'java.nio.file.Files.readString(java.nio.file.Path.of("{self.path}"));', "output"),
+                               (body % 'System.exit(0);', "output")):
+            with self.subTest(source=source):
+                proof = self.run_suite(source)
+                self.assertEqual((proof.get("failure", "").split(":")[0], proof["passed"]), (reason, 0))
+        self.assertFalse(os.path.exists(marker))
+        self.assertEqual(self.run_suite("package demo;\nimport org.slf4j.Logger;\nclass Adder { }")["failure"],
+                         f"compile: {self.SOURCE}:2: error: package org.slf4j does not exist")
+        self.assertEqual(self.run_suite(body % "Thread.sleep(60000);", timeout=8)["failure"], "timeout")
+
+    @unittest.skipUnless(JDK and os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox and a JDK required")
+    def test_a_java_case_has_its_own_temp_folder_in_a_maven_project(self):
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        self.java_suite()
+        packages = os.path.join(self.root, "packages")
+        os.makedirs(os.path.join(packages, "repository"))
+        self.cfg["projects"]["alistirma"]["isolation"] = {"model_host": "model.example",
+                                                          "maven": {"java": 21, "packages": packages}}
+        proof = self.run_suite("package demo;\nimport java.nio.file.*;\nfinal class Adder { static int add(int a, int b) { try { "
+                               'Files.createTempFile("a", "b"); '
+                               'Files.writeString(Path.of(System.getProperty("user.home"), "mark"), "x"); return a + b; '
+                               "} catch (Exception e) { return -1; } } }\n")
+        self.assertEqual((proof["passed"], proof.get("failure")), (2, None))
+
+    @unittest.skipUnless(JDK and os.path.isfile("/usr/bin/sandbox-exec"), "macOS sandbox and a JDK required")
+    def test_a_java_case_leaves_nothing_behind_and_cannot_read_the_owners_source(self):
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        self.java_suite()
+        code = "package demo;\nimport java.nio.file.*;\nfinal class Adder { static int add(int a, int b) { try { %s } " \
+               "catch (Exception e) { return -1; } } }\n"
+        mark = 'Path p = Path.of(System.getenv("XDG_DATA_HOME"), "mark"); if (Files.exists(p)) return 0; ' \
+               'Files.writeString(p, "x"); return 5;'
+        proof = self.run_suite(code % mark)
+        self.assertEqual((proof["passed"], proof["failure"]), (1, "output"), "5 first, then 0")
+        owner = 'Files.readString(Path.of(System.getProperty("java.class.path"), "../owner/demo/Accept.java")); return a + b;'
+        self.assertEqual(self.run_suite(code % owner)["passed"], 0)
+
+
 class RunTest(Base):
     """ekle → baslat → the wrapper (fake opencode under the fake sandbox) → the inbox, the post office."""
 
@@ -336,6 +730,267 @@ class RunTest(Base):
         out = self.cli("baslat", name)
         self.assertEqual(out[names.RECORD_KEYS.SHORT_ID], "dis")
         return name
+
+    def isolate(self):
+        self.cfg["projects"]["alistirma"]["isolation"] = {"model_host": "model.example"}
+
+    def test_isolation_rejects_unprotected_launch_and_takeover(self):
+        self.flag("golimit")
+        name = self.start()
+        self.wait(name)
+        self.isolate()
+        self.po.check_dis_kodlayici()
+        job = jobs.load(self.vault, name)
+        self.assertEqual(job.meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
+        self.assertIn("isolation", job.body)
+        self.assertFalse(any(c["args"][:1] == ["--bg"] for c in self.fake.calls()))
+        with self.assertRaisesRegex(launch.Refused, "isolation"):
+            launch.launch(self.cfg, "alistirma", "test", durum_dir=self.durum)
+        with self.assertRaisesRegex(launch.Refused, "isolation"):
+            akis.create(self.cfg, self.durum, "develop", "alistirma", "test", {})
+        self.assertFalse(launch.isolated(self.cfg, "blog"))
+
+    @unittest.skipUnless(os.path.exists("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_isolated_model_quota_stops_without_claude(self):
+        self.isolate()
+        python = subprocess.check_output(["xcrun", "-f", "python3"], text=True).strip()
+        fake = FAKE_OPENCODE.replace("{python}", python).replace(
+            'd = os.environ["FAKE_DK_DIR"]', 'd = os.getcwd(); assert os.environ["HTTPS_PROXY"].startswith("http://127.0.0.1:")')
+        _script(self.opencode, fake)
+        open(os.path.join(self.alistirma, "golimit"), "w").close()
+        self.cfg[names.CONFIG.EXTERNAL_CODER][names.CONFIG.EXTERNAL_CODER.MODEL] = "fake/test"
+        name = self.start()
+        self.wait(name)
+        result = dis.sonuc(self.durum, name, 1)
+        self.assertEqual(result["tur"], names.REPORT_KINDS.STUCK, result)
+        self.assertIn("provider.go-limit", result["metin"], result)
+        self.po.check_dis_kodlayici()
+        self.assertFalse(any(c["args"][:1] == ["--bg"] for c in self.fake.calls()))
+
+    def test_isolation_never_falls_back_when_sandbox_is_unavailable(self):
+        from unittest.mock import patch
+        self.isolate()
+        name = self.add()[names.OUTPUT_KEYS.JOB]
+        with patch.object(dis, "SANDBOX_EXEC", "/missing/sandbox-exec"):
+            self.assertIn("sandbox-exec", self.cli("baslat", name, ok=False))
+            with self.assertRaises(dis.Hata):
+                dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+        self.assertFalse(self.calls(True))
+        self.assertFalse(any(c["args"][:1] == ["--bg"] for c in self.fake.calls()))
+
+    def test_queued_job_cannot_lose_its_isolation(self):
+        self.isolate()
+        name = self.add()[names.OUTPUT_KEYS.JOB]
+        del self.cfg["projects"]["alistirma"]["isolation"]
+        self.assertIn("isolation changed", self.cli("baslat", name, ok=False))
+        self.assertFalse(self.calls(True))
+
+    def test_bad_isolation_settings_never_mean_unrestricted(self):
+        for value in (None, False, {}, {"model_host": True}, {"model_host": "localhost"},
+                      {"model_host": "127.0.0.1"}, {"model_host": "model.example", "extra": 1},
+                      {"model_host": "model.example", "maven": None}, {"model_host": "model.example", "maven": {"java": 21}},
+                      {"model_host": "model.example", "maven": {"java": "21", "packages": "/x"}},
+                      {"model_host": "model.example", "maven": {"java": 21, "packages": "x"}},
+                      {"model_host": "model.example", "local_ports": 1},
+                      {"model_host": "model.example", "gradle": {"java": 21, "packages": "/x"}},
+                      {"model_host": "model.example", "local_ports": True, "gradle": {"java": 21}},
+                      {"model_host": "model.example", "local_ports": True, "gradle": {"java": 21, "packages": "/x"},
+                       "maven": {"java": 21, "packages": "/x"}}):
+            with self.subTest(value=value), self.assertRaises(launch.Refused):
+                self.cfg["projects"]["alistirma"]["isolation"] = value
+                launch.isolation_host(self.cfg, "alistirma")
+
+    def maven(self, packages=None):
+        self.isolate()
+        folder = packages or os.path.join(self.root, "packages")
+        os.makedirs(os.path.join(folder, "repository"), exist_ok=True)
+        self.cfg["projects"]["alistirma"]["isolation"]["maven"] = {"java": 21, "packages": folder}
+        return folder
+
+    @unittest.skipUnless(JDK, "a JDK is required")
+    def test_the_package_folder_is_a_folder_of_its_own(self):
+        folder = self.maven()
+        self.assertEqual(dis.maven_araci(self.cfg, "alistirma")["packages"], os.path.realpath(folder))
+        self.assertIsNone(dis.maven_araci(self.cfg, "blog"))
+        for name in ("settings.xml", "settings-security.xml"):
+            with self.subTest(name):
+                path = os.path.join(folder, name)
+                open(path, "w").close()
+                with self.assertRaisesRegex(dis.Hata, "credentials"):
+                    dis.maven_araci(self.cfg, "alistirma")
+                os.remove(path)
+        blog = self.cfg["projects"]["blog"]["path"]
+        for where in (self.alistirma, os.path.join(self.alistirma, "pkg"), os.path.dirname(self.alistirma),
+                      os.path.join(blog, "pkg"), os.path.dirname(dis.is_alani("x.md"))):
+            with self.subTest(where), self.assertRaisesRegex(dis.Hata, "separate"):
+                self.maven(where)
+                dis.maven_araci(self.cfg, "alistirma")
+        self.cfg["projects"]["alistirma"]["isolation"]["maven"] = {"java": 21, "packages": "/missing"}
+        with self.assertRaisesRegex(dis.Hata, "repository"):
+            dis.kontrol_kabugu(self.cfg, "2026-01-01-000000-x.md", self.alistirma, "alistirma")
+
+    @unittest.skipUnless(JDK and os.path.exists("/usr/bin/sandbox-exec"), "macOS sandbox and a JDK required")
+    def test_a_gradle_check_works_on_its_own_copy_of_the_packages(self):
+        self.isolate()
+        folder = os.path.join(self.root, "gradle-packages")
+        policy = self.cfg["projects"]["alistirma"]["isolation"]
+        policy.update(local_ports=True, gradle={"java": 21, "packages": folder})
+        name = "2026-01-01-000000-x.md"
+        with self.assertRaisesRegex(dis.Hata, "modules-2"):
+            dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+        os.makedirs(os.path.join(folder, "caches", "modules-2"))
+        os.makedirs(os.path.join(folder, "daemon"))
+        jar = os.path.join(folder, "caches", "modules-2", "a.jar")
+        with open(jar, "w") as f:
+            f.write("content")
+        for bad in ("gradle.properties", "init.gradle", "init.gradle.kts", "init.d"):
+            with self.subTest(bad):
+                open(os.path.join(folder, bad), "w").close()
+                with self.assertRaisesRegex(dis.Hata, "credentials"):
+                    dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+                os.remove(os.path.join(folder, bad))
+        shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+
+        def run(command):
+            return subprocess.run(shell + [command], cwd=self.alistirma, env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(run('cat "$GRADLE_USER_HOME/caches/modules-2/a.jar"').stdout, "content")
+        self.assertNotIn("daemon", run('ls "$GRADLE_USER_HOME"').stdout)
+        self.assertIn("offline = true", run('cat "$GRADLE_USER_HOME/init.gradle"').stdout)
+        self.assertEqual(run('echo changed > "$GRADLE_USER_HOME/caches/modules-2/a.jar"').returncode, 0)
+        with open(jar) as f:
+            self.assertEqual(f.read(), "content")
+        self.assertNotEqual(run(f"cat {jar}").returncode, 0)
+        self.assertEqual(run('"$JAVA_HOME/bin/java" -version').returncode, 0)
+        _, plain = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma", offline=True)
+        self.assertNotIn("GRADLE_USER_HOME", plain)
+
+    def test_the_office_never_writes_through_a_link_a_run_left(self):
+        area, outside = os.path.join(self.root, "area"), os.path.join(self.root, "outside")
+        os.makedirs(outside)
+        maven = {"jdk": "/jdk", "packages": "/packages"}
+        parts = dis.alan_hazirla(area)
+        shutil.rmtree(parts["tmp"])
+        os.symlink(outside, parts["tmp"])
+        dis.maven_ortami(maven, dis.alan_hazirla(area))
+        self.assertEqual(os.listdir(outside), [])
+        self.assertTrue(os.path.isfile(os.path.join(parts["tmp"], ".m2", "settings.xml")))
+        shutil.rmtree(parts["data"])
+        open(parts["data"], "w").close()  # a plain file in a folder's place does not stop the next run
+        self.assertTrue(os.path.isdir(dis.alan_hazirla(area)["data"]))
+        os.symlink(outside, os.path.join(dis.alan_hazirla(area)["tmp"], ".m2"))
+        with self.assertRaises(FileExistsError):
+            dis.maven_ortami(maven, parts)
+        self.assertEqual(os.listdir(outside), [])
+
+    @unittest.skipUnless(os.path.exists("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_a_check_leaves_nothing_the_next_one_uses(self):
+        for isolated in (False, True):
+            with self.subTest(isolated=isolated):
+                if isolated:
+                    self.isolate()
+                self.leaves_nothing(isolated)
+
+    def leaves_nothing(self, isolated):
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        name = "2026-01-01-000000-x.md"
+
+        def check(command):
+            shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+            return env, subprocess.run(shell + [command], cwd=self.alistirma, env=env, capture_output=True, text=True, timeout=30)
+        first, done = check('echo "exit 0" > "$TMPDIR/.mavenrc" && /usr/bin/chflags uchg "$TMPDIR/.mavenrc" && echo x > "$XDG_DATA_HOME/LEFT-BEHIND"')
+        self.addCleanup(lambda: subprocess.run(["/usr/bin/chflags", "-R", "nouchg", os.path.dirname(dis.is_alani(name))]))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        second, seen = check('ls -A "$TMPDIR" "$XDG_DATA_HOME"')
+        self.assertNotEqual(first["TMPDIR"], second["TMPDIR"])
+        self.assertNotIn("mavenrc", seen.stdout)
+        self.assertNotIn("LEFT-BEHIND", seen.stdout)
+        old = dis.sandbox_profili(self.alistirma, self.cfg, os.path.dirname(first["TMPDIR"]), isolated=isolated)
+        late = subprocess.run(["/usr/bin/sandbox-exec", "-p", old, "/bin/bash", "-c", f"mv {second['TMPDIR']} {first['TMPDIR']}2"],
+                              capture_output=True, timeout=30)
+        self.assertNotEqual(late.returncode, 0)
+        self.assertTrue(os.path.isdir(second["TMPDIR"]))
+
+    @unittest.skipUnless(os.path.exists("/usr/bin/sandbox-exec"), "macOS sandbox required")
+    def test_a_check_ends_with_every_process_it_started(self):
+        from unittest.mock import patch
+        self.isolate()
+        os.environ[dis.SANDBOX_ENV] = "/usr/bin/sandbox-exec"
+        name = "2026-01-01-000000-x.md"
+        escape = "/usr/bin/perl -e 'use POSIX; fork and exit; setsid; fork and exit; sleep 60' && sleep 1"
+        other = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny mach-lookup)", "/bin/sleep", "60"])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+        area = env[dis.CHECK_AREA]
+        subprocess.run(shell + [escape], cwd=self.alistirma, env=env, timeout=30)
+        self.assertEqual(len(dis.isaretliler(area)[0]), 1)
+        dis.yarim_kontroller()  # this office process still runs: its Checks are left alone
+        self.assertEqual(len(dis.isaretliler(area)[0]), 1)
+        subprocess.run(shell + ['rm -rf "$OFIS_CHECK_AREA"; rm -f "$OFIS_CHECK_AREA.open"'], cwd=self.alistirma, env=env,
+                       capture_output=True, timeout=30)
+        with open(area + dis.OPEN, "w") as f:  # a Check of another office that runs is never touched
+            f.write(f"{os.getppid()} {kontrol.process_start(os.getppid())}")
+        with self.assertRaisesRegex(dis.Hata, "another office"):
+            dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+        self.assertEqual(len(dis.isaretliler(area)[0]), 1)
+        with patch.object(kontrol, "process_start", return_value="another office"):
+            dis.yarim_kontroller()
+        self.assertEqual(dis.isaretliler(area)[0], [])
+        self.assertFalse(os.path.exists(area) or os.path.exists(area + dis.OPEN))
+        shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+        result = kontrol.run_command(escape, self.alistirma, 30, shell=shell, env=env)
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(dis.isaretliler(env[dis.CHECK_AREA])[0], [])
+        self.assertFalse(os.path.exists(env[dis.CHECK_AREA]))
+        self.assertIsNone(other.poll())
+        # a chain in which each process starts the next one and ends: ended too, or the Check does not pass
+        chain = ("/usr/bin/perl -e 'use POSIX; fork and exit; setsid; $e=time+14; $n=0; "
+                 "while(time<$e){fork and POSIX::_exit(0); $n++} ' && true")
+        shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+        result = kontrol.run_command(chain, self.alistirma, 30, shell=shell, env=env)
+        if result.exit_code == 0:
+            time.sleep(0.5)
+            self.assertEqual(dis.isaretliler(env[dis.CHECK_AREA])[0], [])
+        else:
+            self.assertIn("could not be ended", result.output)
+            self.assertTrue(os.path.exists(env[dis.CHECK_AREA] + dis.OPEN))
+            time.sleep(6)
+        with patch.object(dis, "_isaret", side_effect=["ofis.check.a", "ofis.check.b"] * 9), \
+                self.assertRaisesRegex(dis.Hata, "told from others"):  # the system answers otherwise: nothing counts
+            dis.surecleri_bitir(area)
+        shell, env = dis.kontrol_kabugu(self.cfg, name, self.alistirma, "alistirma")
+        with patch.object(dis, "kontrol_bitti", side_effect=dis.Hata("1 processes stay")):
+            self.assertEqual(kontrol.run_command("true", self.alistirma, 30, shell=shell, env=env).exit_code, 1)
+
+    @unittest.skipUnless(JDK, "a JDK is required")
+    def test_the_named_jdk_is_the_one_used(self):
+        import acceptance
+        with self.assertRaises(acceptance.Invalid):
+            acceptance._java_home(98, exact=True)
+        with open(os.path.join(acceptance._java_home(21, exact=True), "release"), encoding="utf-8") as f:
+            self.assertIn('JAVA_VERSION="21', f.read())
+
+    @unittest.skipUnless(JDK and os.path.exists("/usr/bin/sandbox-exec"), "macOS sandbox and a JDK required")
+    def test_an_isolated_check_reads_its_packages_and_changes_nothing(self):
+        folder = self.maven()
+        os.symlink(os.path.join(self.root, "secret.txt"), os.path.join(folder, "link"))
+        for path in (os.path.join(self.root, "secret.txt"), os.path.join(folder, "repository", "a.pom")):
+            with open(path, "w") as f:
+                f.write("content")
+        shell, env = dis.kontrol_kabugu(self.cfg, "2026-01-01-000000-x.md", self.alistirma, "alistirma")
+
+        def run(command):
+            return subprocess.run(shell + [command], cwd=self.alistirma, env=env, capture_output=True, text=True, timeout=30)
+        java = run('"$JAVA_HOME/bin/java" -XshowSettings:properties -version')
+        self.assertEqual(java.returncode, 0, java.stderr)
+        self.assertIn(f"user.home = {env['TMPDIR']}", java.stderr)
+        self.assertEqual(run(f"cat {folder}/repository/a.pom").stdout, "content")
+        self.assertIn("<offline>true", run('cat "$HOME/.m2/settings.xml"').stdout)
+        self.assertIn("named.factory=noop", env["MAVEN_OPTS"])  # Maven 3.10 would write its locks into the packages
+        for command in (f"echo x > {folder}/repository/a.pom", f"touch {folder}/new", f"rm {folder}/repository/a.pom",
+                        f"cat {folder}/link", f"ls {self.root}"):
+            with self.subTest(command):
+                self.assertNotEqual(run(command).returncode, 0)
 
     def test_a_run_reports_through_the_inbox_like_a_session(self):
         self.flag("yaz")
@@ -413,12 +1068,18 @@ class RunTest(Base):
         self.assertTrue(any(c["args"][:3] == ["--bg", "--name", records.load(self.durum, name)[names.RECORD_KEYS.SESSION]]
                             for c in self.fake.calls()))
 
-    def test_go_limit_hands_the_job_to_claude_under_the_same_session(self):
+    def test_go_limit_waits_for_the_owner_then_goes_to_claude_under_the_same_session(self):
         self.flag("golimit")
         name = self.start()
         rec = self.wait(name)
         self.assertEqual((rec[names.RECORD_KEYS.EXTERNAL_STATE], rec[names.RECORD_KEYS.EXTERNAL_FALLBACK][:17]), (dis.GERI_DONUS, "provider.go-limit"))
-        self.assertEqual(self.inbox(), [])  # no report: the job does not wait, it goes to Claude
+        self.assertEqual(self.inbox(), [])  # no report
+        self.po.check_dis_kodlayici()  # Claude would leave the sandbox: the owner is asked, nothing starts
+        self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.EXTERNAL_STATE], dis.SORULDU)
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
+        self.assertFalse([c for c in self.fake.calls() if c["args"][:1] == ["--bg"]])
+        self.assertEqual(sum("klasöre bir şey yazmadı" in q["text"] for q in self.ceo.queue()), 1)
+        self.cli("devam", name)
         self.po.check_dis_kodlayici()
         rec = records.load(self.durum, name)
         self.assertEqual(rec[names.RECORD_KEYS.EXTERNAL_STATE], dis.CLAUDE)
@@ -553,14 +1214,20 @@ class RunTest(Base):
         self.assertEqual(dis.sonuc(self.durum, name, 1)["metin"], "gerçek")
         self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.EXTERNAL_TOKENS], "5000")
 
-    def test_no_opencode_starts_a_claude_job_at_once(self):
+    def test_no_opencode_asks_the_owner_and_keeps_the_task(self):
         self.cfg["opencode_bin"] = os.path.join(self.base, "yok")
         os.environ[dis.OPENCODE_ENV] = os.path.join(self.base, "yok")
         name = self.add()[names.OUTPUT_KEYS.JOB]
         out = self.cli("baslat", name)
-        self.assertNotEqual(out[names.RECORD_KEYS.SHORT_ID], "dis")
-        self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.EXTERNAL_STATE], dis.CLAUDE)
+        self.assertEqual((out[names.RECORD_KEYS.SHORT_ID], out["waits_for_owner"]), ("-", "opencode bulunamadı"))
+        self.po.check_dis_kodlayici()
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
         self.assertIn("opencode bulunamadı", jobs.load(self.vault, name).body)
+        self.assertEqual([c for c in self.fake.calls() if c["args"][:1] == ["--bg"]], [])
+        self.cli("devam", name)
+        self.po.check_dis_kodlayici()
+        self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.EXTERNAL_STATE], dis.CLAUDE)
+        self.assertIn("Bir modül yaz.", self.fake.calls()[-1]["args"][-1])
         self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.RUNNER], "claude")
         self.assertEqual(self.calls(), [])
 
@@ -698,6 +1365,114 @@ class SandboxCanaryTest(unittest.TestCase):
         return subprocess.run(["/usr/bin/sandbox-exec", "-p", prof, "/bin/bash", "-c", command], cwd=self.job,
                               env=dis.ortam(self.job, self.parts), capture_output=True, text=True, timeout=30)
 
+    def test_model_tunnel_accepts_only_configured_host_and_port(self):
+        import socket
+        from unittest.mock import patch
+        upstream, peer = socket.socketpair()
+        peer.settimeout(3)
+        with upstream, peer, patch.object(dis, "_model_socket", return_value=upstream) as dial, \
+                dis.model_proxy("model.example") as port:
+            for target in ("other.example:443", "model.example:80", "model.example.extra:443", "127.0.0.1:8800"):
+                with socket.create_connection(("127.0.0.1", port), timeout=3) as client:
+                    client.sendall(f"CONNECT {target} HTTP/1.1\r\n\r\n".encode())
+                    self.assertIn(b"403", client.recv(512))
+            dial.assert_not_called()
+            with socket.create_connection(("127.0.0.1", port), timeout=3) as client:
+                client.sendall(b"CONNECT model.example:443 HTTP/1.1\r\n\r\n")
+                self.assertIn(b"200", client.recv(512))
+                client.sendall(b"hello")
+                self.assertEqual(peer.recv(5), b"hello")
+                peer.sendall(b"world")
+                self.assertEqual(client.recv(5), b"world")
+            dial.assert_called_once_with("model.example")
+        with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 443))]):
+            with self.assertRaisesRegex(OSError, "public"):
+                dis._model_socket("model.example")
+
+    def test_private_server_can_bind_only_its_own_port(self):
+        port = dis.free_port()
+        profile = dis.sandbox_profili(self.job, {}, self.alan, home=self.home, isolated=True, port=port)
+        def bind(target):
+            return subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, "/usr/bin/python3", "-I", "-c",
+                                   f"import socket; s=socket.socket(); s.bind(('127.0.0.1',{target})); s.listen()"],
+                                  cwd=self.job, env=dis.ortam(self.job, self.parts, isolated=True),
+                                  capture_output=True, text=True, timeout=10)
+        allowed = bind(port)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        self.assertNotEqual(bind(dis.free_port((port,))).returncode, 0)
+
+    def test_a_check_with_local_ports_reaches_only_its_own(self):
+        import socket
+        held = []
+        for family, kind, address in ((socket.AF_INET, socket.SOCK_STREAM, "127.0.0.1"), (socket.AF_INET6, socket.SOCK_STREAM, "::1"),
+                                      (socket.AF_INET, socket.SOCK_DGRAM, "127.0.0.1"), (socket.AF_INET, socket.SOCK_STREAM, "")):
+            s = socket.socket(family, kind)
+            self.addCleanup(s.close)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind((address, 0))
+            held.append(s.getsockname()[1])
+        closed = dis.kapali_portlar()
+        self.assertLessEqual({8800, 8819, 8820, 8899, self.port, *held}, closed)
+        with dis.model_proxy("model.example") as tunnel:
+            self.assertIn(tunnel, dis.TUNNEL_PORTS)
+        self.assertLess(len(closed), 20000)
+        own = ("import socket; s=socket.socket(); s.bind(('',0)); s.listen(); "
+               "socket.create_connection(('localhost', s.getsockname()[1]), 3); print('own')")
+
+        def run(command, kapali):
+            prof = dis.sandbox_profili(self.job, {}, self.alan, home=self.home, isolated=True, kapali=kapali)
+            return subprocess.run(["/usr/bin/sandbox-exec", "-p", prof, "/bin/bash", "-c", command], cwd=self.job,
+                                  env=dis.ortam(self.job, self.parts, isolated=True), capture_output=True, text=True,
+                                  timeout=30)
+        python = f'/usr/bin/python3 -I -c "{own}"'
+        self.assertEqual(run(python, closed).stdout.strip(), "own")
+        self.assertNotEqual(run(python, None).returncode, 0)
+        for family, address, port in (("AF_INET6", "::1", held[0]), ("AF_INET", "127.0.0.1", held[3]),
+                                      ("AF_INET", "127.0.0.1", 8819), ("AF_INET6", "::1", 8819)):
+            with self.subTest(address=address, port=port):  # it never answers in another program's place
+                bind = (f"import socket; s=socket.socket(socket.{family}); "
+                        f"s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('{address}',{port}))")
+                self.assertIn("not permitted", run(f'/usr/bin/python3 -I -c "{bind}"', closed).stderr)
+        for target in (f"127.0.0.1/{self.port}", f"localhost/{self.port}", "127.0.0.1/8800", "1.1.1.1/443"):
+            with self.subTest(target):
+                self.assertIn("not permitted", run(f"exec 3<>/dev/tcp/{target}", closed).stderr)
+        self.assertNotEqual(run(f"/usr/bin/nc -U -w 2 {self.sock_path} </dev/null", closed).returncode, 0)
+
+    def test_isolated_check_and_children_are_offline(self):
+        cfg = {"projects": {"alistirma": {"path": self.job, "isolation": {"model_host": "model.example"}}},
+               "vault_folder": os.path.join(self.home, "vault", "Office")}
+        os.makedirs(os.path.join(self.home, "Dev", "other"))
+        os.makedirs(cfg["vault_folder"])
+        os.makedirs(os.path.join(self.home, "office", "state"))
+        from unittest.mock import patch
+        with patch.dict(os.environ, {dis.WORK_ROOT_ENV: os.path.dirname(self.alan),
+                                     dis.SANDBOX_ENV: "/bin/false", "PRIVATE_VALUE": "hidden"}):
+            shell, env = dis.kontrol_kabugu(cfg, "2026-11-27-100000-alistirma.md", self.job, "alistirma")
+        self.assertEqual(shell[0], "/usr/bin/sandbox-exec")
+        self.assertNotIn("PRIVATE_VALUE", env)
+        self.assertNotIn("OPENCODE_API_KEY", env)
+
+        def run(command):
+            return subprocess.run(shell + [command], cwd=self.job, env=env, capture_output=True, text=True, timeout=10)
+
+        built = run('echo "print(6 * 7)" > app.py && /usr/bin/python3 -I app.py')
+        self.assertEqual((built.returncode, built.stdout.strip()), (0, "42"), built.stderr)
+        check = kontrol.run_command("/usr/bin/python3 -I app.py", self.job, 15, shell=shell, env=env)
+        self.assertEqual(check.exit_code, 0, check.output)
+        self.assertIn("42", check.output)
+        for folder in ("Dev/other", "vault/Office", "office/state"):
+            path = os.path.join(self.home, folder, "private.txt")
+            with open(path, "w") as f:
+                f.write("private")
+            self.assertNotEqual(run(f"/bin/sh -c 'cat {path}'").returncode, 0)
+            self.assertNotEqual(run(f"/bin/sh -c 'echo changed > {path}'").returncode, 0)
+        connect = f"/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/{self.port}'"
+        self.assertNotEqual(run(connect).returncode, 0)
+        prof = dis.sandbox_profili(self.job, cfg, self.alan, home=self.home, isolated=True, proxy_port=self.port)
+        allowed = subprocess.run(["/usr/bin/sandbox-exec", "-p", prof, "/bin/bash", "-c", connect],
+                                 cwd=self.job, env=env, capture_output=True, timeout=10)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
     def test_blocked(self):
         cases = {
             "unix socket": f"/usr/bin/nc -U -w 2 {self.sock_path} </dev/null",
@@ -725,8 +1500,95 @@ class SandboxCanaryTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertNotEqual(self.run_in(command).returncode, 0, name)
 
+    def test_the_projects_env_files_are_hidden_from_the_shell(self):
+        for name in (".env", ".env.local", "prod.env", "pkg/.env", ".env.example", "env.py"):
+            with open(os.path.join(self.job, name), "w") as f:
+                f.write("VALUE=1")
+        for name in (".env", ".ENV", ".env.local", "prod.env", "pkg/.env"):
+            for command in (f"cat {name}", f"mv {name} x.txt && cat x.txt", f"ln {name} y.txt && cat y.txt",
+                            f"ln -s {name} z.txt && cat z.txt; r=$?; rm -f z.txt; exit $r", f"echo x > {name}"):
+                with self.subTest(command):
+                    result = self.run_in(command)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("VALUE", result.stdout)
+        moved = self.run_in('mv pkg "$TMPDIR/m" && echo OUT; cat "$TMPDIR/m/.env"; '
+                            'echo CHANGED > "$TMPDIR/m/.env"; mv "$TMPDIR/m" pkg && echo BACK')
+        self.assertEqual(moved.stdout.split(), ["OUT", "BACK"], moved.stderr)  # both moves worked, nothing was read
+        self.assertNotIn("VALUE", moved.stdout)
+        with open(os.path.join(self.job, "pkg", ".env")) as f:
+            self.assertEqual(f.read(), "VALUE=1")
+        for name in (".env.example", "env.py"):
+            self.assertEqual(self.run_in(f"cat {name}").stdout, "VALUE=1")
+        self.assertEqual(self.run_in("echo NEW= >> .env.example").returncode, 0)
+        self.assertNotEqual(self.run_in("echo x > kabul/.env.example").returncode, 0)  # a protected path stays one
+        self.assertEqual(self.run_in('HOME="$TMPDIR" git status --short').returncode, 0)
+
+    def test_a_run_uses_a_socket_in_its_new_temp_folder_and_env_files_stay_hidden_there(self):
+        new = os.path.join(os.path.dirname(self.alan), "x.run-1")
+        os.makedirs(new)
+        parts = dis.alan_hazirla(self.alan, new)
+        with open(os.path.join(new, ".env"), "w") as f:
+            f.write("VALUE=1")
+        prof = dis.sandbox_profili(self.job, {}, self.alan, home=self.home, yeni=new)
+
+        def run(*argv):
+            return subprocess.run(["/usr/bin/sandbox-exec", "-p", prof, *argv], cwd=parts["tmp"],
+                                  env=dis.ortam(self.job, parts), capture_output=True, text=True, timeout=30)
+        code = "import socket; s = socket.socket(1); s.bind('s'); s.listen(); c = socket.socket(1); c.connect('s'); print('ok')"
+        self.assertEqual(run("/usr/bin/python3", "-I", "-c", code).stdout.strip(), "ok")
+        self.assertNotIn("VALUE", run("/bin/cat", os.path.join(new, ".env")).stdout)
+
+    def test_the_clipboard_and_launch_services_cannot_be_reached(self):
+        """A lookup of the service, not its use: the owner's clipboard is not read or changed and nothing is opened."""
+        look = ("import ctypes, sys; c = ctypes.CDLL(None); p = ctypes.c_uint(); "
+                "print(c.bootstrap_look_up(ctypes.c_uint.in_dll(c, 'bootstrap_port'), sys.argv[1].encode(), "
+                "ctypes.byref(p)))")
+        for service in ("com.apple.pasteboard.1", "com.apple.coreservices.launchservicesd"):
+            with self.subTest(service):
+                argv = ["/usr/bin/python3", "-I", "-c", look, service]
+                outside = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+                self.assertEqual(outside.stdout.strip(), "0", outside.stderr)
+                inside = self.run_in(" ".join(shlex.quote(a) for a in argv))
+                self.assertEqual(inside.stdout.strip(), "1100", inside.stderr)  # BOOTSTRAP_NOT_PRIVILEGED
+
+    def test_the_keychain_cannot_be_read(self):
+        """A throwaway keychain inside the job's folder, so only the denied services stand in the way."""
+        keychain = os.path.join(self.job, "canary.keychain-db")
+
+        def security(*args):
+            return subprocess.run(["/usr/bin/security", *args], capture_output=True, text=True, timeout=30)
+        self.assertEqual(security("create-keychain", "-p", "x", keychain).returncode, 0)
+        self.addCleanup(security, "delete-keychain", keychain)
+        self.assertEqual(security("unlock-keychain", "-p", "x", keychain).returncode, 0)
+        self.assertEqual(security("add-generic-password", "-A", "-a", "a", "-s", "office-canary", "-w", "CANARY",
+                                  keychain).returncode, 0)
+        read = ["find-generic-password", "-s", "office-canary", "-w", keychain]
+        self.assertEqual(security(*read).stdout.strip(), "CANARY")
+        inside = self.run_in(" ".join(shlex.quote(a) for a in ["/usr/bin/security", *read]))
+        self.assertNotEqual(inside.returncode, 0)
+        self.assertNotIn("CANARY", inside.stdout + inside.stderr)
+        # the same profile without the denied services reads it: they are what protects it
+        from unittest.mock import patch
+        with patch.object(dis, "DENIED_SERVICES", ("com.example.none",)):
+            open_ = self.run_in(" ".join(shlex.quote(a) for a in ["/usr/bin/security", *read]))
+        self.assertEqual(open_.stdout.strip(), "CANARY", open_.stderr)
+
+    def test_an_apple_event_cannot_be_sent(self):
+        """The profile's own rule alone (with LaunchServices denied too, osascript only hangs). A read-only question;
+        without the rule macOS could ask the owner for permission, so there is no run without it."""
+        if subprocess.run(["/usr/bin/pgrep", "-x", "Finder"], capture_output=True).returncode != 0:
+            self.skipTest("Finder is not running")
+        rule = "(deny appleevent-send)"
+        self.assertIn(rule, dis.sandbox_profili(self.job, {}, self.alan, home=self.home))
+        result = subprocess.run(["/usr/bin/sandbox-exec", "-p", f"(version 1)(allow default){rule}",
+                                 "/usr/bin/osascript", "-e", 'tell application "Finder" to get name of startup disk'],
+                                capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("(-600)", result.stderr)  # the running Finder looks absent; a refused permission is -1743
+
     def test_allowed(self):
-        self.assertEqual(self.run_in("echo x > a.txt && cat a.txt && git status --short").returncode, 0)
+        result = self.run_in('echo x > a.txt && cat a.txt && HOME="$TMPDIR" git status --short')
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.run_in("sleep 30 & kill $!").returncode, 0)  # its own children: yes
         self.assertEqual(self.run_in(f"exec 3<>/dev/tcp/127.0.0.1/{self.port}", port=self.port).returncode, 0)
         r = self.run_in('f=$(mktemp "$TMPDIR/x.XXXX") && echo x > "$f" && echo "$f"')

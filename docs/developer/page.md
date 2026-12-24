@@ -5,6 +5,10 @@
 > [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
+**Roadmap items [08](../ROADMAP.md#08--improve-operational-visibility) · [15](../ROADMAP.md#15--assess-shared-use)**
+
+The proposed filters and shared-use assessment start from the current single-owner interface.
+
 ## The office page (for the owner)
 - Run: `python3 bin/server.py` → prints `Office: http://127.0.0.1:8800` (or the next free port up to 8819).
   Python standard library only; binds 127.0.0.1; `Ctrl+C` stops it.
@@ -216,7 +220,7 @@
 - **The right panel** (owner decision 2026-11-13) keeps only **"CEO soruyor"**: the pending decision cards and (step 4) the
   manager cards of `mudur_kararlari` ("<Unvan> bakıyor" / "Müdür kararı · <Unvan>" badge via `mudurKarti`, the
   manager's answer, only "Cevapla": the owner's answer replaces the manager's; see "Managers answer technical questions" in
-  `jobs.md`). The approval-backlog and "İletişim uyarısı" warnings are **two chips in the top bar** (`#onay-birikti`,
+  `jobs.md`). The list reaches down to the panel's bottom and scrolls inside itself (2026-12-22). The approval-backlog and "İletişim uyarısı" warnings are **two chips in the top bar** (`#onay-birikti`,
   `#po-warn`, next to the decision bell): hidden while there is nothing to say; a click opens the same detail text
   under the chip (`#…-detay`; Esc or a click outside closes it). With no question it collapses: `yanPanel` in `web/app.js` sets `html.yan-bos` (`--side-w: 0px`, the panel hidden) and calls
   `office.resize()`; `rightInset` in `web/scene.js` then leaves no room for it and the camera fit uses the full width
@@ -258,7 +262,12 @@
 - Tabs: **Ofis** (3D), **Kararlar**, **İşler** — a three-column board (Sıradakiler / Devam edenler / Bitenler, the 20
   newest finished; a workflow is one card with its steps and progress; each card: project, tier/model, status, budget
   and call bars, queue state, escalation mark; a click opens the job detail) from `state.board` (`state.board_hidden`
-  = finished jobs not sent); **Raporlar** — the
+  = finished jobs not sent). Four filters (state, project, who does it, elapsed time; `panoSuz`) and one line about the
+  matching jobs (`panoOzeti`: average queue wait = added → started, average elapsed time = started → finished or now, with any pause
+  of a reopened job, Claude usage, how many jobs lack
+  a recorded amount or token count) work on the jobs the board has: every open job and the newest finished ones. A workflow with a
+  matching step stays one whole card. Check pass rate, corrections and usage per worker over all jobs are on **Kalite**.
+  **Raporlar** — the
   group reports (`GET /api/raporlar` → `{raporlar: [{grup, baslik, proje, tur, surum, bitis, yazildi, toplam_usd,
   is_sayisi, sonuclar, dogrulanmis_is_basina_usd (= toplam_usd / dogrulanan), dogrulanan, ilk_tur_gecen,
   ilk_tur_olculen, yeniden_is, acik, fiyat_bilinmiyor (a Codex review: the total leaves it out), toplam_token,
@@ -300,6 +309,12 @@
   `sistem`, `yerlesik`, `acik_is_sayisi`, `guven` (Claude Code's folder trust: true / false / null) and `ipucu`
   (`cd <folder> && claude` when untrusted), `kurallar`) is read **only when the tab opens and after a save** — never
   from `renderAll`, so a state push never wipes a form being typed; a second click on the open tab does not reload it.
+  Three more sections, each with its own Kaydet: **Üyelikler ve çalışanlar** (`{islem: "calisanlar", …}`: the memberships with
+  each program's state from `GET /api/programlar`, the first and second choice, the takeover box, the external coder's
+  projects and the free reviewers' projects), **Sınırlar** (`{islem: "sinirlar", …}`: the four dispatcher limits) and
+  **Gizlilik** (`{islem: "gizlilik", …}`: the three `privacy` lists; a list that would close the notes folder, the office or
+  a registered project is refused; the notes folder is shown, not editable). Their parts are `web/calisanlar.js`, shared
+  with the first start's setup page (`web/setup.js`, "The first start" in `server.md`).
   Sections: **Genel** (the language select "Dil / Language" — see Language above —; the NPC chat switch — "NPC sohbeti" checkbox + "Saatte en çok N soru", its own Kaydet →
   `{islem: "genel", npc_sohbet: {acik, saatlik_sinir}}`, `npcSohbetGovdesi` in web/ayarlar.js; bin/npc_sohbet.py
   `dogrula` checks it again —; Ofis adı and Senin adın — the owner's name, office.json `owner_name`, plan "2. Aşama" — + one Kaydet → `{islem: "genel", ofis_adi, sahip_adi}`; `genelGovdesi` / `sahipAdiHatasi` in web/ayarlar.js, an error under its own field; `/api/state.sahip` names the owner in every page text through web/ofis-davranis.js `sahipAyarla`, and `<span class="sahip-in">` in index.html gets the genitive form) and **Projeler**: one card per project (colour
@@ -340,6 +355,35 @@
   `calisiyor`, `hazir` or `bilinmiyor` (`bin/model_durum.py`). `sahne: {ogle, saat_dilimi}` from office.json
   `office_scene` (default `12:00-13:00`, `Europe/Istanbul`; the page decides lunch in that zone). `sistem:
   {seviye, oneri, domain_sorunu}` or null (the Sunucu odası's lights, `bin/sistem.py ozet` from its cache).
+
+### Finding the job behind a card
+
+Open the linked job note and use its filename to [trace the job](../OFFICE-1.0.md#trace-one-job).
+A workflow can contain several jobs with similar titles. Match the step and group before comparing costs
+or deciding which Check the card describes.
+
+### Checking a workflow from a card
+
+Use the job note filename with [the status command](jobs.md#job-history) to trace related steps.
+Match the approval card to the approval step. A completed coding card can coexist with a pending
+owner decision, as the [pilot timelines](../OFFICE-1.0.md#pilot-outcomes) illustrate.
+
+### Recovery cards
+
+The Decisions list in `/api/state` exposes recovery questions through the existing CEO question format.
+The question identifies the job and the uncertainty. Option A requests inspection and a report.
+Option B asks the CEO to wait. The answer goes to the CEO without sending a command to the worker.
+
+The server derives the note name from the job and interruption. A second scan reuses that note,
+including an answer already recorded on it. A [workflow approval](review.md#approval-after-restart)
+is a separate decision. Answering a recovery question cannot approve the change.
+
+### Reading acceptance results
+
+The progress line uses the existing Check stage for both the command and any independent cases.
+Open the job note for the failed case number. On a successful workflow, the approval card shows
+the [saved result](review.md) in the testing section. A count of `2/2` means two supplied cases passed.
+The owner still decides whether to approve the change.
 
 ## The job's progress line ("yol çizgisi", owner decision 2026-11-14)
 - **What.** Every job shows its stage as a line of steps: CEO aldı → `<unvan>` aldı → `<oda>` çalışıyor →

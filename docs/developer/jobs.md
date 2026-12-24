@@ -5,6 +5,10 @@
 > [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
+**Roadmap items [05](../ROADMAP.md#05--unify-model-execution) · [06](../ROADMAP.md#06--plan-shared-budgets-and-api-credit-tests) · [07](../ROADMAP.md#07--preserve-history-across-upgrades)**
+
+The proposed storage work preserves the existing no-expiry policy for history.
+
 ## Jobs (iş notları)
 Every piece of project work is a job note in `Office/Jobs/`. The folder follows the status:
 | Folder | `status` |
@@ -45,9 +49,10 @@ does, how it delivers, the jobs at work and the decisions open — so the brief 
   `--depends-on` and `--hold` but respects the running limits and refuses with a clear message when one is full). It
   starts the project session with the job's model, moves it to Active and records the session name, working
   folder and base commit. Never `claude --bg` by hand; `bin/launch.py <project> "<task>"` still exists as a one-step
-  `add` + `start` (without the limits). If it answers `launch unconfirmed`, claude timed out: the job stays
-  `starting` (the session may be running — check `claude agents`); do not start it again, its report still
-  counts.
+  `add` + `start` (without the limits). If it answers `launch unconfirmed`, keep the job in `starting`.
+  The active scan checks the session name, working directory and any known ID prefix. One matching
+  background session reported as busy, idle or waiting restores `running`. The same transcript supplies
+  the usage counts. A missing or ambiguous match never authorizes another launch. The worker can still report.
 - `python3 bin/office.py release <job>` → releases a job added with `--hold` (only after the owner said so).
   `python3 bin/office.py depends <job> --remove <dependency>` → drops one dependency of a queued job (only after the owner
   decided, e.g. when the dependency got stuck).
@@ -116,21 +121,25 @@ in the list is **not** forbidden and raises no warning: when the trusted brief h
 gets `launch.DOSYA_CONTRACT` (start and every resume, `launch.has_files`), asking the done report for a section
 "Files not in the list" — each such file with a one-line reason.
 
-**Check is a shell command the server runs** — not prose. When the project reports `done`, the server runs it
-with `/bin/bash -lc` in the job's working folder (timeout `check_timeout_s` in `office.json`, default 900 s) and
-only its exit code 0 proves the job done. Write one exact, self-contained command that exits non-zero on failure
+**Check is a shell command the server runs** in the job's working folder when the project reports `done`.
+The default shell is `/bin/bash -lc`. Pilot projects use sandboxed `/bin/bash -c`.
+The command must exit with code 0. For [pinned acceptance jobs](acceptance.md), every case must then pass
+and the server must save the evidence. The command and cases share `check_timeout_s` (default 900 s).
+
+Write one exact, self-contained command that exits non-zero on failure
 (e.g. `./gradlew test --tests 'Login*'`, `flutter test test/login_test.dart`, `pytest -q tests/test_reset.py`); no
 interactive steps, nothing that needs a simulator or a person. **The Check must fail when the Goal is not met**:
 it checks the job's actual result, never only that the folder is a repository. This holds for `easy` jobs too: e.g.
 `test -s rapor.md && grep -q '<beklenen ifade>' rapor.md` for a report it was asked to write, or the very test command it was asked
 to run; never a command that always passes (`true`, `git status`, `git rev-parse …`, `echo …`, `… || true`) — `add`
-warns about one, and refuses one on a `code` job. A criterion that cannot be run goes into **Goal**, not into Check. A `code` job without a Check is refused ("kod işi kontrolsüz başlatılamaz"); for other tiers leave
-Check empty when there is nothing to run (the job then finishes on the project's report, recorded as "kontrol
+warns about one, and refuses one on a `code` job. A criterion that cannot be run goes into **Goal**, not into Check. A `code` job without a Check is refused ("kod işi kontrolsüz başlatılamaz").
+On other tiers, leave Check empty only when no suite is required and there is nothing to run (the job then finishes on the project's report, recorded as "kontrol
 yok"). `add` stores the command also in `state/checks/<job>.json`: that copy is the one the server trusts and
 runs; the Check in the vault note is for reading only. It also stores the whole brief (title, sections, grup) in
 `state/checks/briefs/<job>.json`: an escalated job is built only from that copy, never from the note. A Check is fixed when the job is added; its sha256 is kept
 on the note (`check_digest`) and on the server record, and a trusted copy whose digest differs is not run (the job
-becomes `stuck`).
+becomes `stuck`). A job whose record has a digest but whose trusted copy is missing or unreadable also becomes
+`stuck` on every tier: it never closes as "no Check".
 
 **The server record.** `add` / `start` / `budget` also keep the job's server-owned record
 `state/jobs/<job>.json`: tier, model, effort, permission mode, budget, call limit, session name, short id, working
@@ -357,7 +366,11 @@ line; textContent only, the `[[…]]` becomes an Obsidian link (`notKlasoru`: `*
 Projects never message the CEO directly and the CEO never messages them; the server is the post office.
 - A project session reports with `office.py report` (done / stuck / question; the text through a quoted heredoc on
   stdin). The server accepts a report only from the job's own session **and** working folder; anything else goes to
-  `state/inbox/reddedilen/`. It then updates the job note itself (Result, `status`, `finished`; the project's text is
+  `state/inbox/reddedilen/`. A report counts only for the attempt that wrote it: one written before the job was
+  cancelled, escalated, resumed or sent back by a failed Check or a review goes to `state/inbox/late/` with a log line
+  and no notice (`attempt_since` on the server record). While the message that sends the job back is undelivered the
+  report waits in the inbox; if that message is given up, the report counts. If the
+  message's delivery timed out, the report goes to `reddedilen/` instead, so the page shows it. It then updates the job note itself (Result, `status`, `finished`; the project's text is
   quoted with `> `) and sends you one `[Office · system]` notice. The job lifecycle's notices follow office.json `language`
   (the owner, 2026-11-19: "işi bitti"/"job finished", "işi takıldı"/"job stuck", "işi durduruldu", "bir üst katmana
   taşındı", the workflow and dispatcher notices, a manager's answer — bin/postoffice.py, kontrol.py, akis.py, mudur.py,
@@ -378,6 +391,10 @@ Projects never message the CEO directly and the CEO never messages them; the ser
   restart): tell the owner plainly and ask what to do; never cancel without his answer. Messages to a session at a
   permission prompt (also to the CEO) stay queued, never delivered into it; the page shows "… bir izin sorusunda
   bekliyor; mesajlar kuyrukta".
+  When a subscription session has had no live process for ten minutes (`GONE_SECONDS`), its transcript is quiet and no
+  message waits for it, you get one notice ("işinin oturumu kapanmış", once per ended session, also across a server
+  restart). A session that died in the middle of a turn counts as quiet only after `channel.STALE_TURN_SECONDS`. The job stays `running`: a late report still
+  counts, and the office starts nothing again.
 - **A question** arrives as an `[Office · system]` notice naming a Decisions note the server **already wrote**
   (`status: pending`, `source_session`, `job`, `## Question`); the page shows it as a "CEO soruyor" card. Search
   `Office/Decisions/` for an earlier decision on the same topic and mention it with its link — but still ask the owner;
@@ -389,8 +406,12 @@ Projects never message the CEO directly and the CEO never messages them; the ser
   the server delivers answers in the order given (stopping and resuming that session with the job's model, effort,
   permission mode and contract). An answer for a job that is no longer running is never delivered (it goes to
   `state/outbox/reddedilen/`). Confirm to the owner in one line.
+- **After an interruption**, follow [the recovery rules](server.md#interrupted-jobs). A pending recovery question
+  uses the CEO question format. Its answer goes to the CEO and does not resume the worker.
 - **Proof (Check).** A project's `done` is a claim, not the proof. For a job with a Check the server sets it
-  `checking` (no notice yet) and runs the command itself. Exit 0 → `done`, the job note's Result gets a
+  `checking` and runs the command itself. Exit 0 starts the [independent cases](acceptance.md) when a suite
+  is pinned. The job stays in `checking` until those cases pass and the server saves their result. A missing
+  or changed suite blocks the job. After successful verification, the job becomes `done` and its Result gets a
   `### Check (evidence)` block (command, exit code, duration, end of the output) and you get one notice ("işi bitti …
   Kontrol geçti"). First failure → the job goes back to `running` and the session gets the failure as
   `[Office · check failed]` to fix it; you are not told. Second failure → the **escalation ladder** (see
@@ -400,11 +421,12 @@ Projects never message the CEO directly and the CEO never messages them; the ser
   Only call a job done when the proof is there; "kontrol yok" means the project's word only — say so to the owner.
   A `code` job is never closed on the project's word: if its trusted Check is missing, `done` makes it `stuck`
   ("Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı.") and you get a notice — tell the owner.
-- If the server is not running, reports wait in `state/inbox/` and answers in `state/outbox/`; nothing is lost and
-  everything is delivered when it starts again. A file that keeps failing is moved to `reddedilen/` after 20
-  attempts. Errors, rejected files and `sessiz` jobs show on the page as an "İletişim uyarısı" chip in the top bar
+- While the server is offline, queued reports wait in `state/inbox/` and answers in `state/outbox/`.
+  Processing resumes on startup. A file that keeps failing moves to `reddedilen/` after 20 attempts.
+  When [tracing a job](../OFFICE-1.0.md#trace-one-job), check for rejected files before assuming delivery. Errors, rejected files and `sessiz` jobs show on the page as an "İletişim uyarısı" chip in the top bar
   (the page never says "postane" and shows no folder paths: "Mesaj iletilemedi: …", "N proje raporu kabul
-  edilmedi", "N cevap projeye ulaştırılamadı").
+  edilmedi", "N cevap projeye ulaştırılamadı"). A rejected file is counted there for 7 days after it was rejected
+  (`REJECTED_SHOWN_S`); the file itself stays.
 - **Unrecognised launch line** (2026-11-13, claude 2.1.323): a `claude --bg` / `--bg --resume` that exits 0 counts as
   delivered even when its output is not a known launch line (`claude_cli.parse_launch`: "backgrounded" / "resumed" /
   "started" [+ "session"], optional ANSI codes and check mark, separators `·` `|` `-` `:`, a hex short id and a
@@ -517,6 +539,12 @@ starts; you are told when something needs a decision:
   the job stays `queued` instead of `failed`. The trust state is part of the start fingerprint: once the owner accepts
   the prompt the next pass starts the job. Open a `ask` card asking him to run `claude` once in that folder. The
   morning summary names jobs that never started ("başlatılamayan N: …").
+- **Claude not installed** ("işi sırada bekliyor … Bu Mac'te `claude` komutu bulunamadı", 2026-12-24): `launch.check_claude`
+  refuses before anything is recorded, so the job stays `queued`; whether `claude` is found is part of the start
+  fingerprint, so the job starts by itself once it is installed. The server also looks in `~/.local/bin`
+  (`autostart.local_programs`; `office.py` and `autostart.py` too). A missing `~/.claude.json` (Claude has never run
+  here) counts as an untrusted folder. Neither holds back an external coder job, or an API credit job the credit can
+  take (`launch._needs_claude`).
 - **Approval backlog** ("Onay bekleyen N kart var … yeni kod işlerini ve yeni akışları başlatmıyor"): while
   `max_pending_approvals` (office.json, default 2) workflow approval cards wait for the owner (a card he answered still counts
   until you run `answer`), the dispatcher starts no queued `code` job (a workflow's code step included) and no new
@@ -599,7 +627,8 @@ pilot project of the external coder in its sandbox). Then the card `kind: parall
 passed|gecmedi`; evidence: parts with their last passing Check, the combined Check's result and output tail,
 conflicts, diff stat, how to take it — `git merge --no-ff <branch>` / `--squash` as TEXT the owner runs —, the worktrees,
 usage) + one notice. Any error of the merge (git, the card, anything) → `durdu` (`birlestirme`) + one notice, never an
-automatic retry; the integration worktree is recorded in the state before it is made, so cleanup finds it. Merge card
+automatic retry; the integration worktree is recorded in the state before it is made, so cleanup finds it. An office that
+stopped during the combined Check does not repeat it: `durdu` too, and `… retry` runs a new attempt. Merge card
 yes / A → `done` (copies stay); B → `done` and the engine removes this group's worktrees + notice; anything else →
 `ceo`. A card answer is A or B only when it is exactly the letter or the whole option line (`_choice`); an answer that
 adds a condition goes to the CEO.
@@ -654,7 +683,8 @@ keeps `quota_resume` {count, times, keys, asked, manual}; the İşler card shows
 (HH:MM)".
 
 ## Escalation (two failed Checks)
-When a job's Check fails twice, the server reopens it one tier up the ladder (`office.json` `ladder`, default
+External coder jobs stop for the owner's decision after two failed attempts, including failures of
+independent acceptance cases. For eligible jobs the server reopens the work one tier up the ladder (`office.json` `ladder`, default
 `easy → general → code → planning`) as a NEW job in a fresh session (the old session is never resumed): the same brief
 taken from the server's trusted copy (never from the note), a `### Previous attempt` section with the failed outputs
 (introduced as data, not instructions), `escalated_from` = the old job, `escalation_count` + 1, the same `group`,
@@ -787,6 +817,66 @@ add exactly that line to the project's `REVIEW.md`, creating the file if needed;
 REVIEW.md`). Never edit a project's REVIEW.md yourself. The reviewers read it only once it is committed (they read the
 base commit's version), and committing stays the owner's decision.
 
+## Job history
+
+`python3 bin/office.py status <job>` accepts the note filename with or without `.md`. Without an argument
+the command still prints the table. The JSON reader matches workflow membership in both the server
+record and workflow state. An unrelated job in the same project stays separate.
+
+- `job` is the first 24 hex characters of the SHA-256 digest of the canonical note filename.
+  It permits correlation. A person who knows the filename can derive it.
+- `events` are ordered by observation time (`at`, UTC). `completed` records the original local Check
+  completion time when available. A recovered Check can have a later observation time.
+- `starting`, `running` and review events identify model families. Unknown model labels are grouped
+  as `other`. External workers are grouped as `external`. Check events can include attempt, review
+  round and acceptance counts. Review verdicts and owner decisions are distinct events.
+- `calls` and `spent_usd` are cumulative snapshots for the individual job. Absent values are unknown.
+  The final Scorecard pass can append a usage snapshot after closure.
+- `missing` lists references with no history. A malformed or linked history file causes a read refusal.
+
+In the [declined pilot](../OFFICE-1.0.md#pilot-outcomes), the coding step records `done` before
+`review_approved`, `approval_requested` and `not_approved`. Group rows by their own `job` reference
+when checking which step finished. The top-level `job` identifies the requested note.
+
+The writer uses the office lock and atomic replacement of `state/history/<reference>.json`.
+It stores fixed event types and selected numeric values. It excludes raw commands, output, paths, note
+bodies and decision text. The history is diagnostic. A write failure logs the exception class and
+does not relaunch a worker. There is no automatic expiry or backfill. Keep the directory with job
+state. Use the [underlying evidence](../OFFICE-1.0.md#trace-one-job) when records disagree.
+
+### Format versions
+
+A history file without a `schema` key is version 1, the only version so far. Office v1.0.0 writes and reads the same
+shape, so an upgrade converts nothing and going back needs no step. A change that v1 readers would refuse (a new event
+name or field) must write `"schema": 2` and bring its own way back. This reader refuses any file with a `schema` key as
+"written by a newer office version" and never writes over it; the job itself goes on, its later events are missing.
+
+### Size and archives
+
+Measured on 23 December 2026: four files, 583 bytes on average, 863 at most, at about 60 jobs a month. Even at 2 KB per
+job that is under 2 MB a year, so there is no size warning, no archive command and no deletion. Look again when
+`du -sh state/history` passes 100 MB.
+
+To keep a copy, or to move old files out by hand:
+
+```sh
+tar -czf history-2026.tar.gz -C state history      # a lossless copy
+tar -tzf history-2026.tar.gz                       # check it before removing anything
+tar -xzkf history-2026.tar.gz -C state             # put files back; -k never overwrites a newer one
+```
+
+A job whose file is away appears under `missing` in `status <job>`; with the file back the timeline is the same as before.
+The archive holds references, not names: find a job's file with `status <job>`, which prints its reference. That needs
+the job's own server record, so archive only the history folder.
+
+### Why there is no hash chain
+
+A chain (each event carrying the digest of the one before) would show an accidental edit or a lost line in the middle.
+It would not show a deliberate change: every process of the same macOS user can rewrite the whole chain, and cutting the
+newest events off leaves a valid shorter one. Detecting that needs the latest digest kept where the office cannot write,
+such as a signed timestamp or another machine. No decision reads this history, so the chain is not built. Consider it
+together with an outside anchor if the history ever has to prove something to a third party.
+
 ## Scorecard (Karne)
 The server writes the scorecard itself; you never write or edit it. When a job finishes (done, stuck, failed,
 cancelled) it writes one row per job to `Office/Scorecard/Records-YYYY-MM.md` (tier, model, effort, whether the Check passed
@@ -815,17 +905,48 @@ from before the flag (one-time, idempotent; only finished jobs, never a model-pi
 all its own rows; project sessions are denied it). A record without the key is a real job: the note never decides. Do not edit `Records-*.md`, `Scorecard-Summary.md`, `Corrections-*.md`, `Reviewers.md`, `Reports/`, `Projects/` or `Summaries/` (all server-generated; you only read them).
 
 ## The external coder (Dış kodlayıcı, owner decisions 2026-11-27)
-`bin/dis_kodlayici.py`. A job can be done by an OpenCode Go model instead of a Claude session, so the Scorecard can compare
+
+[Independent acceptance tests](acceptance.md) require an external coder and an offline Check for standalone jobs and workflow code steps. Pinned jobs cannot fall back to Claude.
+
+[Project isolation](security.md#optional-project-isolation) overrides the fallback and workflow rules below.
+An isolated project accepts standalone external coder jobs only. Its Checks run offline.
+
+`bin/dis_kodlayici.py`. A job can be done by Codex or an OpenCode Go model instead of a Claude session, so the Scorecard can compare
 it with Claude jobs of the same tier. The owner's decisions: (1) only in the projects office.json allows — the pilot is
 `alistirma`; no real project gets it until the owner approves going wider through the model card path (proposal →
-pilot → his yes; nothing here is a shortcut around it); (2) when Go's monthly limit is reached, or opencode cannot start
-for quota / auth / a missing binary, the job does not wait: it starts as a normal Claude job, with a line in its note;
-(3) the page and the notes call the worker "Dış kodlayıcı (<model>)".
+pilot → his yes; nothing here is a shortcut around it) — since 2026-12-23 the owner ticks the projects himself (below);
+(2) when the provider's limit is reached, or its program cannot start for quota / auth / a missing binary, the job stops and
+the owner is asked (2026-12-22), unless he allowed the handover once for all (below): a Claude session leaves the sandbox
+and is another payer ([the handover rule](runners.md#handover)); (3) the page and the notes call the worker
+"Dış kodlayıcı (<model>)".
+
+### First and second choice
+
+The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Settings › Üyelikler ve çalışanlar write it):
+
+| `role` | `takeover` | Effect in the listed projects and tiers |
+|---|---|---|
+| `second` | `ask` (the defaults) | the external coder works only when a job asks for it (`--external-coder`) |
+| `second` | `auto` | also: a queued job whose Claude model and backup model are both on quota becomes the external coder's (`dispatcher._to_second`, `dis_kodlayici.yedek`). Not for workflow steps, parallel parts, an explicit `--model`, `external_coder: false`, an API credit job or a pilot's job; not within an hour of a run that hit a limit or could not begin; not for Codex logged in with an API key (real money per token). A job it cannot begin goes back to the queue ([runners.md](runners.md)) |
+| `first` | `ask` | `add`, `workflow` (the code step), `parallel request` and schedules give it the job without being asked (`ilk_secenek`); `external_coder: false` in the brief keeps Claude. When it cannot work, the owner is asked |
+| `first` | `auto` | the same, and Claude takes over by itself when it cannot work and has written nothing. Once it has used a tool, the owner is asked |
+
+- One of the two choices is always Claude: the CEO, planning and the referee run on it.
+- `memberships.<codex|opencode_go>: false` refuses that program everywhere, also as a reviewer (codex).
+- The `model` names the program: `codex/default` (the model Codex picks for the account) or `codex/<model>`, else an
+  OpenCode id. A job keeps the model it was added with.
+- Codex differs in the run itself (`bin/codex_runner.py`): `codex exec --json`, no server of its own, its own sandbox with
+  the office's profile ([security.md](security.md#codex-as-the-external-coder)), its thread id for `resume`. Requests, reports,
+  the cap, messages, handover, crash safety and stopping are the shared path described below. Its token count is known
+  only when a run ends, so `job_tokens` stops the next run, not the current one; the time limit stops the current one.
+
 - **Config** (`office.json`, off when missing): `"external_coder": {"enabled": true, "projects": ["alistirma"], "model":
   "opencode-go/kimi-k3", "tiers": ["easy", "general", "code"], "timeout_s": 1800, "protected_paths":
   {"alistirma": ["kabul"]}}` (`ayarlar()`; tiers only easy / general / code; the timeout 60–7200 s, default 1800;
+  `job_timeout_s` = all runs of a job together, default three times `timeout_s`; `job_tokens` likewise, default
+  2,000,000;
   `protected_paths` = per project, folders it may never write, e.g. alistirma's fixed acceptance tests). The pilot is
-  off since the second review (2026-11-27); the owner switches it back on. `opencode_bin` as for the reviewers (else
+  off until the owner chooses an external coder on the page. `codex_bin` (else `$OFIS_CODEX_BIN`, `PATH`), `opencode_bin` as for the reviewers (else
   `$OFIS_OPENCODE_BIN`, `PATH`, `~/.opencode/bin/opencode`).
 - **Marking**: `office.py add --external-coder` (brief field `external_coder: true`), `workflow … --external-coder` (only the code
   step; plan and review steps stay Claude). `izin_reddi()` → REFUSED for a project or tier the config does not list,
@@ -842,9 +963,11 @@ for quota / auth / a missing binary, the job does not wait: it starts as a norma
   Claude session gets, then the task; also the resolved opencode path and the vault path, so the wrapper reads no
   office.json) and starts the wrapper `python3 -I bin/dis_kodlayici.py calistir <state> <job> <n>` detached in its own
   session (a server restart does not stop it). The record: `external_state calisiyor`, `external_pid`, `external_run`; the note
-  and record `short_id: dis`; the note `running`. Any reason not to start → `_dis_fallback` (record `external_state
-  claude`, `external_fallback`; note "Dış kodlayıcı (…) başlayamadı: …; iş Claude (…) ile başlatıldı.") and the usual
-  Claude start. A worktree start always falls back.
+  and record `short_id: dis`; the note `running`.
+  Codex: `hazirlik()` also asks `codex login status`; the request carries the codex path.
+  Any reason not to start → nothing runs. A fault another runner would not cure fails the launch; otherwise the record
+  waits (`external_state geri_donus`, `external_fallback` = the reason; the task is kept in `gorev.json`), `start`
+  prints `waits_for_owner`, and the post office asks the owner (below). `--worktree` is refused.
 - **The run** (`calistir`): `sandbox-exec -p <sandbox_profili> /bin/bash -c RUN_SCRIPT …`: inside the sandbox it starts
   `opencode serve --hostname 127.0.0.1 --port <P>` (P from `free_port`, never the office page's; a per-run
   `OPENCODE_SERVER_PASSWORD`) and `opencode run --server http://127.0.0.1:<P> -m <model> --format json --title
@@ -866,21 +989,26 @@ for quota / auth / a missing binary, the job does not wait: it starts as a norma
   Check (the Check decides), else `stuck` — nothing is ever closed on its word that a Claude job's word would not
   close; a code job only on its passing Check. A timeout or another provider error → `stuck` with its last words.
 - **Messages to it** (a Check failure, review findings, the owner's / a manager's answer, `resume`): the outbox path
-  as for a Claude session; `PostOffice._dis_outbox` starts run n+1 with `-s <external_session>` and the message (plus a
+  as for a Claude session; `PostOffice._run_outbox` starts run n+1 with `-s <external_session>` and the message (plus a
   one-line reminder of the report form) once the previous run is over (`external_state bekliyor`); while a run goes it waits
   (no attempt counted). A message it cannot take (no opencode session id, opencode gone, the pilot switched off)
-  sets `external_state geri_donus`: the takeover below, and the message then reaches the Claude session. Announcements are
-  refused for it (the unexpired ones were in its first prompt).
+  sets `external_state geri_donus`: the owner is asked, and the message waits up to 7 days for whoever goes on. A run that may still be
+  going (`Belirsiz`) keeps its state and the message: never a second runner. Announcements are refused for it (the
+  unexpired ones were in its first prompt).
+- **Cap** (`_pay`, `_bekle`): a run gets what is left of the job's time and tokens; tokens are counted every 5 s from its
+  events (all of them, in bounded pieces). A run that ended by itself keeps its report also over the cap, but no next run
+  starts. At the cap the job is `stuck`; only the owner's `office.py resume` gives it a new share (`pay_once` in the
+  request), a failed Check or a review FIX does not.
 - **Checks in a pilot project** run in the same sandbox and environment (`dis_kodlayici.kontrol_kabugu`, from
   `kontrol.py`): every job's Check in a project listed in `external_coder.projects` — also a Claude job's, after a
   takeover and while the pilot is off (its code may still be in the folder); refused without `sandbox-exec`.
-- **Fallback after the start** (decision 2): `FALLBACK_ERRORS` (`provider.go-limit`, `quota`, `rate-limit`,
-  `budget-limit`, `model-budget-limit`, `free-limit`, `auth`, `no-route`), a start error, or a run with no event at
-  all → `external_state geri_donus` and no report. `PostOffice.check_dis_kodlayici` (every active check): when the
-  external coder never used a tool in the job (`arac_kullandi`; the folder holds none of its code) it calls
-  `launch.devral` at once; otherwise the job becomes `stuck`, `external_state devir_soruldu`, and the CEO gets "… işi
-  takıldı … klasörde onun yazdığı kod var …" (a Claude session would run that code with full rights): only the
-  owner's `office.py resume` hands it over (the resume message waits and reaches the Claude session). `launch.devral`: a
+- **Handover** applies only to jobs without project isolation or an acceptance pin; those stop with the refusal.
+  `FALLBACK_ERRORS` (`provider.go-limit`, `quota`, `rate-limit`, `budget-limit`, `model-budget-limit`, `free-limit`,
+  `auth`, `no-route`), a start error, or a run with no event at all → `external_state geri_donus` and no report.
+  `PostOffice.check_dis_kodlayici` (every active check) then makes the job `stuck`, `external_state devir_soruldu`, and the
+  CEO gets one notice: "… klasörde onun yazdığı kod var …" when it had used a tool, else "… klasöre bir şey yazmadı …".
+  Only the owner's `office.py resume` hands it over (waiting messages then reach the Claude session) — or, with
+  `role: first` and `takeover: auto`, the office itself while no tool was used. `launch.devral`: a
   background Claude session under the same session name in the same folder with the job's Claude
   model, effort and contract, the original task from `1.istek.json` and a "Dış kodlayıcıdan devralma" section (the
   reason; `git status` first when it had worked; the message of a run that failed at its start, quoted — never one
@@ -888,18 +1016,19 @@ for quota / auth / a missing binary, the job does not wait: it starts as a norma
   `external_state claude` before the launch (never two sessions), the note gets the fallback line. A refused takeover → the
   job `stuck` with one notice "… işi takıldı: … Dış kodlayıcı başlayamadı; iş Claude ile de başlatılamadı: …"; an
   unconfirmed launch stays running (its short id is resolved later as for any unconfirmed start). From then on the
-  job is a Claude job (metering, limits, silent check, Scorecard). Every job that went to Claude (also at the start) gets
+  job is a Claude job (metering, limits, silent check, Scorecard). Every job that went to Claude gets
   one notice "… işi Claude ile sürüyor …" (record key `dis-claude`).
 - **Crash safety** (`kurtar`): a result that was not applied is applied again (same message id: the post office
   applies a message once); a wrapper that is gone without a result (checked by pid and command line, after 60 s) gets
   a `stuck` result ("süreci yarıda kesildi"), written only when no result file exists (O_EXCL, under the lock).
 - **Stop**: `office.py cancel` / `finish` → `durdur()`: SIGTERM to the wrapper's process group (its handler kills
   opencode's group and writes a `durduruldu` result), then SIGKILL to both groups; the output says
-  `dis_kodlayici_durduruldu: true`.
+  `dis_kodlayici_durduruldu: true`. `yurutucu.stop` then stops a wrapper the record does not name, and a subscription
+  job's background session (`oturum_durdu`: false = not certain).
 - **What does not apply**: there is no Claude transcript, so the post office skips the job in the silent check, the
-  first-minute check, the metering, the dollar / call limits and the limit warning; the run's own timeout bounds it.
-- **Usage**: Go is a real-money subscription. The page and the Scorecard show its tokens apart ("Dış kodlayıcı
-  kullanımı (OpenCode Go, gerçek para)"), never summed with Claude usage; no dollars are recorded for it.
+  first-minute check, the metering, the dollar / call limits and the limit warning; the job's own cap bounds it.
+- **Usage**: the page and the Scorecard show its tokens apart ("Dış kodlayıcı kullanımı (OpenCode Go, gerçek para)" or
+  "… (Codex)"), never summed with Claude usage; no dollars are recorded for it.
 - **Scorecard**: the row's worker cell is "Dış kodlayıcı (<model>)" (`karne.worker`: an id with a `/`), Maliyet /
   Doğrulanmış maliyet / Token stay empty, Çağrı = its opencode steps, the new last column `Dış token` = its tokens
   (`karne.dis_model`; a job handed to Claude is a Claude row). Scorecard-Summary's project × tier × model table puts it next to the
@@ -910,11 +1039,13 @@ for quota / auth / a missing binary, the job does not wait: it starts as a norma
   group reports (`rapor.summarise`: no cost, not a verified job; "Dış kodlayıcı: N iş, X token" apart) and the
   end-of-day review leave its rows out of the Claude figures.
 - **Review**: a workflow whose code step the external coder wrote never gets a free reviewer of the same model family
-  (`akis.independent_panel`, `dis_kodlayici.familya`: "glm", "deepseek", "kimi", …; see `review.md`).
+  (`akis.independent_panel`, `dis_kodlayici.familya`: "glm", "deepseek", "kimi", …; see `review.md`). Codex's work is
+  never reviewed by Codex (family "gpt").
 - **Its own folders**: `~/.cache/ofis-dis-kodlayici/<job stem>/` (data — its own opencode database and sessions —,
-  cache, state, config, tmp; `$OFIS_DIS_ALAN_KOK` in tests), outside this office folder, kept across its runs (`-s`
-  needs the data). The shared `~/.local/share/opencode` is neither readable nor writable for it; `"snapshot": false`.
-- **Security**: see `security.md` "The external coder's sandbox".
+  cache, state; `$OFIS_DIS_ALAN_KOK` in tests), outside this office folder, kept across its runs (`-s` needs the data).
+  Config and tmp are new for each run (`<job stem>.run-*`); a Check has a new folder of its own (`<job stem>.check-*`).
+  The next run or Check of the job removes the older one. The shared `~/.local/share/opencode` is neither readable nor writable for it; `"snapshot": false`.
+- **Security**: see `security.md` "The external coder's sandbox" and "Codex as the external coder".
 
 ## The API credit (API kredisi, owner decisions 2026-12-07)
 
@@ -923,9 +1054,10 @@ Claude Code (the Agent SDK's bundled CLI) with the same contract, deny rules, se
 permission mode; only the payer differs. The money is **real**: shown apart from Claude usage everywhere.
 
 - **Config** (`office.json` `api_credit`): `enabled` (the switch), `default` (`subscription` | `api`, the default payer of a
-  new job; the only field the Ayarlar tab writes), `total_usd` (the credit bought), `expires` (its expiry),
+  new job), `total_usd` (the credit bought), `expires` (its expiry),
   `per_job_cap_usd` (an optional per-job cap; null = the job's budget), `python` (the SDK venv's interpreter),
-  `billing_url`. Missing or `enabled` not true = off: `--api-credit` is refused.
+  `billing_url`, and the office's `daily_limit_usd` / `weekly_limit_usd` / `monthly_limit_usd` (`limits_since` is written
+  with them; see `budgets.md`). Missing or `enabled` not true = off: `--api-credit` is refused.
 - **Choosing the payer**: `add` / `workflow` / `schedule add --api-credit` (brief field `api_credit: true`; `parallel
   request` file field too), else `default`. Escalation keeps the job's payer. Never with `--external-coder`. The page
   flips a queued job (`POST /api/is-kimlik`, refused once it started). The record's `billing` is the truth; the note's
@@ -937,7 +1069,7 @@ permission mode; only the payer differs. The money is **real**: shown apart from
 - **Runs**: `api_kredisi.baslat_calisma` writes `state/sdk/<job>/<n>.istek.json` (run 1 with a fixed `session_id`, so
   the meter finds the transcript at once; later runs `resume` it) and starts `bin/sdk_kosucu.py` detached in its own
   process group. A message for the job (an answer, `resume`) starts run n+1 when the previous run is over
-  (`postoffice._sdk_outbox`); announcements are carried by every run's contract instead. Metering, call/budget limits
+  (`postoffice._run_outbox`); announcements are carried by every run's contract instead. Metering, call/budget limits
   and the Check are unchanged (the transcript is a normal one).
 - **Ledger and estimate**: every run is booked once per (job, run) in `state/api_credit/defter.jsonl`, at the larger
   of the transcript meter's growth and the run's own cost from its ResultMessage. The CLI restores a resumed session's

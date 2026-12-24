@@ -96,7 +96,9 @@ from datetime import datetime
 import budget
 import denetci
 import dispatcher
+import durable
 import gitsafe
+import job_history
 import jobs
 import karne
 import kontrol
@@ -582,6 +584,25 @@ def _group_names(durum_dir):
     return sorted(found)
 
 
+def unusable(durum_dir, grup):
+    """True when the workflow has a state file that load_state() cannot use, for whatever reason."""
+    try:
+        path = os.path.join(_dir(durum_dir, grup), STATE_FILE)
+    except launch.Refused:
+        return False
+    return os.path.lexists(path) and load_state(durum_dir, grup) is None
+
+
+def damaged(durum_dir, grup):
+    """True when the workflow's state will stay unusable (see records.damaged)."""
+    return unusable(durum_dir, grup) and not durable.refused(os.path.join(_dir(durum_dir, grup), STATE_FILE)) and \
+        unusable(durum_dir, grup)
+
+
+def damaged_groups(durum_dir):
+    return {n: os.path.join(_dir(durum_dir, n), STATE_FILE) for n in _group_names(durum_dir) if damaged(durum_dir, n)}
+
+
 def list_states(durum_dir):
     group_names = _group_names(durum_dir)
     if not group_names:
@@ -599,6 +620,7 @@ def save_output(durum_dir, grup, file_name, text):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+            durable.sync(f)
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -812,13 +834,16 @@ def _new_id(durum_dir, project, now):
 
 
 def create(cfg, durum_dir, template, project, title, brief, total=None, now=None, template_dir=None, deneme=False,
-           uzmanlik_=None, dis_kodlayici=False, api_kredisi=False):
+           uzmanlik_=None, dis_kodlayici=None, api_kredisi=False):
     """`ofis.py akis`: validates everything first, then writes the workflow's step jobs and state under the job lock.
     Returns {grup, isler, deneme (probation), deneme_isi (self-test), butce_usd, paylar, sablon, uzmanlik (the kod
     step's)}. uzmanlik_: an explicit specialisation of the kod step. dis_kodlayici: the kod step goes to the external
-    coder (bin/dis_kodlayici.py; refused unless its config allows the project and the kod tier). Raises launch.Refused;
+    coder (bin/dis_kodlayici.py; refused unless its config allows the project and the kod tier); None = the owner's
+    first choice, unless the API credit was asked for. Raises launch.Refused;
     nothing is left behind on a refusal."""
     now = now or datetime.now()
+    if launch.isolated(cfg, project):
+        raise launch.Refused(launch.ISOLATION_REFUSAL)
     if uzmanlik_ not in (None, ""):
         try:
             uzmanlik.dogrula(uzmanlik_)
@@ -851,18 +876,21 @@ def create(cfg, durum_dir, template, project, title, brief, total=None, now=None
             api.kimlik_sec(cfg, api.API)
         except api.Hata as e:
             raise launch.Refused(str(e)) from None
+    kod_tier = next((s["katman"] for s in tpl["adimlar"] if s["tur"] == STEP.CODE), None) or launch.KOD_TIER
+    if dis_kodlayici is None and not api_kredisi and STEP.CODE in kinds:
+        import dis_kodlayici as dis
+        dis_kodlayici = dis.ilk_secenek(cfg, project, kod_tier)
     if dis_kodlayici:
         import dis_kodlayici as dis
         if STEP.CODE not in kinds:
             raise launch.Refused("the external coder takes a workflow's kod step; this template has none")
-        kod_tier = next((s["katman"] for s in tpl["adimlar"] if s["tur"] == STEP.CODE), None) or launch.KOD_TIER
         refusal = dis.izin_reddi(cfg, project, kod_tier)
         if refusal:
             raise launch.Refused(refusal)
     if STEP.CODE in kinds and not brief.get(B.CHECK):
         raise launch.Refused(f"{launch.NO_KONTROL}: bu akışın kod adımı için --kontrol gerekli")
-    if STEP.CODE in kinds and uyarilar.kontrol_reddi(launch.KOD_TIER, brief[B.CHECK]):
-        raise launch.Refused(uyarilar.kontrol_reddi(launch.KOD_TIER, brief[B.CHECK]))
+    if STEP.CODE in kinds and uyarilar.kontrol_reddi(launch.KOD_TIER, brief[B.CHECK], cfg):
+        raise launch.Refused(uyarilar.kontrol_reddi(launch.KOD_TIER, brief[B.CHECK], cfg))
     if brief.get(B.CHECK) and kontrol.forbidden_command(brief[B.CHECK]):
         raise launch.Refused("the Kontrol names a forbidden path (it is outside the office)")
     if total is None:
@@ -1376,6 +1404,8 @@ def start_step(cfg, durum_dir, job_name, claude_bin=None, now=None, suffix=None,
     incelemede (Codex) / karar-bekliyor (onay)."""
     job_name = jobs.check_name(job_name)
     state, index = _state_for(durum_dir, job_name)
+    if launch.isolated(cfg, state["proje"]):
+        raise launch.Refused(launch.ISOLATION_REFUSAL)
     reason = gate_reason(state, index, job_name)
     if reason:
         raise Waiting(reason)
@@ -1405,16 +1435,15 @@ def start_step(cfg, durum_dir, job_name, claude_bin=None, now=None, suffix=None,
 
 
 def independent_panel(durum_dir, state, panel):
-    """The review panel without the free reviewers of the external coder's model family (bin/dis_kodlayici.py
-    familya): a kod step written by an OpenCode model is never reviewed by the same model (the owner's rule,
-    2026-11-27)."""
+    """The review panel without the reviewers of the external coder's model family (bin/dis_kodlayici.py familya): a kod
+    step is never reviewed by the model that wrote it (the owner's rule, 2026-11-27), so Codex never reviews Codex."""
     import dis_kodlayici as dis
     kod = _step(state, STEP.CODE) if state else None
     families = {dis.familya(m) for m in (records.server_value(durum_dir, name, K.EXTERNAL_CODER)
                                          for name in (kod or {}).get("isler") or []) if m}
     if not families:
         return panel
-    return [r for r in panel if not (r.get("tur") in denetci.FREE_TYPES and dis.familya(r.get("model")) in families)]
+    return [r for r in panel if dis.familya("codex/" if r.get("tur") == "codex" else r.get("model")) not in families]
 
 
 def _plan_text(durum_dir, state):
@@ -1462,6 +1491,7 @@ def _begin_codex(cfg, durum_dir, job_name, gate, now):
         records.update(durum_dir, job_name, {K.WORKDIR: root, K.BASE_COMMIT: taban, K.PROJECT: state["proje"]})
         job = jobs.update(vault, job_name, status=S.IN_REVIEW, expect=(S.QUEUED,),
                           fields={K.STARTED: _stamp(now), K.BASE_COMMIT: taban, K.WORKDIR: root})
+    job_history.record(durum_dir, job_name, "review_started")
     return {"project": state["proje"], "name": "", "short_id": "", "path": root, "note": job.path, "is": job_name,
             "durum": "incelemede"}
 
@@ -1689,6 +1719,9 @@ def _tested_text(durum_dir, state, result, data, cfg="tr"):
                        sure=result["sure"], zaman=result["zaman"], deneme=result["deneme"]),
                  "", _fenced(result["komut"], cfg), "", dil.t("- Çıktının sonu:", cfg), "",
                  _fenced(result.get("cikti") or dil.t("(çıktı yok)", cfg), cfg), ""]
+        if result.get("acceptance"):
+            import acceptance
+            lines.insert(0, "- " + acceptance.summary(result["acceptance"], dil.kod(cfg)))
     else:
         lines = [dil.t("- Kontrol: sunucuda geçmiş bir Kontrol kaydı yok.", cfg)]
     review = _step(state, STEP.CODE_REVIEW)
@@ -1926,6 +1959,7 @@ def _open_approval(cfg, durum_dir, job_name, gate, now):
         state["onay_karti"] = name
         state["durum"] = AWAITING_APPROVAL
         save_state(durum_dir, state)  # before the job's status: _watch_approval finishes a job left sirada
+        job_history.record(durum_dir, job_name, "approval_requested")
         job = jobs.update(vault, job_name, status=S.AWAITING_DECISION, expect=(S.QUEUED,), add_decision=name,
                           fields={K.STARTED: _stamp(now)})
     return {"project": state["proje"], "name": "", "short_id": "", "path": "", "note": job.path, "is": job_name,
@@ -1959,6 +1993,7 @@ def answer_approval(cfg, durum_dir, note, meta, answer, now):
         except (OSError, ValueError, jobs.JobError):
             pass
     save_state(durum_dir, state)
+    job_history.record(durum_dir, job_name, "approved" if approved else "not_approved")
     return {"akis": state["grup"], "akis_sonuc": state["sonuc"], "is": job_name, "is_durumu": job.meta.get(K.STATUS)}
 
 
@@ -2095,6 +2130,11 @@ class Engine:
                     break
             if changed:
                 save_state(self.durum_dir, state)
+                for name in processed:
+                    verdict = state.get("kararlar", {}).get(name, {}).get("karar")
+                    if verdict:
+                        event = {OUTCOME_APPROVE: "review_approved", OUTCOME_FIX: "review_fix"}.get(verdict, "review_missing")
+                        job_history.record(self.durum_dir, name, event)
         return processed
 
     def _adopt_escalation(self, state, step):
@@ -2256,7 +2296,7 @@ class Engine:
         try:
             dispatcher.start_gate(self.cfg, self.durum_dir,
                                   worktree=not dispatcher.in_project_folder(self.cfg, self.durum_dir, job),
-                                  resume=True)(job)
+                                  resume=True, correction=True)(job)
         except dispatcher.LimitReached as e:
             self.last_error = f"akis {state['grup']}: bulgular bekliyor: {e}"
             return False
@@ -2467,6 +2507,10 @@ class DenetciHeyeti:
         if job is None:
             return
         job = records.trusted(self.durum_dir, job, self.log)
+        if launch.isolated(self.cfg, job.meta.get(K.PROJECT)):
+            jobs.update(self.vault, job_name, status=S.STUCK, append_result=launch.ISOLATION_REFUSAL,
+                        expect=(S.IN_REVIEW,))
+            return
         cwd, refusal = kontrol.working_folder(self.cfg, job)
         if refusal:
             return self._fallback(job_name, refusal)
@@ -2683,7 +2727,8 @@ class DenetciHeyeti:
                     res = self._result(spec, "hata", 0.0, hata=f"{type(e).__name__}: {e}"[:200])
                 done.put((r, res))
             r["start"] = time.monotonic()
-            threading.Thread(target=work, daemon=True, name=f"denetci-{r['spec']['ad']}").start()
+            r["thread"] = threading.Thread(target=work, daemon=True, name=f"denetci-{r['spec']['ad']}")
+            r["thread"].start()
 
         def mark():  # the page's marker only: a failed write never stops the round
             reviewer_names = [r["spec"]["ad"] for r in runners if r["result"] is None]
@@ -2774,6 +2819,12 @@ class DenetciHeyeti:
             for x in runners:  # never leave a reviewer running behind the panel (an exception above)
                 if x["result"] is None:
                     kill(x)
+            # SIGKILL is asynchronous. Let capture reap stopped children before removing
+            # their snapshot, with one shared deadline even if a worker is wedged.
+            deadline = time.monotonic() + 2
+            for x in runners:
+                if x["stopped"] and x.get("thread") and x["thread"].is_alive():
+                    x["thread"].join(timeout=max(0, deadline - time.monotonic()))
             denetci.clear_running(self.durum_dir)
         return [r["result"] for r in runners], flow
 

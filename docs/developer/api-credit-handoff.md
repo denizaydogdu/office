@@ -1,7 +1,28 @@
 # API credit (api_kredisi): handoff, 2026-12-07
 
-Plan: scratchpad `api-kredisi-plan.md` (steps 1–9 implemented; step 10, the live check, is the owner's). Nothing is
-committed. No file was left half-edited.
+> Historical implementation notes from 7 December 2026. The progress and live-check instructions below
+> describe that session. For current setup see the [API credit guide](../../README.md#optional-the-api-credit) and
+> [project policies](security.md#independent-acceptance-and-project-isolation). API credit cannot replace
+> the required external coder for a pinned acceptance job or a project with isolation enabled.
+
+**Roadmap items [06](../ROADMAP.md#06--plan-shared-budgets-and-api-credit-tests)**
+
+The proposed budget work includes reservation and recovery tests across concurrent jobs.
+
+## Recovery in the current implementation
+
+For an interrupted SDK job, `api_kredisi.kurtar` applies an available result. If the runner died
+without one, it records `kesildi` and leaves the job without a worker report. The reservation sweep
+uses the ledger's job and run identifiers to avoid charging the same run twice. For a one-shot call
+with missing or unpriced usage it can book the reserved amount. Check the ledger before estimating
+additional spend. A later [project Check](server.md#interrupted-jobs) has its own recovery record.
+
+When [reconstructing usage](../OFFICE-1.0.md#trace-one-job), keep a reservation, its settlement and the
+job summary together. Adding all three amounts would count the same work more than once.
+
+In [job history](jobs.md#job-history), compare the latest available `spent_usd` for each job
+with the corresponding ledger entries. A missing amount leaves the cost unknown. A later
+`usage` event can update the total after the job closes.
 
 ## Done
 - `bin/yasaklar.py`: `abonelik_ortami`, `claude_ortami` (no `ANTHROPIC_API_KEY`, `OFIS_OTURUMU=1`) and `api_ortami`
@@ -34,7 +55,7 @@ committed. No file was left half-edited.
   - `paralel.py`: the request field is accepted, and the parts get the payer.
   - `kontrol.py`: an escalated job keeps its payer.
 - `bin/postoffice.py`:
-  - `_sdk_outbox`: a waiting message starts run n+1.
+  - `_run_outbox`: a waiting message starts run n+1.
   - `check_api_kredisi`: settles finished or dead runs, hands the job to the subscription or asks the owner, and
     sends the fallback and permission notices.
   - `check_silent` has an SDK branch.

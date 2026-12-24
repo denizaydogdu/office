@@ -89,6 +89,10 @@ class ClaudeTimeout(ClaudeError):
     """claude did not finish in time. For a launch this is ambiguous: the message may have been delivered."""
 
 
+class ClaudeMissing(ClaudeError):
+    """The claude program is not installed (not on PATH)."""
+
+
 class ClaudeCLI:
     def __init__(self, claude_bin=None, cache_seconds=2.0, timeout=60):
         self.claude_bin = claude_bin
@@ -101,7 +105,7 @@ class ClaudeCLI:
     def _bin(self):
         path = self.claude_bin or shutil.which("claude")
         if not path:
-            raise ClaudeError("claude executable not found on PATH")
+            raise ClaudeMissing("claude executable not found on PATH")
         return path
 
     def _run(self, args, cwd=None, timeout=None):

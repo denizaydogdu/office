@@ -1,7 +1,7 @@
 """Guard-rails of `ofis.py ekle` / `akis` / `zamanla ekle` (B3 audit, owner decision 2026-11-12): deterministic checks of a
 new job, no model call, no file access (the caller passes the Karne rows).
 
-They only WARN: the job is still added and every warning is printed as `UYARI: …` (plain Turkish, the CEO reads it
+They only WARN: the job is still added and every warning is printed as `WARNING: …` (the office's language, the CEO reads it
 and tells the owner). The one clear case is a refusal: a `kod` job whose Kontrol can never fail (kontrol_reddi) would close
 code work without proof. Every other check is a heuristic and never blocks.
 
@@ -21,6 +21,7 @@ flags in the write form.
 import re
 import shlex
 
+import dil
 import karne
 import launch
 import names
@@ -174,22 +175,25 @@ def _short(text, limit=80):
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
-def kontrol_reddi(tier, cmd):
+def kontrol_reddi(tier, cmd, cfg=None):
     """The refusal text when a `kod` job's Kontrol always passes, else None (the one clear case)."""
     if names.canon("tier", tier) != names.TIER.CODE or kontrol_gucu(cmd) != KESIN:
         return None
-    return (f"kod işinin Kontrolü hiç başarısız olamaz (`{_short(cmd)}`): kod işi kanıtsız kapanırdı. İşin sonucunu "
-            "gerçekten sınayan bir komut yaz (ör. ilgili test komutu: pytest -q …, flutter test …)")
+    return dil.t("kod işinin Kontrolü hiç başarısız olamaz (`{komut}`): kod işi kanıtsız kapanırdı. İşin sonucunu "
+                 "gerçekten sınayan bir komut yaz (ör. ilgili test komutu: pytest -q …, flutter test …)", cfg,
+                 komut=_short(cmd))
 
 
-def kontrol_uyarisi(cmd):
+def kontrol_uyarisi(cmd, cfg=None):
     strength = kontrol_gucu(cmd)
     if strength == KESIN:
-        return (f"Kontrol (`{_short(cmd)}`) her zaman geçer: işin sonucunu sınamıyor. İşin gerçek sonucunu denetleyen "
-                "bir komut yaz (ör. test -s rapor.md && grep -q '…' rapor.md ya da istenen test komutu).")
+        return dil.t("Kontrol (`{komut}`) her zaman geçer: işin sonucunu sınamıyor. İşin gerçek sonucunu denetleyen "
+                     "bir komut yaz (ör. test -s rapor.md && grep -q '…' rapor.md ya da istenen test komutu).", cfg,
+                     komut=_short(cmd))
     if strength == ZAYIF:
-        return (f"Kontrol (`{_short(cmd)}`) yalnız bir şeyin var olduğunu gösterir, içeriğini sınamıyor. İşin "
-                "sonucunu denetleyen bir koşul ekle (ör. grep -q '…' dosya ya da istenen test komutu).")
+        return dil.t("Kontrol (`{komut}`) yalnız bir şeyin var olduğunu gösterir, içeriğini sınamıyor. İşin "
+                     "sonucunu denetleyen bir koşul ekle (ör. grep -q '…' dosya ya da istenen test komutu).", cfg,
+                     komut=_short(cmd))
     return None
 
 
@@ -205,17 +209,17 @@ RUNS = re.compile(r"(?<!\w)(?:python3?|bash|sh|zsh|node|ruby|perl)\s+(?:-\S+\s+)
 JUDGEMENT = re.compile(r"(?<!\w)(araştır|analiz|değerlendir|öner|tasarla|incele)")
 
 
-def change_reason(hedef):
+def change_reason(hedef, cfg=None):
     """Why a Hedef reads like a code change ("" when it does not, or when it says it is read-only)."""
     text = _norm(hedef)
     if any(mark in text for mark in READ_ONLY):
         return ""
     for found in CODE_FILE.finditer(text):
         if not RUNS.search(text[:found.start()]):  # a script the job only runs is not a change
-            return f"bir kod dosyası ({found.group(0)})"
+            return dil.t("bir kod dosyası ({dosya})", cfg, dosya=found.group(0))
     found = CHANGE_VERB.search(text)
     if found:
-        return f"bir değişiklik fiili (\"{found.group(1)}\")"
+        return dil.t("bir değişiklik fiili (\"{fiil}\")", cfg, fiil=found.group(1))
     return ""
 
 
@@ -240,7 +244,7 @@ def _same(rows, project, tier, model):
 
 
 def ekle_uyarilari(cfg, project, tier, model, explicit_model, budget, brief, rows, call_limit=None):
-    """The warnings (plain Turkish, no prefix) of a new job, in a fixed order."""
+    """The warnings (the office's language, no prefix) of a new job, in a fixed order."""
     out = []
     T, B = names.TIER, names.BRIEF_KEYS
     tier = names.canon("tier", tier)
@@ -248,63 +252,73 @@ def ekle_uyarilari(cfg, project, tier, model, explicit_model, budget, brief, row
     hedef = brief.get(B.GOAL) or ""
     check = (brief.get(B.CHECK) or "").strip()
     if tier in (T.EASY, T.GENERAL):  # P1 (CHANGE_TIERS, in the current write form)
-        reason = change_reason(hedef)
+        reason = change_reason(hedef, cfg)
         if reason:
-            out.append(f"Hedef {reason} içeriyor ama iş {tier} katmanında: kod değiştiren iş {T.CODE} katmanında "
-                       "olmalı (çalıştırılabilir Kontrol ile). Salt okumaysa Hedef'e \"salt okuma, dosya değiştirme\" "
-                       "yaz.")
+            out.append(dil.t("Hedef {neden} içeriyor ama iş {katman} katmanında: kod değiştiren iş {kod} katmanında "
+                             "olmalı (çalıştırılabilir Kontrol ile). Salt okumaysa Hedef'e \"salt okuma, dosya "
+                             "değiştirme\" yaz.", cfg, neden=reason, katman=tier, kod=T.CODE))
     if tier == T.EASY:  # P2
         parts = []
         if len(hedef) >= LONG_HEDEF:
-            parts.append(f"Hedef uzun ({len(hedef)} karakter)")
+            parts.append(dil.t("Hedef uzun ({sayi} karakter)", cfg, sayi=len(hedef)))
         found = JUDGEMENT.search(_norm(hedef))
         if found:
-            parts.append(f"Hedef bir yargı istiyor (\"{found.group(1)}\")")
+            parts.append(dil.t("Hedef bir yargı istiyor (\"{fiil}\")", cfg, fiil=found.group(1)))
         if parts:
-            out.append(" ve ".join(parts) + f": {T.EASY} iş açık uçlu olmamalı. Böyle bir iş {T.GENERAL} katmana "
-                       "uygun.")
+            out.append(dil.t(" ve ", cfg).join(parts) + dil.t(
+                ": {kolay} iş açık uçlu olmamalı. Böyle bir iş {genel} katmana uygun.", cfg, kolay=T.EASY,
+                genel=T.GENERAL))
         if not check:
-            out.append(f"{T.EASY} işin Kontrol yok: iş yalnız projenin sözüyle kapanır. Sonucu sınayan bir komut ekle.")
+            out.append(dil.t("{katman} işin Kontrol yok: iş yalnız projenin sözüyle kapanır. Sonucu sınayan bir komut "
+                             "ekle.", cfg, katman=T.EASY))
     if explicit_model:  # P3
         mapped = launch.tier_entry(cfg, project, tier)[0]
         if mapped and model == mapped:
-            out.append(f"{names.FLAGS.MODEL} {model} verildi; bu, {tier} katmanı için eşlemeyle aynı model. Bayrak gereksiz ve iş "
-                       "elle seçilmiş sayıldığı için karnede kanıt sayılmaz.")
+            out.append(dil.t("{bayrak} {model} verildi; bu, {katman} katmanı için eşlemeyle aynı model. Bayrak "
+                             "gereksiz ve iş elle seçilmiş sayıldığı için karnede kanıt sayılmaz.", cfg,
+                             bayrak=names.FLAGS.MODEL, model=model, katman=tier))
         else:
-            out.append(f"{names.FLAGS.MODEL} {model} elle verildi ({tier} katmanının eşlemesi: {mapped or '—'}); bu iş karnede "
-                       "model için kanıt sayılmaz ve model denemesine (pilot) girmez.")
+            out.append(dil.t("{bayrak} {model} elle verildi ({katman} katmanının eşlemesi: {esleme}); bu iş karnede "
+                             "model için kanıt sayılmaz ve model denemesine (pilot) girmez.", cfg,
+                             bayrak=names.FLAGS.MODEL, model=model, katman=tier, esleme=mapped or "—"))
     same = _same(rows, project, tier, model)
     spend = _float(budget)
     if spend is not None and len(same) >= MIN_EVIDENCE:  # P4
         costs = [_float(r[karne.COL_COST]) for r in same]
         top, mean = max(costs), sum(costs) / len(costs)
         if spend < LOW_FACTOR * top:
-            out.append(f"kullanım sınırı {_money(spend)} (API karşılığı), bu projede {tier} katmanındaki son {len(costs)} işin en pahalısının "
-                       f"({_money(top)}) 1,2 katından az: iş sınıra takılabilir.")
+            out.append(dil.t("kullanım sınırı {sinir} (API karşılığı), bu projede {katman} katmanındaki son {sayi} "
+                             "işin en pahalısının ({tepe}) 1,2 katından az: iş sınıra takılabilir.", cfg,
+                             sinir=_money(spend), katman=tier, sayi=len(costs), tepe=_money(top)))
         elif mean > 0 and spend > HIGH_FACTOR * mean:
-            out.append(f"kullanım sınırı {_money(spend)} (API karşılığı), bu projede {tier} katmanındaki işlerin ortalamasının ({_money(mean)}) "
-                       f"{round(spend / mean)} katı: kullanım sınırı bu işi korumaz. Katmanın varsayılanını kullan.")
+            out.append(dil.t("kullanım sınırı {sinir} (API karşılığı), bu projede {katman} katmanındaki işlerin "
+                             "ortalamasının ({ortalama}) {kat} katı: kullanım sınırı bu işi korumaz. Katmanın "
+                             "varsayılanını kullan.", cfg, sinir=_money(spend), katman=tier, ortalama=_money(mean),
+                             kat=round(spend / mean)))
     if check:  # P5 (a kod job's certain case was refused before)
-        text = kontrol_uyarisi(check)
+        text = kontrol_uyarisi(check, cfg)
         if text:
             out.append(text)
     if call_limit is not None:  # P6
         usual = launch.default_max_calls(cfg, tier)
         if usual and call_limit > CALL_FACTOR * usual:
-            out.append(f"çağrı sınırı {call_limit}, {tier} katmanının olağan sınırının ({usual}) iki katından fazla: "
-                       "iş bu kadar uzun sürecekse daha üst bir katman seç.")
+            out.append(dil.t("çağrı sınırı {sinir}, {katman} katmanının olağan sınırının ({olagan}) iki katından "
+                             "fazla: iş bu kadar uzun sürecekse daha üst bir katman seç.", cfg, sinir=call_limit,
+                             katman=tier, olagan=usual))
         calls = [(_float(r[karne.COL_COST]), _float(r.get(karne.COL_CALLS))) for r in same]
         calls = [(c, n) for c, n in calls if n]
         if spend is not None and len(calls) >= MIN_EVIDENCE:
             per_call = sum(c for c, _ in calls) / sum(n for _, n in calls)
             reach = int(spend / per_call) if per_call > 0 else None
             if reach is not None and call_limit > reach:
-                out.append(f"çağrı sınırı {call_limit} bu kullanım sınırıyla ulaşılamaz: sınır ({_money(spend)}) bu katmandaki "
-                           f"ortalama çağrı kullanımıyla (~{_money(per_call)}) yaklaşık {reach} çağrıda dolar.")
+                out.append(dil.t("çağrı sınırı {cagri} bu kullanım sınırıyla ulaşılamaz: sınır ({sinir}) bu "
+                                 "katmandaki ortalama çağrı kullanımıyla (~{ortalama}) yaklaşık {ulasilan} çağrıda "
+                                 "dolar.", cfg, cagri=call_limit, sinir=_money(spend), ortalama=_money(per_call),
+                                 ulasilan=reach))
     return out
 
 
-def akis_uyarilari(project, shares, rows):
+def akis_uyarilari(project, shares, rows, cfg=None):
     """P7: each review share below the most expensive Claude review observed in this project."""
     reviews = [_float(r.get(karne.COL_COST)) for r in rows
                if r.get(karne.COL_PROJECT) == project and names.canon("tier", r.get(karne.COL_TIER)) == names.TIER.REVIEW
@@ -318,7 +332,8 @@ def akis_uyarilari(project, shares, rows):
     for kind in (names.STEP.PLAN_REVIEW, names.STEP.CODE_REVIEW):  # REVIEW_KINDS, in the current write form
         share = _float(shares.get(kind))
         if share is not None and share < top:
-            out.append(f"{kind} payı {_money(share)}, bu projede bir Claude incelemesinin gözlenen kullanımının "
-                       f"({_money(top)}) altında: Codex karar vermezse Claude incelemesi kullanım sınırına takılabilir. "
-                       f"{names.FLAGS.BUDGET}'yi artır.")
+            out.append(dil.t("{adim} payı {pay}, bu projede bir Claude incelemesinin gözlenen kullanımının ({tepe}) "
+                             "altında: Codex karar vermezse Claude incelemesi kullanım sınırına takılabilir. "
+                             "{bayrak}'yi artır.", cfg, adim=kind, pay=_money(share), tepe=_money(top),
+                             bayrak=names.FLAGS.BUDGET))
     return out

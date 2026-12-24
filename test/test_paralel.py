@@ -186,6 +186,7 @@ class Base(unittest.TestCase):
 
     def report(self, name, tur, text, cwd=None):
         rec = records.load(self.durum, name)
+        fakes.reopenings_delivered(self.durum)
         self.ok("bildir", "--oturum", rec[K.SESSION], "--tur", tur, text, cwd=cwd or rec[K.WORKDIR])
         self.po.process_inbox()
 

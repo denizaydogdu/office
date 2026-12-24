@@ -465,6 +465,46 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(self.notes(cols["biten"]), ["d2", "d1", "d4", "d3"])  # newest end first
         self.assertEqual(cols["bitenGizli"], 0)
 
+    def test_the_filters_keep_whole_workflows_and_count_only_matching_jobs(self):
+        now = "2026-11-10T12:00:00"
+        tasks = [board_task("q", "queued", project="blog", model="haiku", created="2026-11-10T11:00:00"),
+                 board_task("r", "running", project="blog", model="opus", created="2026-11-10T10:00:00",
+                            started="2026-11-10T10:30:00", spent="0.5", tokens="1000"),
+                 board_task("k", "awaiting-decision", project="shop", model="opus", created="2026-11-10T11:50:00",
+                            started="2026-11-10T11:55:00"),
+                 board_task("s1", "stuck", project="shop", model="haiku", workflow="g", created="2026-11-10T09:00:00",
+                            started="2026-11-10T09:10:00", finished="2026-11-10T09:30:00", spent="", tokens=""),
+                 board_task("s2", "queued", project="shop", model="opus", workflow="g")]
+
+        def suz(**f):
+            out = run_js(f"t.panoSuz({json.dumps(tasks)}, {json.dumps(f)}, {json.dumps(now)})")
+            return [t["note"] for t in out["uyan"]], [t["note"] for t in out["tasks"]]
+        self.assertEqual(suz()[0], ["q", "r", "k", "s1", "s2"])
+        self.assertEqual(suz(durum="devam")[0], ["r"])
+        self.assertEqual(suz(durum="karar")[0], ["k"])
+        self.assertEqual(suz(durum="takilan"), (["s1"], ["s1", "s2"]))
+        self.assertEqual(suz(proje="blog", durum="sirada")[0], ["q"])
+        self.assertEqual(suz(calisan="haiku")[0], ["q", "s1"])
+        self.assertEqual((suz(sure="kisa")[0], suz(sure="orta")[0], suz(sure="uzun")[0]), (["k"], ["s1"], ["r"]))
+        self.assertEqual(suz(durum="bilinmeyen")[0], [])
+
+    def test_the_summary_line_never_counts_a_missing_value_as_zero(self):
+        now = "2026-11-10T12:00:00"
+        r = board_task("r", "running", model="opus", created="2026-11-10T10:00:00", started="2026-11-10T10:30:00",
+                       spent="0.5", tokens="1000")
+        bare = board_task("s", "stuck", model="haiku", created="2026-11-10T09:00:00", started="2026-11-10T09:10:00")
+        line = run_js(f"t.panoOzeti({json.dumps([r, bare])}, {json.dumps(now)})")
+        self.assertIn("2 iş · sırada bekleme ort. 20 dk · geçen süre ort. 90 dk", line)
+        self.assertIn("1 işin kullanımı eksik kayıtlı", line)
+        no_tokens = dict(r, tokens="")
+        self.assertIn("1 işin kullanımı eksik kayıtlı", run_js(f"t.panoOzeti({json.dumps([r, no_tokens])}, {json.dumps(now)})"))
+        self.assertEqual(run_js(f"t.panoOzeti({json.dumps([dict(bare, status='queued', started='')])}, {json.dumps(now)})"), "1 iş")
+        self.assertEqual(run_js(f"t.panoOzeti([], {json.dumps(now)})"), "")
+        never = board_task("c", "cancelled", model="opus", created="2026-11-10T09:00:00", finished="2026-11-10T09:05:00")
+        self.assertEqual(run_js(f"t.panoOzeti({json.dumps([never])}, {json.dumps(now)})"), "1 iş", "it never ran")
+        card = board_task("a", "awaiting-decision", step_kind="approval", started="2026-11-10T09:00:00")
+        self.assertEqual(run_js(f"t.panoSuz({json.dumps([card])}, {{sure: 'uzun'}}, {json.dumps(now)}).uyan"), [])
+
     def test_only_the_newest_finished_items_are_shown(self):
         tasks = [board_task(f"d{i}", names.STATUS.DONE, finished=f"2026-11-10T1{i}:00") for i in range(5)]
         cols = self.columns(tasks, limit=2)

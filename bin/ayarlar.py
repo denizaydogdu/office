@@ -56,6 +56,8 @@ import dil
 import names
 import npc_sohbet
 import sahip
+import workers
+import yasaklar
 
 M = dil.Metin  # a display error: Turkish template + values + its form field (translated at the answer)
 
@@ -107,14 +109,24 @@ ALAN_ANAHTARI = {"path": P.PATH, "description": P.DESCRIPTION, "notes": P.NOTES,
 SORUMLU_ANAHTARI = {"dur_sor": P.LEAD.STOP_AND_ASK, "asla": P.LEAD.NEVER, "teslim": P.LEAD.DELIVERY}
 SISTEM_ANAHTARI = {"domainler": P.SERVER_ROOM.DOMAINS, "eposta_domaini": P.SERVER_ROOM.EMAIL_DOMAIN,
                    "cloudflare": P.SERVER_ROOM.CLOUDFLARE}
-ISLEMLER = ("proje-ekle", "proje-guncelle", "proje-sil", "genel", "studyo-profili")
+ISLEMLER = ("proje-ekle", "proje-guncelle", "proje-sil", "genel", "studyo-profili", "calisanlar", "sinirlar",
+            "gizlilik")
 GENEL_ALANLARI = ("ofis_adi", "sahip_adi", "npc_sohbet", "dil", "api_kredisi_varsayilan", "api_kredisi_acik",
-                  "api_kredisi_bakiye_usd", "api_kredisi_bitis")
+                  "api_kredisi_bakiye_usd", "api_kredisi_bitis", "api_kredisi_sinirlar")
+API_SINIRLARI = {"day": C.API_CREDIT.DAILY_LIMIT_USD, "week": C.API_CREDIT.WEEKLY_LIMIT_USD,
+                 "month": C.API_CREDIT.MONTHLY_LIMIT_USD}  # the body's api_kredisi_sinirlar -> its office.json key
 API_BAKIYE_EN_COK = 100000  # the Ayarlar tab's credit balance field: a typo guard, not a business limit
 ACIK_DURUMLAR = (names.STATUS.QUEUED,) + tuple(jobs.ACTIVE_STATUSES)
 TUTULAN_TEKRAR_TIK = 20  # post-office ticks (3 s each, ~60 s) between re-reads of an unchanged file while one is held
 CANLI_ANAHTARLAR = (C.FREE_REVIEWER_PROJECTS, C.OFFICE_NAME, C.OWNER_NAME, C.NPC_CHAT, C.LANGUAGE, C.STUDIO,
-                    C.STUDIO_PROFILES, C.API_CREDIT)  # top-level keys the refresh takes along
+                    C.STUDIO_PROFILES, C.API_CREDIT, C.EXTERNAL_CODER, C.MEMBERSHIPS, C.MAX_RUNNING,
+                    C.MAX_RUNNING_PER_PROJECT, C.MAX_QUEUED_PER_PROJECT,
+                    C.MAX_PENDING_APPROVALS)  # top-level keys the refresh takes along
+# the page's "Sınırlar" section: field -> (office.json key, least, most)
+SINIRLAR = {"es_zamanli": (C.MAX_RUNNING, 1, 10), "proje_basina": (C.MAX_RUNNING_PER_PROJECT, 1, 5),
+            "sirada": (C.MAX_QUEUED_PER_PROJECT, 1, 50), "onay": (C.MAX_PENDING_APPROVALS, 1, 20)}
+GIZLILIK = {"yasak_yollar": C.PRIVACY.FORBIDDEN_PATHS, "ozel_klasorler": C.PRIVACY.PRIVATE_FOLDERS,
+            "yasak_kelimeler": C.PRIVACY.FORBIDDEN_WORDS}  # field (bin/yasaklar.py ALANLAR) -> its office.json key
 # bin/sistem.py DOMAIN: a lower-case host name
 HOST = re.compile(r"(?=.{1,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}")
 KONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f  ‪-‮⁦-⁩]")
@@ -813,6 +825,17 @@ def islem(config_path, durum_dir, govde):
                     blok[A.DEFAULT] = names.BILLING.SUBSCRIPTION  # the credit off: new jobs run on the subscription
                 if api_toplam is not None:
                     blok[A.TOTAL_USD] = api_toplam
+                if "api_kredisi_sinirlar" in govde:
+                    had = any(blok.get(k) for k in API_SINIRLARI.values())
+                    for alan, key in API_SINIRLARI.items():
+                        if govde["api_kredisi_sinirlar"].get(alan):
+                            blok[key] = round(float(govde["api_kredisi_sinirlar"][alan]), 2)
+                        else:
+                            blok.pop(key, None)
+                    if not any(blok.get(k) for k in API_SINIRLARI.values()):
+                        blok.pop(A.LIMITS_SINCE, None)
+                    elif not had or not blok.get(A.LIMITS_SINCE):  # counting starts with the first limit
+                        blok[A.LIMITS_SINCE] = datetime.now().astimezone().isoformat(timespec="seconds")
                 if "api_kredisi_bitis" in govde:
                     blok[A.EXPIRES] = _gun_sonu(govde["api_kredisi_bitis"])
                 data[A] = blok
@@ -821,6 +844,9 @@ def islem(config_path, durum_dir, govde):
                 data[C.NPC_CHAT] = {C.NPC_CHAT.ENABLED: yeni["acik"], C.NPC_CHAT.HOURLY_LIMIT: yeni.get(
                     "saatlik_sinir", npc_sohbet.ayar(data)["saatlik_sinir"])}
         yaz(config_path, degistir)
+        if api_toplam is not None:
+            import credit_limits
+            credit_limits.note_reading(durum_dir, govde["api_kredisi_bakiye_usd"])
         out = {"islem": kind, "ad": "", "alanlar": [k for k in GENEL_ALANLARI if k in govde]}
         if "dil" in govde:
             # a new language: the server asks for a fresh CEO session (its system text and reminder line change)
@@ -855,6 +881,37 @@ def islem(config_path, durum_dir, govde):
                 _ust_anahtari_sil(data, C.STUDIO_PROFILES)
         yaz(config_path, profil_yaz)
         return {"islem": kind, "ad": ad, "silindi": profil is None}
+    if kind == "calisanlar":  # memberships, first / second choice, their projects (bin/workers.py)
+        _anahtarlar(govde, ("islem",) + workers.FIELDS)
+
+        def calisanlari_yaz(data):
+            errors = workers.check(data, govde)
+            if errors:
+                raise Hata(400, errors)
+            for ad in workers.new_hosts(data, govde):  # its open jobs were added for the other program's host
+                reason = acik_is_engeli(data, ad, durum_dir)
+                if reason:
+                    raise Hata(409, [reason])
+            workers.apply(data, govde)
+        yaz(config_path, calisanlari_yaz)
+        return {"islem": kind, "ad": ""}
+    if kind == "sinirlar":
+        _anahtarlar(govde, ("islem",) + tuple(SINIRLAR))
+        errors = sinirlar_dogrula(govde)
+        if errors:
+            raise Hata(400, errors)
+        yaz(config_path, lambda data: data.update({SINIRLAR[k][0]: govde[k] for k in SINIRLAR if k in govde}))
+        return {"islem": kind, "ad": ""}
+    if kind == "gizlilik":
+        _anahtarlar(govde, ("islem",) + tuple(GIZLILIK))
+
+        def gizliligi_yaz(data):
+            errors = gizlilik_dogrula(data, govde)
+            if errors:
+                raise Hata(400, errors)
+            data[C.PRIVACY] = gizlilik_blogu(govde)
+        yaz(config_path, gizliligi_yaz)
+        return {"islem": kind, "ad": ""}
     if kind == "proje-sil":
         _anahtarlar(govde, ("islem", "ad"))
         ad = govde.get("ad")
@@ -870,6 +927,10 @@ def islem(config_path, durum_dir, govde):
             free = data.get(C.FREE_REVIEWER_PROJECTS)
             if isinstance(free, list) and ad in free:
                 data[C.FREE_REVIEWER_PROJECTS] = [p for p in free if p != ad]
+            for key in (C.EXTERNAL_CODER, C.PARALLEL):  # a later project of the same name starts without permissions
+                blok = data.get(key)
+                if isinstance(blok, dict) and isinstance(blok.get(key.PROJECTS), list) and ad in blok[key.PROJECTS]:
+                    blok[key.PROJECTS] = [p for p in blok[key.PROJECTS] if p != ad]
             profiles = data.get(C.STUDIO_PROFILES)
             if isinstance(profiles, dict) and ad in profiles:  # the studio profile goes with the project
                 del profiles[ad]
@@ -979,6 +1040,13 @@ def api_kredisi_dogrula(govde):
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not 0 <= v <= API_BAKIYE_EN_COK:
             errors.append(M("Kalan bakiye 0 ile {en_cok} dolar arasında bir sayı olmalı.", "api_kredisi_bakiye_usd",
                             en_cok=API_BAKIYE_EN_COK))
+    if "api_kredisi_sinirlar" in govde:
+        v = govde["api_kredisi_sinirlar"]
+        if not isinstance(v, dict) or set(v) - set(API_SINIRLARI) or any(
+                x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or
+                                   not 0.01 <= x <= API_BAKIYE_EN_COK) for x in v.values()):
+            errors.append(M("Sınırlar 0,01 ile {en_cok} dolar arasında olmalı (boş = sınır yok).",
+                            "api_kredisi_sinirlar", en_cok=API_BAKIYE_EN_COK))
     if "api_kredisi_bitis" in govde:
         v = govde["api_kredisi_bitis"]
         if not isinstance(v, str) or (v and _gun_sonu(v) is None):
@@ -1001,17 +1069,66 @@ def _gun_sonu(text):
         return None
 
 
+def sinirlar_dogrula(govde):
+    if not any(k in govde for k in SINIRLAR):
+        return [M("Değiştirilecek bir sınır gönderilmeli.")]
+    errors = []
+    for alan, (_, en_az, en_cok) in SINIRLAR.items():
+        v = govde.get(alan, en_az)
+        if not isinstance(v, int) or isinstance(v, bool) or not en_az <= v <= en_cok:
+            errors.append(M("{en_az} ile {en_cok} arasında bir tam sayı yaz.", alan, en_az=en_az, en_cok=en_cok))
+    return errors
+
+
+def sinirlar_ozet(cfg):
+    import dispatcher  # lazy: it imports launch, which this module's callers may still be loading
+    degerler = (*dispatcher.limits(cfg or {}), dispatcher.onay_siniri(cfg or {}))
+    return {alan: {"deger": deger, "en_az": SINIRLAR[alan][1], "en_cok": SINIRLAR[alan][2]}
+            for alan, deger in zip(SINIRLAR, degerler)}
+
+
+def gizlilik_blogu(govde):
+    return {key: yasaklar._girdiler(govde[alan], alan) for alan, key in GIZLILIK.items()}
+
+
+def gizlilik_dogrula(cfg, govde):
+    """The page's three privacy lists: every one must be sent (a missing one would silently go back to the defaults),
+    and no rule may close the office's own folder, its notes or a registered project."""
+    errors = []
+    for alan in GIZLILIK:
+        try:
+            for x in yasaklar._girdiler(govde.get(alan), alan):
+                if KONTROL.search(x) or SATIR.search(x):
+                    errors.append(M("Her satıra tek bir ad yaz.", alan))
+                    break
+        except yasaklar.Hatali:
+            errors.append(M("Her satıra bir ad yaz; en fazla {sayi} ad, her biri en çok {uzunluk} karakter.", alan,
+                            sayi=yasaklar.MAX_GIRDI, uzunluk=yasaklar.MAX_UZUNLUK))
+    if errors:
+        return errors
+    kurallar = yasaklar.Kurallar({alan: yasaklar._girdiler(govde[alan], alan) for alan in GIZLILIK})
+    projects = cfg.get(C.PROJECTS) if isinstance(cfg.get(C.PROJECTS), dict) else {}
+    yerler = [(ad, e.get(P.PATH)) for ad, e in projects.items() if isinstance(e, dict)] + \
+        [(M("ofisin klasörü"), launch.ROOT), (M("notlar klasörü"), cfg.get(C.VAULT_FOLDER))]
+    for ad, yol in yerler:
+        if isinstance(yol, str) and yol and any(kurallar.yasak_yol(p) for p in (os.path.expanduser(yol), _gercek(yol))):
+            errors.append(M("Bu liste kullanılan bir yeri kapatıyor: {ad}. O adı listeden çıkar.", "yasak_yollar", ad=ad))
+    return errors
+
+
 def api_kredisi_ozet(cfg, durum_dir):
     """The Ayarlar tab's credit block: {tanimli, acik, varsayilan, bakiye_usd (the estimate), bitis_tarih
-    (YYYY-MM-DD local or ""), suresi_doldu, fatura_url}. Never anything about the key."""
+    (YYYY-MM-DD local or ""), suresi_doldu, fatura_url, sinirlar ({day|week|month: usd})}. Never anything about the
+    key."""
     import api_kredisi
+    import credit_limits
     k = api_kredisi.kalan(cfg or {}, durum_dir) if durum_dir else dict(_api_ayar(cfg), kalan_tahmini_usd=0.0,
                                                                      bitis="", suresi_doldu=False)
     son = api_kredisi.ayarlar(cfg or {})["bitis"]
     return {"tanimli": isinstance((cfg or {}).get(C.API_CREDIT), dict), "acik": k["acik"],
             "varsayilan": k["varsayilan"], "bakiye_usd": round(float(k["kalan_tahmini_usd"]), 2),
             "bitis_tarih": son.astimezone().strftime("%Y-%m-%d") if son else "", "suresi_doldu": k["suresi_doldu"],
-            "fatura_url": k.get("fatura_url") or ""}
+            "fatura_url": k.get("fatura_url") or "", "sinirlar": credit_limits.limits(cfg or {})}
 
 
 def ozet(cfg, durum_dir=None):
@@ -1040,6 +1157,9 @@ def ozet(cfg, durum_dir=None):
     profiles = (cfg or {}).get(C.STUDIO_PROFILES) if isinstance((cfg or {}).get(C.STUDIO_PROFILES), dict) else {}
     return {"ofis_adi": ofis_adi(cfg), "sahip_adi": sahip.ad(cfg), "npc_sohbet": npc_sohbet.ayar(cfg),
             "dil": dil.kod(cfg), "projeler": rows,
+            "calisanlar": workers.choice(cfg or {}), "sinirlar": sinirlar_ozet(cfg),
+            "gizlilik": {alan: list(v) for alan, v in yasaklar.kurallar().ayar.items()},
+            "notlar_klasoru": vault if isinstance(vault, str) else "",
             # the API credit (bin/api_kredisi.py): switch, default payer, balance estimate, end date
             "api_kredisi": api_kredisi_ozet(cfg, durum_dir),
             # the studio profiles (bin/studyo.py): as stored, for the Ayarlar tab's form (only registered projects)

@@ -9,6 +9,10 @@
 > outright (`mcp__serena`, `mcp__filesystem__*` file tools, GitHub write tools, postgres). Other MCP or plugin tools
 > stay unchecked, as below.
 
+**Roadmap items [01](../ROADMAP.md#01--expand-isolation-by-project) · [03](../ROADMAP.md#03--document-threats-and-ci-coverage) · [12](../ROADMAP.md#12--define-integration-permissions) · [15](../ROADMAP.md#15--assess-shared-use)**
+
+The live pilot covered one standalone OpenCode task. Broader access policies remain proposals.
+
 ## Where the rules live (plan "2. Aşama", 2026-11-18)
 - **Deny rules.** The tracked `.claude/settings.json` holds only the generic ones: the guard hook's registration, the
   repository-relative trusted-record rules (`Edit(/state/jobs/**)` …: a leading `/` anchors at the session's primary
@@ -103,17 +107,231 @@
   never a vault note's body beyond what the state carries), each line checked again with `adimlar.forbidden`. It
   uses the owner's plan (each call is counted against `npc_chat.hourly_limit`, one at a time).
 
+## Sharing job history
+
+[History references](jobs.md#job-history) are deterministic. Someone with a likely note filename can
+compute its reference and match it across exports. Timestamps and spending can also identify a run.
+Use synthetic jobs for public examples. Keep `state/history/` under the same access and backup
+controls as the job records. There is no automatic expiry.
+
+## Recovery records
+
+Keep `state/checks/pending/` under the same access controls as job records. The Check worker writes
+the command digest, working directory and attempt identity there. A completed checkpoint also carries
+the output tail and optional acceptance evidence. Redact project paths and output before sharing diagnostics.
+
+The checksum detects accidental changes. Anyone who can rewrite both the checkpoint and its checksum
+could also change the recorded result. Keep worker write access outside the office state directory.
+See [interrupted jobs](server.md#interrupted-jobs) for the PID checks and the limits of recovery.
+
+For a shared [verification report](../OFFICE-1.0.md#what-has-been-verified), use a synthetic job ID,
+the tested revision, outcome and counts. Check filenames and screenshots for private project names.
+Keep the mapping back to the original job in the local vault.
+
+## Optional project isolation
+
+For a dedicated exercise project, add an `isolation` block to its existing entry under `projects` in
+`office.json`. Set `model_host` to the provider's actual DNS name. The example uses a reserved placeholder.
+Keep the project in the external coder's allowlist and configure its protected paths separately.
+
+```json
+{
+  "path": "~/Dev/ofis-alistirma",
+  "isolation": { "model_host": "model.example" }
+}
+```
+
+Use a separate checkout with no secrets or nested projects. Finish existing work before changing policies and
+restart the office. A running process retains its original permissions. The server validates the host on load
+and pins it in the job record. Changing or removing it blocks an isolated job on its next launch, continuation
+or Check. Removing the block restores the ordinary policy for future jobs.
+
+| Execution path | File access | Network and credentials |
+|---|---|---|
+| Standalone OpenCode job | Job folder, its own scratch and data, read access to the executable. Protected files stay read-only. | Private server and a per-run loopback proxy. Only the Go provider key for Go models and the ephemeral server password. |
+| Standalone Codex job (`model_host: "chatgpt.com"`) | [Its own profile](#codex-as-the-external-coder): the job folder and a temp folder | None for the model's commands. The Codex program connects by itself, without the proxy. |
+| Check | Same project restrictions, separate scratch and data | No provider credentials and no sockets, unless the project has `local_ports`. Preinstall dependencies. |
+| Claude background and SDK | Launch, handoff and resume refused | No session or billing fallback |
+| Review panel, workflows and parallel jobs | Unsupported in this mode | No automatic substitute |
+
+The wrapper uses the system sandbox binary for the model and Check. Their children inherit the profile. The
+wrapper's temporary proxy accepts only HTTP/1.1 CONNECT to the exact configured name on port 443. It resolves
+the name itself, rejects non-public addresses and connects to the selected numeric address. Clients that ignore
+the proxy cannot connect directly. The job stops if setup fails or the provider reaches quota. An explicit
+`--external-coder` job is required.
+
+**Limits.** The proxy restricts the destination address. It does not inspect TLS, validate the application
+protocol or distinguish services sharing an IP. The job's tools can use the same tunnel as the model. Treat
+the provider as trusted with project data. Local processes can reach the proxy while it runs. System tools and
+libraries remain readable under the profile below. This policy covers the listed job paths only. It does not
+confine the CEO, existing sessions, manual commands or other applications. The outbound internet and automatic
+handoff behaviour described below applies to projects without this block.
+
+### Maven in an isolated project
+
+The home folder is hidden in the sandbox, so Maven finds neither its packages nor a JDK installed there. Name a
+separate package folder for the project:
+
+```json
+"isolation": { "model_host": "model.example", "maven": { "java": 21, "packages": "~/office-packages/myproject" } }
+```
+
+Prepare the folder once with the network, in a checkout you trust, and again after a dependency changes:
+
+```sh
+P=~/office-packages/myproject; mkdir -p "$P"; echo '<settings/>' > /tmp/empty-settings.xml
+MAVEN_USER_HOME="$P" ./mvnw -s /tmp/empty-settings.xml -Dmaven.repo.local="$P/repository" test
+```
+
+- The model's run and the Check can read this folder and the JDK. They cannot write to either. The office writes an
+  offline `settings.xml` into the job's temp folder, which also serves as Java's home folder.
+- The office refuses a folder without `repository`, one that holds `settings.xml` or `settings-security.xml` (as
+  `~/.m2` often does), and one that contains or lies inside the office or a registered project.
+- `java` is the exact major release, 11 or later. The office refuses the run if that JDK is not installed.
+- Every isolated run and Check gets a new home and temp folder with a random name. Files or processes left by an
+  earlier one cannot reach it.
+- A new dependency fails until the owner adds it to the folder. Package paths that contain a word from
+  `privacy.forbidden_words` stay hidden.
+- Mockito cannot attach to its own process in the sandbox. Load it as an agent in the Check instead:
+  `JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -javaagent:$MAVEN_USER_HOME/repository/org/mockito/mockito-core/<version>/mockito-core-<version>.jar" ./mvnw test`.
+- Tests that use the system temp folder through `mktemp` fail. Leave them out of the Check. Tests that open a port need
+  `local_ports`, below. Tests that start containers cannot run.
+
+### Tests that open a port, and Gradle
+
+`"local_ports": true` in the `isolation` block lets the project's own Check open ports and connect to them. The model's
+run and pinned acceptance cases never get this.
+
+- Before each Check the office tries every TCP and UDP port on all addresses and closes the ones another program holds,
+  such as a database. The office's own ports (8800–8899: the page and the
+  model tunnels) are always closed. This takes about 5 seconds.
+  It can neither connect to them nor listen there in their place.
+- The internet stays closed.
+- When a Check or a pinned acceptance run ends, the office ends every process it started, also one that left its process
+  group, and removes its temp folder. This holds for every sandboxed Check. After a crash the office does it at the next
+  start, from a record the Check cannot change.
+- Processes that keep starting a new one and ending can outrun this. The office then tries for 10 seconds. If it cannot
+  be sure, the Check fails, and the office tries again at the job's next Check and at its next start. Such a chain can
+  still run after the failed Check until it is ended or the Mac restarts.
+- A port closed only because of another program's outgoing connection can become free during the Check. In rare cases
+  a test server gets that port and its test fails. Run the Check again.
+- A service that starts on this Mac *after* that moment is reachable until the Check ends.
+- A port the Check opens on all addresses can be reached at this Mac's network address, so possibly by another device on
+  the same network. Do not use it on a network you do not trust.
+
+Gradle talks to its own workers over local ports, so it needs both settings, and `java` must be one the build accepts:
+
+```json
+"isolation": { "model_host": "model.example", "local_ports": true,
+               "gradle": { "java": 17, "packages": "~/office-packages/myproject" } }
+```
+
+Prepare the folder once with the network, in a checkout you trust, and again after a dependency changes:
+
+```sh
+P=~/office-packages/myproject; mkdir -p "$P"; GRADLE_USER_HOME="$P" ./gradlew --no-daemon test
+```
+
+- Each Check works on its own copy of `caches/modules-2` and `wrapper`, offline and without a daemon. It cannot see or change the original.
+- The office refuses a folder without `caches/modules-2` or one that holds `gradle.properties`, `init.gradle`,
+  `init.gradle.kts` or `init.d`. The other rules for the Maven folder apply too. A project uses one of the two.
+- The model cannot run Gradle itself. It sees the result of the Check instead.
+- Mockito before 5.14 has no agent of its own: use the `byte-buddy-agent` jar from the same package folder.
+
+**Trial, 23 December 2026**, on temporary copies; the projects themselves were not changed or switched on:
+
+| Tried | Result |
+|---|---|
+| A Spring Boot backend, Gradle 8.14, Java 17 | All 80 tests passed offline |
+| The same with one deliberately broken method | Failed (4 tests) |
+| Another one, Maven 3.10: 41 tests, some with a small web server | Passed with `local_ports`, failed without |
+| Connecting to the office page, a listening program or the internet; listening on a port in use | Denied |
+| A process that left its group | Ended with the Check |
+
+**Trial, 22 December 2026.** A temporary copy of a second project (Spring Boot, Java 21) with its own package folder:
+
+| Tried | Result |
+|---|---|
+| One test class, right and deliberately broken code | Passed, failed |
+| The project's 835 tests, Mockito loaded as an agent | 681 passed, 6 skipped, 148 failed: nearly all start a web server |
+| Internet, office page, the real project, `~/.m2`, the office folder, parent folder, a link out | Denied |
+| Writing to the package folder | Denied, folder unchanged |
+| Missing package folder | Check refused |
+| `isolation` removed | Ordinary policy returned |
+
+A model run followed on the same day, on a fresh copy with separate run records. `opencode/deepseek-v4.1-flash-free`,
+limited to `opencode.ai`, added a small rule and its tests in 44 seconds and ran Maven itself in the sandbox. It changed
+only the two expected files. The offline Maven Check passed, then the hidden Java suite passed 16/16. No Claude session
+started. This is one small task; the job was started directly, not by the dispatcher. The project is not registered in
+the office.
+
+### Verifying isolation
+
+Run these tests with local loopback and macOS sandbox permissions. They use temporary projects and fake
+model responses. No provider subscription is needed.
+
+```sh
+python3 -I test/test_dis_kodlayici.py SandboxCanaryTest RunTest
+python3 -I test/test_denetci.py SnapshotTest
+```
+
+The first command exercises file and network restrictions, child processes, quota handling and blocked
+handoffs. The second checks that startup cleanup skips locked review copies and removes abandoned ones.
+Before enabling the policy for real work, verify the project path and the provider's support for the proxy.
+A successful offline test does not confirm that a live provider accepts the connection.
+
+### Live isolation pilot
+
+On 21 December 2026, the macOS OpenCode wrapper ran a synthetic task in an empty exercise
+directory with separate run records. The only allowed remote destination was `opencode.ai:443`.
+The configured Go model returned `provider.auth` and an unavailable model returned
+`provider.no-route`. Both runs stopped without a Claude handoff.
+
+A separate, explicitly selected `opencode/deepseek-v4.1-flash-free` run created a Python
+addition function in 3.4 seconds. The offline Check sandbox passed three cases (positive inputs,
+opposite signs and zeros), denied a loopback connection and had no provider key.
+This tested the wrapper and Check sandbox directly. It did not exercise the dispatcher or
+establish access to the Go model. The three release JSON fixtures remain separate simulations.
+
+To repeat the pilot, use a disposable folder and a synthetic task with a known result.
+Verify the output under the offline Check policy. Record the model, host, outcome and any
+refusal without copying session IDs, raw provider errors or credentials into a shared report.
+
+## Independent acceptance and project isolation
+
+The two settings have different effects on external coder jobs. Both are optional.
+
+| Project settings | Model connection | Project Check | Independent cases | Claude takeover |
+|---|---|---|---|---|
+| Neither | Default outbound access | Pilot sandbox | None | Default handoff rules |
+| `acceptance_suite` | Default outbound access | Offline | Offline, project read-only | Blocked |
+| `isolation.model_host` | Configured host | Offline | None | Blocked |
+| Both | Configured host | Offline | Offline, project read-only | Blocked |
+
+With either setting, a missing sandbox blocks execution. Project isolation permits only standalone
+external coder jobs. Acceptance alone also supports workflow code steps. Planning and review
+steps do not run the suite.
+
+Keep the [owner's suite](acceptance.md) and the office installation outside the worker's writable
+directories. The server compares stdout outside the child process. The program sees its arguments,
+so keep secrets out of them. A passing result covers only the supplied cases. Restrict the model
+connection separately if the project requires it.
+
 ## The external coder's sandbox (owner decisions 2026-11-27, `bin/dis_kodlayici.py`)
-Claude's deny rules and `bin/guard.py` do **not** cover opencode, so a job the external coder does runs under three
-layers of its own. Two reviews (2026-11-27) found holes in the first version; the pilot is **off** until the owner
-switches it on again. Every rule below is checked against the real `sandbox-exec` (test `SandboxCanaryTest` in
-`test/test_dis_kodlayici.py`, a fake home; plus one-off probes noted below).
+Claude's deny rules and `bin/guard.py` do **not** cover the external coder, so its jobs run under layers of their own.
+This section is about OpenCode and about every Check in an external coder's project; [Codex](#codex-as-the-external-coder)
+brings its own sandbox. Two reviews (2026-11-27) found holes in the first version, fixed since. `SandboxCanaryTest` in `test/test_dis_kodlayici.py` checks the file, network, signal, clipboard and
+LaunchServices rules against the real `sandbox-exec` with a fake home. The keychain and Apple event rules have only
+the one-off probes noted below. [Threats and tests](threats.md) lists the evidence and the gaps.
 1. **The macOS sandbox** (`sandbox_profili`, enforced by the kernel for opencode, its own server and every process
    they start; also for **every Check in a pilot project**, `kontrol_kabugu`, refused without `sandbox-exec`):
    - **reads**: nothing under `/Users`, `/Volumes`, `/private/tmp`, `/private/var/tmp`, `/private/var/folders` and the
-     home folder, except the job's folder, the job's own area (`~/.cache/ofis-dis-kodlayici/<job>/`: its own opencode
-     data, cache, state, config and temp folders) and opencode's program folder; file metadata under `/Users` stays
-     readable (path lookups). The shared opencode data (`~/.local/share/opencode`: other sessions, snapshots of
+     home folder, except the job's folder, the job's own area (`~/.cache/ofis-dis-kodlayici/`: `<job>/` with its own
+     opencode data, cache and state, and a new `<job>.run-*` with config and temp for each run; a Check gets only a new
+     `<job>.check-*`) and opencode's program folder; file metadata under `/Users` stays
+     readable for path lookups. Git can also inspect metadata on the exact ancestor directories of the working
+     folder. The runtime can inspect metadata on its two output logs so it can initialize stdout and stderr.
+     These exceptions do not grant access to the file contents. The shared opencode data (`~/.local/share/opencode`: other sessions, snapshots of
      other folders, tool output, credentials) is neither readable nor writable; snapshots are off.
    - **writes**: only the job's folder and the job's own area — never the shared temp folder (`TMPDIR` is its own),
      never `GUARDED_IN_FOLDER` at the top of the folder (`.git`, `.claude`, `.mcp.json`, `CLAUDE.md`, `AGENTS.md`,
@@ -140,7 +358,10 @@ switches it on again. Every rule below is checked against the real `sandbox-exec
      word under the home folder (outside the job's folder), the secret stores (`~/.ssh`, `~/.aws`, `~/.claude`, …).
 2. **opencode's own permissions** (`OPENCODE_CONFIG_CONTENT`, `permissions()`; rules in order, the last match wins):
    every tool denied unless listed (read, edit, write, patch, glob, grep, list, todo, shell); `external_directory`, web
-   fetch / search, subagents, skills, questions denied; `.env` files unreadable; shell commands that commit, push,
+   fetch / search, subagents, skills, questions denied; `.env` files unreadable (since 22 December 2026 also in the
+   sandbox, so for shell commands and Checks: `*.env` and `.env.*` in the job's folder can be neither read nor changed,
+   `.env.example` and similar templates stay open. Tests that need a real `.env` fail there, and `git diff` stops when
+   a tracked one was changed: exclude it, or keep it out of git); shell commands that commit, push,
    reset, delete, reach the network, install packages, use `gh`, `env`, `bash -c` or run the office's tools are
    denied (a text check of each command; the sandbox is the boundary). `OPENCODE_CONFIG_DIR` is the job's own empty
    folder, project config and the Claude Code config / skills / prompt are off, never `--auto`.
@@ -150,12 +371,14 @@ switches it on again. Every rule below is checked against the real `sandbox-exec
    token / key / secret variables, no inherited `GIT_CONFIG*`, `GIT_CONFIG_GLOBAL=/dev/null`, git hooks off, every push
    URL rewritten to an invalid one, a per-run `OPENCODE_SERVER_PASSWORD`.
 4. **No unsandboxed run of its code by the office**: every Check in a pilot project runs in the sandbox (also a
-   Claude job's, and while the pilot is off); a job it worked on is never escalated by itself, and never handed to a
-   Claude session by itself once it used a tool (the owner decides with `office.py resume`); a takeover before it wrote
-   anything is automatic and the CEO is told.
+   Claude job's, and while the pilot is off). External coder jobs never escalate automatically.
+   A takeover by Claude always requires the owner's `office.py resume`, also when no tool was used. Project isolation and
+   pinned acceptance block it.
+
 **Honest scope** — what it does not enforce:
-- **Outbound internet stays open** (the model's API needs it): a determined model could send the job folder's files to
-  any host. Among local data it can read only the job folder and its own area, and the provider sees that code anyway.
+- **Model network access.** With the default policy, the model can send job files to any host.
+  [Project isolation](#optional-project-isolation) limits the destination. An offline Check alone
+  leaves the model's connection unchanged. Among local data it can read only the job folder and its own area, and the provider sees that code anyway.
 - **Its own Go key** is in its environment and its own data folder: a shell command can print it (the model uses that
   key anyway).
 - **Its run server** listens on 127.0.0.1:<P> for the run's length, with a per-run password; any local process could
@@ -177,8 +400,40 @@ switches it on again. Every rule below is checked against the real `sandbox-exec
   had logged (so a takeover still asks the owner); a process the run daemonized can then outlive it.
 - **The office page itself** still trusts any local process that can read its token (`GET /`); only the sandbox keeps
   the external coder away from it (no server-side check against it).
-- macOS only (`sandbox-exec`, deprecated by Apple but present); without it a job falls back to Claude at the start and
-  a pilot project's Check is refused.
+- macOS only. If `sandbox-exec` is missing, the office refuses the pilot project's Check. The default mode
+  allows a Claude fallback at launch. Jobs with project isolation or pinned acceptance reject that fallback.
+
+### Codex as the external coder
+
+The owner's decision of 2026-12-23, `bin/codex_runner.py`. macOS cannot put one sandbox inside another, and in one shared
+sandbox the model's commands could read the login Codex itself needs. So the Codex **program** runs as the owner, like
+Claude Code, and every command and edit of the **model** runs in Codex's own sandbox under a permission profile the office
+writes for each run:
+
+- **reads**: the system, the developer tools (`/opt/homebrew`, `/usr/local`, `/Library/Java`, `/Library/Developer`, node's
+  folder), a worktree's shared git folder and the job's folder; nothing else, so not the home folder, the office, the
+  notes or `~/.codex`. The project's `.env` files and the `privacy` names are closed inside the folder too.
+- **writes**: the job's folder and the run's own temp folder, without `GUARDED_IN_FOLDER`, `protected_paths` and every
+  guarded file that exists at the start.
+- **network**: none for the model's commands, not even this Mac's own ports. The program itself talks to OpenAI.
+- **left out**: the owner's Codex settings, rules, hooks, plugins, connectors, memories, subagents and web search
+  (`--ignore-user-config`, `--ignore-rules`, `--disable …`); secret variables never reach the program or a command.
+
+Permission profiles are a beta feature of Codex, so **`probe()` tests the profile before every run**: harmless commands try
+to read a file outside, the login file, the office and the notes, to write to `.git` and outside, to reach a local port and
+to signal another process. If one gets through, or the test cannot run, the run is refused.
+
+What it does not enforce:
+
+- A profile can name guarded files that exist, not ones a run may add at any depth. `guarded()` is compared before and
+  after the run; a new, changed or removed one stops the job as `stuck` for the owner. It is noticed, not prevented.
+- Other files in the job's folder can be changed or deleted.
+- A folder with more than 1000 guarded files or folders is refused.
+- The code it reads goes to OpenAI under the owner's account terms. With an API key login every token is billed.
+- Codex keeps a thread of each run in its own history (`~/.codex`); the office does not delete it.
+- The Check still runs in the office's own sandbox, never in Codex's.
+- An isolated project needs `isolation.model_host: "chatgpt.com"`. The office does not proxy Codex: the host is a statement
+  about where the program connects, while the model's commands have no network at all.
 
 ## The API credit's key in the Keychain (review 2026-12-10)
 
@@ -259,9 +514,9 @@ rotated when a leak is suspected (`billing_url`, the Console's API keys page).
   never shows their sessions or non-`office-*` sessions.
 - The vault's credential notes (names with a `privacy.forbidden_words` word) and the private vault folders in
   `privacy.private_folders` are off-limits. Never write secrets into the vault.
-- The external coder (opencode) is outside the deny rules and the guard: it runs under its own macOS sandbox and
-  permission set (see "The external coder's sandbox" below), but its outbound internet stays open — one more reason
-  it works only in the pilot projects (off until the owner switches it on).
+- The external coder (Codex or OpenCode) is outside the deny rules and the guard: it runs under a macOS sandbox and a
+  permission set of its own. OpenCode's outbound access is open by default; the commands Codex runs have none. [Project isolation](#optional-project-isolation)
+  restricts the model connection and runs Checks offline.
 - Honest scope of the protections: the deny rules in `.claude/settings.json` and `.claude/settings.local.json` and
   the `bin/guard.py` PreToolUse hook check the paths and commands of tool calls. The hook resolves a relative tool path against the call's folder
   and also checks it with its symbolic links resolved. It checks a Bash command as written, without its quotes, and

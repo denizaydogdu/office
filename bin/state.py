@@ -704,7 +704,9 @@ def recent_tasks(vault_ofis, limit=MAX_TASKS, cfg=None, durum_dir=None, extras=N
                         # a kod job the dispatcher holds while approval cards pile up (bin/dispatcher.py)
                         "onay_birikti": bool(info and info.get("onay_birikti")),
                         # Step 4: its model and the backup are both on quota (bin/dispatcher.py)
-                        "kota_bekliyor": str((info or {}).get("kota_bekliyor") or "")})
+                        "kota_bekliyor": str((info or {}).get("kota_bekliyor") or ""),
+                        # held by an API credit limit of the office (bin/credit_limits.py): the reason, ready to show
+                        "credit_wait": str((info or {}).get("credit_wait") or "")})
         if cfg is not None:
             out[-1]["budget"], out[-1]["max_calls"] = budget.limits(cfg, job)
         if extras is not None:
@@ -977,11 +979,11 @@ class OfficeState:
     def build(self):
         today = self.today()
         projects = self.projects()
-        error = None
+        error, missing = None, False
         try:
             agents = office_sessions(self.cli.agents())
         except claude_cli.ClaudeError as e:
-            agents, error = [], str(e)
+            agents, error, missing = [], str(e), isinstance(e, claude_cli.ClaudeMissing)
         ceo_name = self.cfg[C.CEO_SESSION]
         sessions, by_project = [], {name: [] for name in projects}
         for a in agents:
@@ -1080,6 +1082,7 @@ class OfficeState:
                                  if k in ("bekleyen", "sinir")},
             },
             "agents_error": error,
+            "claude_yok": missing,
             "postoffice": self.postoffice.status() if self.postoffice else None,
             "modeller": modeller,
             # the review panel's phase now (bin/denetci.py running_info): who reviews which job, or the hakem; None

@@ -64,6 +64,15 @@ class Refused(Exception):
     """Shown to the user."""
 
 
+def local_programs(env=os.environ):
+    """Claude Code's installer puts `claude` in ~/.local/bin, which a new Mac's PATH does not hold: looked at last. The
+    server, this program and office.py call it when they start."""
+    folder = os.path.join(os.path.expanduser("~"), ".local", "bin")
+    path = env.get("PATH", "")
+    if folder not in path.split(os.pathsep):
+        env["PATH"] = os.pathsep.join(x for x in (path, folder) if x)
+
+
 def build_path(which=shutil.which, python=sys.executable, current_path=None):
     """(PATH, claude, codex): claude's and codex's folders first, then this python's, the installing shell's PATH and
     the system folders, each once. Raises Refused when claude is not found."""
@@ -332,4 +341,5 @@ def main(argv, agents_dir=None, log_dir=None, launchctl="/bin/launchctl", uid=No
 
 
 if __name__ == "__main__":
+    local_programs()
     sys.exit(main(sys.argv))

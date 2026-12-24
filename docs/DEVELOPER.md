@@ -14,9 +14,38 @@ sections were moved over from `CLAUDE.md`, so in them "you" is the CEO session. 
 updates `CLAUDE.md` (the short rule) **and** the matching section here (the full behaviour). A change that only alters
 internals updates this reference only.
 
+## Office 1.0
+
+The [v1.0.0 verification](OFFICE-1.0.md#release-verification) lists the test runs before the release. [History tests](../test/test_history.py) reproduce the decisions and restart locally.
+
+See [verified work and pilot results](OFFICE-1.0.md#what-has-been-verified) for the current scope.
+The [job record guide](OFFICE-1.0.md#trace-one-job) connects server files to workflow decisions and Scorecard rows.
+
+## Proposed work after 1.0
+
+The [roadmap](ROADMAP.md) and [Turkish checklists](ROADMAP.tr.md) use the same item numbers.
+Start with the relevant implementation notes when assessing a proposal.
+
+| Items | Current references |
+|---|---|
+| 01–03 · Isolation, acceptance and CI | [Threats and tests](developer/threats.md), [security](developer/security.md), [acceptance](developer/acceptance.md), [testing](../CONTRIBUTING.md#running-the-tests) |
+| 04–07 · Recovery, providers, budgets and history | [Server](developer/server.md), [jobs](developer/jobs.md), [runners](developer/runners.md), [budgets](developer/budgets.md), [API credit](developer/api-credit-handoff.md) |
+| 08–09 · Operations and workflows | [Page](developer/page.md), [review](developer/review.md) |
+| 10–13 · Workers, storage, integrations and setup | [Server](developer/server.md), [permissions](developer/security.md), [installation](../README.md) |
+| 14–15 · Studio and shared use | [Rooms](developer/rooms.md), [scene](developer/scene.md), [security](developer/security.md) |
+
+## Investigating an interrupted job
+
+Start with the [server recovery table](developer/server.md#interrupted-jobs).
+For missing or repeated work, follow the job identifier through the [worker and dispatcher](developer/jobs.md),
+[Check evidence](developer/acceptance.md#diagnose-a-blocked-job) and [approval state](developer/review.md#approval-after-restart).
+For an owner question, check [recovery cards](developer/page.md#recovery-cards).
+The [restart tests](../CONTRIBUTING.md#testing-interruption-recovery) reproduce these cases without a live office.
+
 ## Index
 | File | Sections |
 |---|---|
+| [`developer/acceptance.md`](developer/acceptance.md) | Independent Python CLI tests, version changes, failure diagnosis and saved evidence |
 | [`developer/jobs.md`](developer/jobs.md) | Jobs (iş notları): commands, guard-rail warnings, text in a file, deciding what not to build, the brief, Check, the server record, choosing the tier · Specialisation (uzmanlık) and routing · Worker memory (çalışan hafızası) · Memory health check (hafıza sağlığı) · Managers answer technical questions (step 4) · How projects report (the post office), incl. the code contract's helpers and the unrecognised launch line · The dispatcher · Parallel parts (paralel iş: split card, worktrees, merge card) · Model quota fallback and automatic resume · Escalation · Budget and call limit · Group reports · Corrections and CLAUDE.md / REVIEW.md proposals · Scorecard (Karne) and self-test jobs · The external coder (Dış kodlayıcı) · Model selection · Advisor pilot (danışman pilotu) · Prompt audit (talimat denetimi) · Scheduled jobs · End-of-day review (Gün sonu değerlendirme ekibi) |
 | [`developer/review.md`](developer/review.md) | Workflows (akışlar): templates, budget, how it runs, verdicts · The review panel: Codex, free reviewers (OpenCode, Antigravity), quorum and backups, hakem, proof and quiz, convergence, measurement, risk-based review, hidden changes, security reviewer, REVIEW.md · Probation · The approval card |
 | [`developer/rooms.md`](developer/rooms.md) | Announcements (duyurular) · Sunucu odası (computer status, privacy, suggestions, domains, the IT ekibi and its shifts) · Ar-Ge odası (free daily check, research job, reports, reviewer suggestions, scene, the Yakala inbox) · Video Studio (Stüdyo: the engine, caps, profiles, states, ledger, card, preview) · Project sorumlusu notes (Office/Projects) · Sabah özeti (morning summary) |
@@ -40,12 +69,26 @@ internals updates this reference only.
 - The tests of `web/` (`test_web.py`, `test_komuta.py`, `test_npc.py`, `test_bildirim.py`, …) run the JavaScript with
   node and are skipped without it. No browser and no headless 3D renderer in tests.
 
+### Continuous integration
+
+Tests run on the developer's machine. Pushes and pull requests start nothing on GitHub; the workflow is manual only.
+
+[Office tests](../.github/workflows/tests.yml) uses macOS 15, Python 3.13 and Node.js 22.
+The runner checks for Node.js, `sandbox-exec`, `nc` and the web and external coder test files before testing.
+The checkout has read access and does not persist Git credentials.
+
+A manual run uses `python3 test/hepsi.py`. Each run has a 45-minute limit.
+The final count covers test groups. A passing group may contain skipped tests. Inspect the individual
+`skipped=` lines when checking coverage. To start it, choose **Actions → Office tests → Run workflow**.
+
 ## Files
 | Path | What |
 |---|---|
-| `office.json` | personal and git-ignored (copy `office.example.json` to start; `install.sh` writes it); the keys are listed under [office.json keys](#officejson-keys) below |
-| `office.example.json` | the versioned template of `office.json`: neutral values, only the built-in `arge` project; a fresh install copies it to `office.json` |
-| `install.sh` | the one-command setup (README "Install and first run"; `kurulum.sh`, the old name, runs it): asks the language first (`en` default, or `tr`), then writes `office.json` from the example after asking for the paths and the two names (defaults "Owner" / "Office" in English, "Sahip" / "Ofis" in Turkish), creates the folders it points at, reminds of the Claude Code folder trust and starts the server (now / at login / not at all); an existing `office.json` is never overwritten — then only the folders and the server |
+| `office.json` | personal and git-ignored; the first start's setup page writes it (`bin/first_run.py`), or copy `office.example.json`; the keys are listed under [office.json keys](#officejson-keys) below |
+| `office.example.json` | the versioned template of `office.json`: neutral values, only the built-in `arge` project; the setup page starts from it |
+| `install.sh` | the one-command setup (README "Install and first run"; `kurulum.sh`, the old name, runs it): checks python3 (3.9), macOS and the `claude` command, says what is missing in both languages, then becomes `python3 bin/server.py`. It asks nothing and writes nothing: the setup page does |
+| `bin/first_run.py` | the first start: `server.py` without an `office.json` runs it. The setup page (`web/setup.html`, `web/setup.js`), its steps (`STEPS`) and their checks (`check`: the same validators as the Settings tab), the Obsidian vaults and git projects it suggests (`vaults`, `candidates`), the one write of a new `office.json` (`write`: 0600, never over an existing file), then the office in its place or its autostart entry (`start_office`). `--preview` shows the page and writes nothing — see "The first start" in `developer/server.md` |
+| `bin/workers.py` | who works: the memberships, the first and the second choice as the page shows them (`choice`, `check`, `apply`) and the programs found on this Mac with their login state (`found`; no address, key or token) — see "First and second choice" in `developer/jobs.md` |
 | `docs/screenshots/` | the READMEs' screenshots (the demo page, Turkish and English, taken with headless Chrome; `?dil=en|tr` opens the page in that language at once, app.js before the first paint) |
 | `workflows/` | trusted workflow templates (`develop.json`, `small-fix.json`) |
 | `roles/` | trusted role profiles of the specialisations (`backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`, `docs`, `security`, `general`): the Turkish title and instruction lines, their English copy under `en` (an English office's sessions get it) and the routing globs and words; see "Specialisation" in `developer/jobs.md` |
@@ -56,7 +99,11 @@ internals updates this reference only.
 | `bin/uzmanlik.py` | specialisation: the profiles, the deterministic routing (`sec`, `proje_duzeni`), the contract's "Rolün" section, the display notes `Office/Staff/` |
 | `bin/paralel.py` | parallel parts in git worktrees (owner decisions 2026-11-27; `office.json` `parallel`): the request (`iste`), the split block (`parse_split`) and lines (`lines_of`), the split and merge cards, the answers (`answer`), the engine (`Engine`: plan → card → parts → merge), the worktrees (`ensure_worktree`, `commit_all`, `temizle`), the part start (`start`), the merge worker (`Birlestirici`); state `state/parallel/<group>/durum.json` — see "Parallel parts" in `developer/jobs.md` |
 | `bin/akis.py` | workflows: templates, the step gate and prompts, verdicts and review rounds, the review panel's worker (`DenetciHeyeti`), the approval card; state and outputs in `state/workflows/<group>/` |
-| `bin/dis_kodlayici.py` | the external coder (owner decisions 2026-11-27): an OpenCode Go model does a job instead of a Claude session, pilot projects only (`office.json` `external_coder`): the config and the refusal (`ayarlar`, `izin_reddi`), the contract and prompt, the macOS sandbox profile, opencode's permissions and environment, the detached wrapper (`calistir`: one `opencode run` per request in `state/external_coder/<job>/`), the JSON event parser, the report as an inbox file (`uygula`), crash recovery (`kurtar`), stop (`durdur`), the Claude takeover's text (`devralma_metni`; the launch is `launch.devral`) — see "The external coder" in `developer/jobs.md` |
+| `bin/job_history.py` | [Job timeline](developer/jobs.md#job-history), privacy filters and read-only workflow lookup for `status <job>` |
+| `bin/acceptance.py` | [Owner-managed acceptance suites](developer/acceptance.md) for Python CLI jobs. Validates the pinned version and compares stdout outside the sandbox |
+| `bin/yurutucu.py`, `bin/ariza.py` | who runs a job (`kind`), what each runner can do (`RUNNERS`), the handover rule, `stop` without a readable record; the shared failure names — see `developer/runners.md` |
+| `bin/codex_runner.py` | Codex as the external coder (owner decision 2026-12-23): the permission profile of a run (`profile`), the test of that profile before each run (`probe`), the command line and environment (`argv`, `_program_env`), the guarded files before and after (`guarded`, `changed`), the events and errors of `codex exec --json` — see `developer/security.md` "Codex as the external coder" |
+| `bin/dis_kodlayici.py` | the external coder (owner decisions 2026-11-27, 2026-12-23): Codex or an OpenCode Go model does a job instead of a Claude session, only in the projects of `office.json` `external_coder`: the config and the refusal (`ayarlar`, `izin_reddi`), the owner's first and second choice (`ilk_secenek`, `yedek`), the contract and prompt, the macOS sandbox profile, opencode's permissions and environment, the detached wrapper (`calistir`: one `opencode run` or `codex exec` per request in `state/external_coder/<job>/`), the JSON event parser, the report as an inbox file (`uygula`), crash recovery (`kurtar`), stop (`durdur`), the Claude takeover's text (`devralma_metni`; the launch is `launch.devral`) — see "The external coder" in `developer/jobs.md` |
 | `bin/api_kredisi.py` | the API credit (owner decisions 2026-12-07): a job's Claude session paid from the Anthropic API credit through the Agent SDK instead of the subscription. Config (`ayarlar`, `kimlik_sec`), the ledger (`state/api_credit/defter.jsonl`, idempotent per run) and the estimate (`kalan`, `yetmez_nedeni`, `sayfa`), one run per turn (`baslat_calisma` writes `state/sdk/<job>/<n>.istek.json` and starts the runner detached), `uygula`, `kurtar`, `durdur`, the takeover text (`devralma_metni`; the launch is `launch.devral`), the page toggle (`kimlik_degistir`). Never reads the key — see "The API credit" in `developer/jobs.md` |
 | `bin/sdk_kosucu.py` | the API credit's runner, run with the SDK venv's python under `-I`: reads the key from the Keychain right before the SDK starts (only into the claude child's environment, never written anywhere), runs one turn with `ClaudeSDKClient` (same contract, deny rules, settings, model, effort as a subscription session), denies permission prompts with a "report it as question" message, refuses a folder whose `.claude/settings*.json` could redirect the key (`ayar_tuzagi`), writes `<n>.sonuc.json`, handles SIGTERM for its process group |
 | `bin/yurutucu.py` | `kind(rec)`: who runs a job's work (`bg` subscription session, `dis` the external coder, `sdk` the API credit) — the one branch point of the post office, the limit stop and the takeover |
@@ -85,6 +132,7 @@ internals updates this reference only.
 | `bin/launch.py` | starting a job's project session (registry, forbidden-path refusal, contract) |
 | `bin/server.py` | office page server (HTTP, SSE, chat/answer endpoints, `App.answer_decision` = the one answer path) + post office thread |
 | `bin/postoffice.py` | inbox (project reports) and outbox (answers to projects) |
+| `bin/bozuk.py`, `bin/durable.py` | damaged server records: the job stops, the owner is told once; the write barrier before every record replace. See "Interrupted jobs" in `developer/server.md` |
 | `bin/sahipsiz.py` | orphan office sessions (owner decision 2026-11-16): an `office-` session no job names, older than `orphan_session_hours` (default 3 h) -> one CEO notice (state `state/orphans/bildirilen.json`); never a stop; see "Orphan session" in `developer/jobs.md` |
 | `bin/channel.py`, `bin/ceo.py` | delivery to one session: start (CEO only) / stop+resume / queue; the CEO session rotation (`ceo_rotation`, see `developer/server.md`) |
 | `bin/devir.py` | the handoff note (devir notu) a rotated CEO session gets in front of its first message |
@@ -98,6 +146,7 @@ internals updates this reference only.
 | `bin/studyo.py` | the Video Studio (owner decisions 2026-11-25): the switch and caps (`studyo`), the request (`iste`, `office.py studio request`), the record `state/studio/<id>/` (istek.json, plan-<n>/ of the engine, video.mp4), the worker `StudyoIsci` (videoGenerator's studio-plan / studio-produce under nice with a timeout, one at a time), the real-money ledger `state/studio/harcama.jsonl` (latest per key), the card `kind: studio-script` and its answer (`answer`), the note `Office/Studio/Studio-…`, its notices, GET `/api/studyo` (`sayfa`) and the preview path (`video_yolu`); see "Video Studio" in `developer/rooms.md` |
 | `bin/gunsonu.py` | the end-of-day review (`GunSonu`): the evening window and skipped days (`state/end_of_day/`), the measurement (`olc`), the one review job on a bad day (the path of `add`, record `end_of_day`), the note `Office/EndOfDay/EndOfDay-YYYY-MM-DD.md`, the developer inbox `Office/Developer/Developer-YYYY-MM-DD.md` (the office's own bad cases, errors and `office` suggestions; read once a day by the developer session, owner decision 2026-11-15), its two CEO notices, the readers (`dunku` for the morning summary, `ozet_durumu` = `/api/state.gun_sonu`) |
 | `bin/talimat_denetimi.py` | the prompt audit (`TalimatDenetimi`): the permanent mapping and its trigger (`eslem`, `state/prompt_audit/son.json`), the audit record and contract snapshots `state/prompt_audit/<id>/`, the one read-only Ar-Ge job (`olustur`, also `office.py prompt-audit`), the note `Office/Research/PromptAudit-…`, the card `kind: prompt-audit` and its one notice |
+| `bin/credit_limits.py` | the office's day / week / month limits on the API credit (real money): the gate for new credit jobs, the 80 % and 100 % notices, the owner's card and the credit totals of the accounting card (see `developer/budgets.md`) |
 | `bin/limitler.py` | The owner's Claude plan usage limits (owner decision 2026-11-14): reads (never writes) `~/.claude/ofis/limitler.json`, which a statusline command writes on every interactive turn (`bin/statusline.py`, or the owner's own script) (`oku`: validated, a passed reset = "sıfırlandı", older than 30 min = `eski`; never raises); the Turkish line (`metin`, `satir`) for the morning summary, the end-of-day note; `/api/state.limitler` (`sayfa`) for the top bar's pill (`web/limitler.js` `limitPill`: amber ≥ 80 %, red ≥ 95 %; a click opens the usage popup, `bin/kullanim.py` + `kullanimGorunumu`); `LimitUyarisi` = one CEO notice per window (its `resets_at`) and threshold, state `state/plan_limits/uyarilar.json`. office.json `plan_limits: {enabled, warn ([80, 95]), file (optional path)}`; missing or `enabled` not true = off |
 | `bin/statusline.py` | a Claude Code statusline command (stdlib, its own process): writes the statusline JSON's `rate_limits` windows and `saved_at` to `~/.claude/ofis/limitler.json` (`--file`), atomically, mode 0600; prints `5h 42% · week 18%` (`--quiet`: nothing); never fails the statusline (test/test_statusline.py) |
 | `bin/kullanim.py` | the limit pill's popup (owner decision 2026-11-16): GET `/api/kullanim` (`Kullanim.sayfa`, one instance in `server.App`): each window's percentage, reset time ("… yenilenir", "2 sa 14 dk sonra") and measuring time from `bin/limitler.py`; "En çok kullananlar" of the current 5-hour / weekly window (reset − 5 h / 7 days; without a usable reset the last 5 h / 7 days, `tahmini`) from the Claude Code transcripts (subagents counted to their parent, de-duplicated by message id, only records inside the window; files older than the window never opened, read incrementally per file by inode + offset, a large file entered by bisecting its timestamps; result cached 60 s); grouping CEO / job title / Müdür ve hakem çağrıları / Geliştirici oturumu / one "Ofis dışı diğer oturumlar" row; forbidden folders never read; names and numbers only (see `developer/page.md` "Usage popup") |
@@ -140,6 +189,16 @@ in its old Turkish spelling). Optional keys fall back to the defaults named here
 - **Model selection:** thresholds (`model_proposal`); `advisor_pilot: {enabled, model, job_count, tier}` (shipped
   `enabled: false`); the hard-job advisor `hard_job_advisor: {enabled, model, tier}` (off when missing); the prompt
   audit `prompt_audit: {enabled, tier, budget_usd}` (bin/talimat_denetimi.py); bin/danisman.py.
+- **Independent acceptance.** Set [`projects.<name>.acceptance_suite`](developer/acceptance.md) to a version name.
+  The server pins the suite and runner for standalone jobs and workflow code steps. See the
+  [policy comparison](developer/security.md#independent-acceptance-and-project-isolation) before enabling it.
+- **Project isolation.** Set [`projects.<name>.isolation.model_host`](developer/security.md#optional-project-isolation)
+  for standalone external coder jobs only (`opencode.ai` for OpenCode Go, `chatgpt.com` for Codex). The server pins the host in the job record. Checks run offline.
+  The office refuses Claude takeover, SDK jobs, review workflows and parallel jobs for that project.
+  A Maven project also needs [`isolation.maven`](developer/security.md#maven-in-an-isolated-project).
+- **Workers:** `memberships: {codex, opencode_go}` (`false` = used nowhere; missing = allowed) and `external_coder:
+  {enabled, projects, model, role, takeover, tiers, timeout_s, job_timeout_s, job_tokens, protected_paths}` (Settings ›
+  Üyelikler ve çalışanlar; bin/workers.py, bin/dis_kodlayici.py).
 - **Managers:** `manager_answers: {enabled, model, budget_usd, timeout_s}` (bin/mudur.py).
 - **Daily routines:** `morning_summary` ("HH:MM", default "08:30"), `end_of_day: {enabled, start, end, budget_usd}`
   (missing or `enabled` false = off; bin/gunsonu.py), `memory_health: {enabled, time, stale_days}` (bin/hafiza_saglik.py).
@@ -149,4 +208,4 @@ in its old Turkish spelling). Optional keys fall back to the defaults named here
   Settings tab; bin/studyo.py, validated in bin/ayarlar.py); NPC chat `npc_chat: {enabled, hourly_limit}` (off when
   missing; bin/npc_sohbet.py); `office_scene: {lunch, time_zone, work_hours}` (the scene's office hours); `plan_limits: {enabled,
   warn, file}` (the Claude plan's usage warnings; bin/limitler.py); `privacy` (forbidden paths, private vault folders, credential
-  words; bin/yasaklar.py); `external_coder`, `parallel`, `api_credit` (see the `bin/dis_kodlayici.py`, `bin/paralel.py` and `bin/api_kredisi.py` rows above).
+  words; bin/yasaklar.py); `parallel`, `api_credit` (see the `bin/paralel.py` and `bin/api_kredisi.py` rows above).

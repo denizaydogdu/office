@@ -81,6 +81,7 @@ every reviewer's prompt (Codex's instructions, the free reviewers', the security
 Claude review's. Nothing here ever writes a REVIEW.md.
 """
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -105,6 +106,7 @@ import names
 import yasaklar
 import sahip
 import risk as riskmod
+import workers
 
 C = names.CONFIG
 V = names.VERDICTS
@@ -254,7 +256,7 @@ def reviewers(cfg):
                 name in RESERVED:
             continue
         if kind == "codex":
-            if codex:
+            if codex or not workers.member(cfg, workers.CODEX):
                 continue
             codex = True
             out.append({"ad": name, "tur": "codex"})
@@ -521,6 +523,17 @@ def _drop_links(folder):
                     dirs.remove(name)
 
 
+def _lock_copy(path):
+    """Hold the directory until cleanup. A crash releases the lock automatically."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+    except OSError:
+        os.close(fd)
+        raise
+
+
 class Snapshot:
     """`with Snapshot(real, taban) as snap:` → snap.path (the temporary copy of the whole repository, or None with
     snap.error) and snap.cwd (the job's folder inside it). Always removed on exit (see the module doc). enabled=False
@@ -530,6 +543,7 @@ class Snapshot:
         self.real, self.taban, self.enabled, self.git_bin = real, taban, enabled, git_bin
         self.extra = list(extra)  # repository-relative changed files git does not show (gitsafe.tricks): copied raw
         self.path = self.parent = self.error = self.cwd = None
+        self._lock_fd = None
         self.top = real  # the repository's top folder (the job's folder may be a subfolder of it)
 
     def __enter__(self):
@@ -554,6 +568,7 @@ class Snapshot:
             raise SnapshotError("deponun kök klasörü kullanılamaz")
         self.top = top
         self.parent = os.path.realpath(tempfile.mkdtemp(prefix=COPY_PREFIX))  # PWD = the real path
+        self._lock_fd = _lock_copy(self.parent)
         path = os.path.join(self.parent, "kopya")
         # core.symlinks=false: a link (committed or staged) is written as a plain file holding its target's path, so
         # nothing outside the project can be read through the copy
@@ -593,6 +608,9 @@ class Snapshot:
         if self.path or self.parent:
             with contextlib.suppress(SnapshotError):
                 _git(self.top, ["worktree", "prune"], self.git_bin)
+        if self._lock_fd is not None:
+            os.close(self._lock_fd)
+            self._lock_fd = None
         self.path = self.parent = self.cwd = None
 
 
@@ -610,8 +628,16 @@ def sweep(cfg, tmp_dir=None, git_bin="git"):
     for name in file_names:
         path = os.path.join(tmp, name)
         if name.startswith(prefixes) and os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path, ignore_errors=True)
-            removed.append(path)
+            try:
+                fd = _lock_copy(path)
+            except OSError:
+                continue  # live review, inaccessible folder or a concurrent cleanup
+            try:
+                shutil.rmtree(path, ignore_errors=True)
+                if not os.path.lexists(path):
+                    removed.append(path)
+            finally:
+                os.close(fd)
     path_key = C.PROJECTS.PATH
     for entry in (_conf(cfg).get(C.PROJECTS) or {}).values():
         if not isinstance(entry, dict) or not isinstance(entry.get(path_key), str):

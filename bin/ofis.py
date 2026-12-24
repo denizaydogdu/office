@@ -52,7 +52,7 @@
     office.py parallel clean <group>           (removes a closed parallel job's worktrees; only on the owner's word)
     office.py ceo-renew                        (asks for one fresh CEO session at the next delivery, with the handoff
                                                note: after CLAUDE.md or the message protocol changed; bin/ceo.py)
-    office.py status
+    office.py status [job]                     (no job: table, one job: history JSON)
 
 The sub-actions and choices above are the English spellings of bin/names.py; `python3 bin/office.py <command> --help`
 prints the exact ones. Every command, sub-action, choice and flag also takes its old Turkish spelling (`ekle`,
@@ -61,7 +61,7 @@ prints the exact ones. Every command, sub-action, choice and flag also takes its
 given in two spellings is refused. Input files may sit in state/drafts/ or the old durum/taslak/. Output is written in
 the write form of bin/names.py (English since stage 2).
 
-Results are one line of JSON (status prints a table). A validation error prints "REFUSED: ..." and exits 1.
+Results are one line of JSON (status without a job prints a table). A validation error prints "REFUSED: ..." and exits 1.
 `report` only writes one JSON file into state/inbox/ (temp file + os.replace): no network, no vault writes. It records
 the caller's working folder; the office server's post office accepts a report only from the job's own workdir, then
 updates the vault and tells the CEO. A report over MAX_REPORT characters is shortened.
@@ -119,9 +119,10 @@ Specialisation (plan "Sonraki iş (9)" step 2, bin/uzmanlik.py): every new job i
 ui, mobile, database, devops, test, analysis, docs, security, general) unless `--specialty U` (brief field `specialty`)
 names one; `add` / `workflow` / `schedule add` print it with its short reason (`specialty`, `specialty_reason`). Advice
 for the session's role, never a gate. `--external-coder` (brief field `external_coder: true`; owner decisions
-2026-11-27, bin/dis_kodlayici.py): the job (for `workflow`: its code step) is done by the external coder, an OpenCode
-model, instead of a Claude session — REFUSED unless office.json `external_coder` is on and lists the project and the
-tier (the pilot: alistirma). `cancel` / `finish` stop its running process. `--api-credit` (brief field
+2026-11-27, bin/dis_kodlayici.py): the job (for `workflow`: its code step) is done by the external coder, Codex or
+an OpenCode model, instead of a Claude session — REFUSED unless office.json `external_coder` is on and lists the project
+and the tier. Without the flag the owner's first choice decides (`external_coder.role`); `external_coder: false` in the
+brief keeps the job with Claude. `cancel` / `finish` stop its running process. `--api-credit` (brief field
 `api_credit: true`; owner decisions 2026-12-07, bin/api_kredisi.py) on `add`, `workflow`, `schedule add` (and
 `api_credit: true` in a `parallel request` file): the job's Claude session is paid from the API credit through the Agent
 SDK (bin/sdk_kosucu.py) instead of the subscription; without it the job takes office.json `api_credit.default`; REFUSED
@@ -147,6 +148,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import budget  # noqa: E402
 import dispatcher  # noqa: E402
+import durable  # noqa: E402
 import dil  # noqa: E402
 import akis  # noqa: E402
 import duyuru  # noqa: E402
@@ -154,6 +156,7 @@ import studyo  # noqa: E402
 import paralel  # noqa: E402
 import yakala  # noqa: E402
 import talimat_denetimi  # noqa: E402
+import job_history  # noqa: E402
 import jobs  # noqa: E402
 import karne  # noqa: E402
 import names  # noqa: E402
@@ -162,11 +165,14 @@ import launch  # noqa: E402
 import model_secimi  # noqa: E402
 import danisman  # noqa: E402
 import api_kredisi  # noqa: E402
+import claude_cli  # noqa: E402
 import dis_kodlayici  # noqa: E402
 import mudur  # noqa: E402
 import records  # noqa: E402
 import sahip  # noqa: E402
 import uyarilar  # noqa: E402
+import yasaklar  # noqa: E402
+import yurutucu  # noqa: E402
 import zamanla  # noqa: E402
 
 ROOT = launch.ROOT
@@ -278,6 +284,7 @@ def write_json_atomic(folder, name, data):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
+            durable.sync(f)
         os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
@@ -357,6 +364,10 @@ def brief_of(args, hedef=None):
     return brief
 
 
+def _dis_ilk(cfg, project, tier):
+    return dis_kodlayici.ilk_secenek(cfg, project, tier)
+
+
 def add_job(cfg, durum_dir, project, title, brief, now, tier=None, model=None, effort=None, budget=None,
             depends=None, group=None, beklet=False, extra=None, deneme=False, call_limit=None, uyari=None,
             uzmanlik=None, uzmanlik_secimi=None, dis_kodlayici=False, kuyruk=True, kayit=None, api_kredisi=False,
@@ -369,7 +380,9 @@ def add_job(cfg, durum_dir, project, title, brief, now, tier=None, model=None, e
     uzmanlik: an explicit specialisation (--uzmanlik; Refused when unknown), else the routing decides
     (bin/uzmanlik.py, launch.create_job). uzmanlik_secimi: a routing the caller already made ({uzmanlik, neden,
     kaynak}; the scheduler routes a run on its definition's unfilled brief). dis_kodlayici: the external coder does
-    the job (launch.create_job refuses a project or tier its config does not allow). kuyruk=False: no queue limit (the
+    the job (launch.create_job refuses a project or tier its config does not allow), False = Claude keeps it, also at
+    quota; None = the owner's first choice
+    (bin/workers.py), unless a Claude model or a payer was named. kuyruk=False: no queue limit (the
     parts of a parallel job the owner approved on its card, bin/paralel.py: refusing them then would strand the card).
     kayit: server-only record fields written with the job's first record (a parallel job's role: never a moment when
     the job exists without them). api_kredisi: the job's Claude session is paid from the API credit (bin/api_kredisi.py;
@@ -380,7 +393,12 @@ def add_job(cfg, durum_dir, project, title, brief, now, tier=None, model=None, e
     if check and kontrol.forbidden_command(check):
         raise Refused("the Kontrol names a forbidden path (a forbidden project is outside the office)")
     vault = os.path.expanduser(cfg[C_.VAULT_FOLDER])
-    refusal = uyarilar.kontrol_reddi(launch.resolve_tier(cfg, tier, model, effort, project=project)[0], check)
+    kademe = launch.resolve_tier(cfg, tier, model, effort, project=project)[0]
+    if dis_kodlayici is False:  # said so: the second choice does not take it at quota either (dispatcher._second_ready)
+        kayit = {**(kayit or {}), names.RECORD_KEYS.CLAUDE_ONLY: True}
+    if dis_kodlayici is None:
+        dis_kodlayici = not (model or api_kredisi or kimlik) and _dis_ilk(cfg, project, kademe)
+    refusal = uyarilar.kontrol_reddi(kademe, check, cfg)
     if refusal:
         raise Refused(refusal)
     fields = dict(extra or {})
@@ -448,7 +466,7 @@ def cmd_ekle(cfg, args, now, durum_dir):
     job, warning = add_job(cfg, durum_dir, args.proje, args.baslik, brief, now, tier=args.katman, model=args.model,
                            effort=args.effort, budget=args.butce, depends=depends, group=args.grup,
                            beklet=args.beklet, deneme=args.deneme, call_limit=calls, uyari=warnings,
-                           uzmanlik=args.uzmanlik, dis_kodlayici=bool(getattr(args, "dis_kodlayici", False)),
+                           uzmanlik=args.uzmanlik, dis_kodlayici=getattr(args, "dis_kodlayici", None),
                            api_kredisi=bool(getattr(args, "api_kredisi", False)))
     rec = records.load(durum_dir, job.name) or {}
     out = {O.JOB: job.name, O.STATUS: job.meta.get(K.STATUS), K.TIER: job.meta.get(K.TIER),
@@ -469,6 +487,13 @@ def cmd_ekle(cfg, args, now, durum_dir):
     return out
 
 
+def _check_kept(durum_dir, job):
+    """Refuses a job added with a Check (check_digest on its server record) whose trusted copy is gone: it could work
+    but never close."""
+    if records.server_value(durum_dir, job.name, K.CHECK_DIGEST) and kontrol.load(durum_dir, job.name) is None:
+        raise launch.Refused(launch.LOST_KONTROL)
+
+
 def start_job(cfg, name, durum_dir, claude_bin=None, now=None, suffix=None, worktree=False, permission_mode=None):
     """Starts a queued job: `ofis.py baslat` and the dispatcher take this one path. A `kod` job needs its trusted
     Kontrol; the WIP limits are checked under the job lock right before the start (dispatcher.start_gate). Raises
@@ -480,6 +505,7 @@ def start_job(cfg, name, durum_dir, claude_bin=None, now=None, suffix=None, work
     tier = (records.load(durum_dir, job.name) or {}).get(K.TIER) or job.meta.get(K.TIER)
     if tier == launch.KOD_TIER and kontrol.load(durum_dir, job.name) is None:
         raise launch.Refused(launch.NO_KONTROL)
+    _check_kept(durum_dir, job)
     if job.meta.get(K.PARALLEL) and not records.server_value(durum_dir, job.name, K.PARALLEL):
         # its record is being written (bin/paralel.py): never start it as a plain job meanwhile
         raise dispatcher.LimitReached(f"{job.name}: paralel iş kaydı henüz yazılmadı; iş sırada kalır")
@@ -503,6 +529,8 @@ def cmd_baslat(cfg, args, now, claude_bin, suffix, durum_dir):
            O.STATUS: names.canon(S, result.get("durum") or S.RUNNING)}
     if result.get("kimlik"):  # started on the API credit (bin/api_kredisi.py)
         out[K.BILLING] = names.canon(names.BILLING, result["kimlik"])
+    if result.get("bekliyor"):  # the external coder cannot start: the owner is asked (bin/yurutucu.py handover)
+        out["waits_for_owner"] = result["bekliyor"]
     return out
 
 
@@ -523,10 +551,10 @@ def cmd_akis(cfg, args, now, durum_dir):
     check = (args.kontrol or "").strip()
     result = akis.create(cfg, durum_dir, args.sablon, args.proje, args.baslik, brief, total=total, now=now,
                          deneme=args.deneme, uzmanlik_=args.uzmanlik,
-                         dis_kodlayici=bool(getattr(args, "dis_kodlayici", False)),
+                         dis_kodlayici=getattr(args, "dis_kodlayici", None),
                          api_kredisi=bool(getattr(args, "api_kredisi", False)))
-    warnings = uyarilar.akis_uyarilari(args.proje, result.get("paylar"), _karne_rows(cfg))
-    weak = uyarilar.kontrol_uyarisi(check) if check else None
+    warnings = uyarilar.akis_uyarilari(args.proje, result.get("paylar"), _karne_rows(cfg), cfg)
+    weak = uyarilar.kontrol_uyarisi(check, cfg) if check else None
     if weak:
         warnings.append(weak)
     if warnings:
@@ -911,6 +939,15 @@ def cmd_cevapla(cfg, args, durum_dir, now, cwd, config_path=None):
         if meta.get(K.KIND) in CEO_DECISIONS:
             # a decision the CEO itself asked (phase 5: a CLAUDE.md proposal): no session waits for it; the answer is
             # recorded and handed back to the CEO (onay: a plain approval), which acts on it with normal jobs
+            limit_result = None
+            if meta[K.KIND] == CEO_QUESTION:
+                import credit_limits  # lazy: the server's own card (an API credit limit is full) acts on the option
+                if credit_limits.is_card(durum_dir, note):  # before the card is marked answered: a stop never loses it
+                    picked = credit_limits.choice_of(answer, jobs.question_options(body))
+                    if not picked:
+                        raise Refused(f"{note} needs one option: exactly A, B or C, or the whole option line. Nothing was "
+                                      "changed and the card still waits; ask which option is meant")
+                    limit_result = credit_limits.answer(cfg, durum_dir, picked, now)
             _answered(lines, now)
             body = jobs.set_section(body, sahip.cevap_basligi(cfg), answer, before=names.HEADINGS.RELATED_PAGES)
             jobs._write_atomic(path, jobs.render(lines, body))
@@ -920,6 +957,8 @@ def cmd_cevapla(cfg, args, durum_dir, now, cwd, config_path=None):
                 choice = answer_choice(answer, [o["kod"] for o in jobs.question_options(body)])
                 if choice:
                     result[O.CHOICE] = choice
+                if limit_result is not None:
+                    result["credit_limit"] = limit_result
             return result
         override = meta.get(K.STATUS) == MUDUR_DURUM
         unvan = mudur.ID_UNVAN.get(meta.get(K.DECIDED_BY) or "", "") if override else ""
@@ -1069,6 +1108,27 @@ def question_card(title, question, project, options, links, now, cfg="tr"):
     return jobs.render(lines, body)
 
 
+def recovery_card(cfg, job, episode, reason, now):
+    """One ordinary CEO question per uncertain operation. Answers never run a command."""
+    vault = os.path.expanduser(cfg[C_.VAULT_FOLDER])
+    stem = jobs.stem(job.name)
+    key = records.digest(f"{job.name}/{episode}")[:24]
+    note = f"recovery-{key}.md"
+    with jobs.locked(vault):
+        path = model_secimi.decision_path(vault, note)
+        if os.path.lexists(path):
+            if os.path.islink(path) or not os.path.isfile(path):
+                raise OSError("invalid recovery card path")
+            return note
+        options = [{"kod": "A", "metin": dil.t("Kayıtları incele ve sonucu bildir", cfg)},
+                   {"kod": "B", "metin": dil.t("İşlem yapmadan bekle", cfg)}]
+        title = dil.t("Kesintiden sonra doğrulama", cfg)
+        text = question_card(title, f"{stem} — {reason}", job.meta.get(K.PROJECT) or "",
+                             options, [stem], now, cfg)
+        model_secimi._write_note(vault, note, text)
+    return note
+
+
 def cmd_sor(cfg, args, durum_dir, now, cwd):
     """`ofis.py sor --dosya durum/taslak/<f>.json` (`office.py ask --file state/drafts/<f>.json`): the CEO's question
     to the owner as a pending Kararlar card."""
@@ -1211,25 +1271,30 @@ def close_open_questions(vault, job_name, now, reason):
     return closed
 
 
-def _wind_down(cfg, job, durum_dir, now, reason):
+def _wind_down(cfg, job, durum_dir, now, reason, claude_bin=None):
     vault = os.path.expanduser(cfg[C_.VAULT_FOLDER])
     dropped = drop_session_mail(durum_dir, job.meta.get(K.SESSION, ""))
     closed = close_open_questions(vault, job.name, now, reason)
     out = {"dusen_cevaplar": dropped, "kapanan_kararlar": closed}
-    try:  # the external coder's running process (bin/dis_kodlayici.py): no Claude session to stop
+    try:  # a running process of the external coder or the API credit
         if dis_kodlayici.durdur(durum_dir, job.name):
             out["dis_kodlayici_durduruldu"] = True
-    except (OSError, ValueError, jobs.JobError):
-        pass
-    try:  # the API credit's running runner (bin/api_kredisi.py): no background session to stop
         if api_kredisi.durdur(durum_dir, job.name):
             out["api_kredisi_durduruldu"] = True
     except (OSError, ValueError, jobs.JobError):
         pass
+    # what the record does not name, and a subscription job's background session (a test names its fake claude)
+    cli = claude_cli.ClaudeCLI(claude_bin=claude_bin) if claude_bin or not os.environ.get(yasaklar.TEST_ENV) else None
+    rec = records.load(durum_dir, job.name) or {}
+    outcome = yurutucu.stop(durum_dir, job.name, cli if yurutucu.kind(rec) == yurutucu.BG else None,
+                            rec.get(names.RECORD_KEYS.SESSION) or job.meta.get(K.SESSION) or "",
+                            [*records.session_ids(rec), rec.get(names.RECORD_KEYS.SHORT_ID) or job.meta.get(K.SHORT_ID)])
+    if outcome != yurutucu.NOT_RUNNING:
+        out["oturum_durdu"] = outcome == yurutucu.STOPPED
     return out
 
 
-def cmd_bitir(cfg, args, now, durum_dir):
+def cmd_bitir(cfg, args, now, durum_dir, claude_bin=None):
     job = _job(cfg, args.is_)
     if job.meta.get(K.STATUS) not in jobs.ACTIVE_STATUSES:
         raise Refused(f"{job.name} is '{job.meta.get(K.STATUS)}'; only a started job can be finished")
@@ -1238,11 +1303,12 @@ def cmd_bitir(cfg, args, now, durum_dir):
                           fields={K.FINISHED: _stamp(now)}, append_result=args.sonuc, expect=jobs.ACTIVE_STATUSES)
     except jobs.JobError as e:
         raise Refused(str(e)) from e
+    job_history.record(durum_dir, job.name, "done")
     return {O.JOB: job.name, O.STATUS: S.DONE, O.SESSION: job.meta.get(K.SESSION, ""),
-            **_wind_down(cfg, job, durum_dir, now, "iş bitirildi")}
+            **_wind_down(cfg, job, durum_dir, now, "iş bitirildi", claude_bin)}
 
 
-def cmd_iptal(cfg, args, now, durum_dir):
+def cmd_iptal(cfg, args, now, durum_dir, claude_bin=None):
     job = _job(cfg, args.is_)
     allowed = (S.QUEUED,) + jobs.ACTIVE_STATUSES
     if job.meta.get(K.STATUS) not in allowed:
@@ -1252,8 +1318,9 @@ def cmd_iptal(cfg, args, now, durum_dir):
                           fields={K.FINISHED: _stamp(now)}, expect=allowed)
     except jobs.JobError as e:
         raise Refused(str(e)) from e
+    job_history.record(durum_dir, job.name, "cancelled")
     return {O.JOB: job.name, O.STATUS: S.CANCELLED, O.SESSION: job.meta.get(K.SESSION, ""),
-            **_wind_down(cfg, job, durum_dir, now, "iş iptal edildi")}
+            **_wind_down(cfg, job, durum_dir, now, "iş iptal edildi", claude_bin)}
 
 
 def _budget_value(value):
@@ -1323,6 +1390,9 @@ def cmd_devam(cfg, args, durum_dir, now, cwd, log=None):
         raise Refused(f"text is limited to {MAX_ANSWER} characters")
     with jobs.locked(vault):
         note = _job(cfg, args.is_)
+        if records.unusable(durum_dir, note.name):
+            raise Refused(f"the server record of {note.name} is damaged or cannot be read; if it stays so, add a new "
+                          "job instead")
         # Step 5: a `calisiyor` job idle on a quota goes on too, but only after the server asked the CEO about it (it
         # stopped on a quota again after its automatic resumes: kota_devam.soruldu on the server record)
         QR = K.QUOTA_RESUME
@@ -1336,6 +1406,7 @@ def cmd_devam(cfg, args, durum_dir, now, cwd, log=None):
         if moved:
             raise Refused(f"iş bir üst katmana taşındı: [[{jobs.stem(moved)}]]; {names.COMMANDS.RESUME} "
                           f"{jobs.stem(moved)} üzerinden")
+        _check_kept(durum_dir, job)
         session = job.meta.get(K.SESSION) or ""
         if not SESSION_NAME.fullmatch(session) or not os.path.isabs(job.meta.get(K.WORKDIR) or ""):
             raise Refused(f"{job.name} has no session to continue; add a new job instead")
@@ -1398,6 +1469,7 @@ def cmd_devam(cfg, args, durum_dir, now, cwd, log=None):
             if log:
                 log(f"correction event of {job.name} not written: {e}")
     _remove_input(source_file)
+    job_history.record(durum_dir, job.name, "resumed")
     return {O.JOB: job.name, O.STATUS: S.RUNNING, O.SESSION: session, "giden": msg_id}
 
 
@@ -1564,9 +1636,10 @@ def build_parser():
     flag(e, fe["API_CREDIT"], action="store_true",
          help=f"the job's Claude session is paid from the API credit ({names.CONFIG_FILE} {names.CONFIG.API_CREDIT}), not the "
               "subscription")
-    flag(e, fe["EXTERNAL_CODER"], action="store_true",
-         help=f"the external coder (an OpenCode model, {names.CONFIG_FILE} {names.CONFIG.EXTERNAL_CODER}) does the job; pilot projects "
-              "only")
+    flag(e, fe["EXTERNAL_CODER"], action="store_true", default=None,
+         help=f"the external coder (Codex or OpenCode Go, {names.CONFIG_FILE} {names.CONFIG.EXTERNAL_CODER}) does the job; "
+              "only in the projects the owner chose. Without it the owner's first choice does the job; "
+              f'"{names.BRIEF_KEYS.EXTERNAL_CODER}": false in the brief file keeps it on Claude')
     b = command(sub, entries["START"], help="start a queued job")
     b.add_argument("is_", metavar="job")
     flag(b, fe["WORKTREE"], action="store_true")
@@ -1607,8 +1680,9 @@ def build_parser():
     flag(a, fe["SPECIALTY"], help=f"the {names.TIER.CODE} step's specialisation ({names.REPO_DIRS.ROLES}/*.json); default: the routing decides")
     flag(a, fe["API_CREDIT"], action="store_true",
          help=f"every step's Claude session is paid from the API credit ({names.CONFIG_FILE} {names.CONFIG.API_CREDIT})")
-    flag(a, fe["EXTERNAL_CODER"], action="store_true",
-         help=f"the external coder (an OpenCode model) does the {names.TIER.CODE} step; pilot projects only")
+    flag(a, fe["EXTERNAL_CODER"], action="store_true", default=None,
+         help=f"the external coder (Codex or OpenCode Go) does the {names.TIER.CODE} step; only in the projects the "
+              "owner chose (without it: the owner's first choice)")
     wd = entries["WORKFLOW_DECISION"]
     ak = command(sub, wd, help="the owner's decision on a stopped workflow")
     ak.add_argument("grup", metavar="group")
@@ -1653,7 +1727,8 @@ def build_parser():
     flag(so, fe["FILE"], required=True,
          help=f"JSON {{{B.TITLE}, {B.QUESTION}, {B.OPTIONS}, {B.PROJECT}, {B.RELATED}}} in {drafts} "
               "(deleted on success)")
-    command(sub, entries["STATUS"], help="table of queued, active and the last 5 finished jobs")
+    status = command(sub, entries["STATUS"], help="job table or JSON history of one job and its workflow")
+    status.add_argument("history_job", metavar="job", nargs="?", help="job note name with or without .md")
     command(sub, entries["CEO_RENEW"], help="the next delivery to the CEO starts a fresh CEO session with the handoff "
             "note (after CLAUDE.md or the message protocol changed); writes only the flag "
             f"{names.STATE_DIRS.ROOT}/{CEO_YENILE}")
@@ -1760,9 +1835,9 @@ def main(argv, cfg=None, durum_dir=DURUM_DIR, claude_bin=None, now=None, suffix=
             elif command == C.ANSWER:
                 result = cmd_cevapla(cfg, args, durum_dir, clock(), cwd, config_path)
             elif command == C.FINISH:
-                result = cmd_bitir(cfg, args, clock(), durum_dir)
+                result = cmd_bitir(cfg, args, clock(), durum_dir, claude_bin)
             elif command == C.CANCEL:
-                result = cmd_iptal(cfg, args, clock(), durum_dir)
+                result = cmd_iptal(cfg, args, clock(), durum_dir, claude_bin)
             elif command == C.BUDGET:
                 result = cmd_butce(cfg, args, durum_dir, log)
             elif command == C.RESUME:
@@ -1838,6 +1913,8 @@ def main(argv, cfg=None, durum_dir=DURUM_DIR, claude_bin=None, now=None, suffix=
                     result = danisman.propose(cfg, durum_dir, clock())
                 except danisman.Refused as e:
                     raise Refused(str(e)) from None
+            elif command == C.STATUS and args.history_job:
+                result = job_history.timeline(durum_dir, args.history_job)
             else:
                 out.write(cmd_durum(cfg, durum_dir))
                 return 0
@@ -1855,4 +1932,6 @@ def main(argv, cfg=None, durum_dir=DURUM_DIR, claude_bin=None, now=None, suffix=
 
 
 if __name__ == "__main__":
+    import autostart
+    autostart.local_programs()
     sys.exit(main(sys.argv))

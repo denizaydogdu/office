@@ -1,4 +1,5 @@
 """Tests for bin/ofis.py (the job CLI of the CEO and the project sessions). Fake claude, temp vault/durum only."""
+import contextlib
 import io
 import json
 import os
@@ -711,6 +712,21 @@ class OfisTest(unittest.TestCase):
         fields = {names.canon(names.FM_KEYS, k): v for k, v in fields.items()}  # old keys given: any spelling
         records.update(self.durum, name, {k: v for k, v in fields.items() if k in records.TRUSTED})
         return name
+
+    def test_a_job_whose_recorded_check_is_lost_is_neither_started_nor_resumed(self):
+        # it could work but never close
+        name = self.add("--kontrol", "pytest -q")
+        path = kontrol._path(self.durum, name)
+        os.remove(path)
+        self.assertIn("güvenilir Kontrol kaydı", self.refused("baslat", name))
+        self.assertEqual(self.claude_calls(), [])
+        self.assertEqual(self.job(name).meta["status"], names.STATUS.QUEUED)
+        name = self.stopped_job()
+        records.update(self.durum, name, {"check_digest": records.digest("pytest -q")})
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(kontrol._path(self.durum, name))
+        self.assertIn("güvenilir Kontrol kaydı", self.refused("devam", name))
+        self.assertEqual(self.outbox(), [])
 
     def test_devam_puts_a_stopped_job_back_to_work_and_queues_the_text(self):
         name = self.stopped_job(harcanan_usd="3.20", cagri="20")

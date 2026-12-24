@@ -711,9 +711,12 @@ class ConfigLoadTest(unittest.TestCase):
         text, example = load_example()
         for path in ("/users/", "/home/"):
             self.assertNotIn(path, text.lower(), path)
+        # The built-in path is asserted below. A local project called "ofis" must
+        # still be detected anywhere else in the example.
+        scanned = text.replace('"~/ofis-arge"', '""', 1)
         for word in local_personal_words(example):  # whole words only: a short local name must not hit harmless text
             if len(word) >= 3:
-                self.assertIsNone(re.search(r"(?<![^\W_])" + re.escape(word) + r"(?![^\W_])", text, re.IGNORECASE), word)
+                self.assertIsNone(re.search(r"(?<![^\W_])" + re.escape(word) + r"(?![^\W_])", scanned, re.IGNORECASE), word)
         self.assertEqual(list(example["projects"]), ["arge"])
         self.assertEqual(example["projects"]["arge"]["path"], "~/ofis-arge")
         self.assertEqual(example[C.FREE_REVIEWER_PROJECTS], [])

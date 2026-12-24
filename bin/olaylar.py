@@ -71,6 +71,7 @@ DIGITS = re.compile(r"\d+")
 
 # Which logged lines are kept (the rest are routine): (pattern, Tür). The first match wins.
 LINE_KINDS = (
+    (re.compile(r"^ofis post office: late report "), "bilgi"),  # an earlier attempt's: by design, no problem
     (re.compile(r"^ofis post office: rejected "), "reddedildi"),
     (re.compile(r"reddedilen|^ofis post office: outbox "), "giden"),
     (re.compile(r"unconfirmed|doğrulanamadı"), "teslim"),

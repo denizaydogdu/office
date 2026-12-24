@@ -363,7 +363,7 @@ def create(cfg, durum_dir, now, ad, proje, baslik, brief, katman=None, model=Non
     if check and kontrol.forbidden_command(check):
         raise Refused("the Kontrol names a forbidden path (a forbidden project is outside the office)")
     title, brief, tier, _, _, budget = launch.validate_job(cfg, proje, baslik, brief, katman, model, effort, butce)
-    refusal = uyarilar.kontrol_reddi(tier, check)
+    refusal = uyarilar.kontrol_reddi(tier, check, cfg)
     if refusal:
         raise Refused(refusal)
     launch.check_options(model, effort, None)

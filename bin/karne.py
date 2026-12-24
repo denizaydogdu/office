@@ -764,8 +764,8 @@ def summary_text(vault, cfg="tr"):
     external = sorted((k, v) for k, v in groups.items() if "/" in k[2])
     if external:
         lines += ["", "## " + dil.t("Dış kodlayıcı", cfg), "",
-                  dil.t("OpenCode modellerinin yaptığı işler (deneme: yalnız izin verilen projelerde). Claude kullanımı "
-                        "yoktur; Dış token, OpenCode Go aboneliğinin (gerçek para) kendi token sayısıdır ve Claude "
+                  dil.t("Dış kodlayıcının (Codex ya da OpenCode Go) yaptığı işler; yalnız seçilen projelerde. Claude "
+                        "kullanımı yoktur; Dış token, onun kendi aboneliğinin token sayısıdır ve Claude "
                         "tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda "
                         "karşılaştırılır.", cfg), "",
                   _table_head(DIS_COLUMNS, cfg=cfg).rstrip("\n")]

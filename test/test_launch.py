@@ -5,6 +5,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin"))
@@ -107,6 +108,14 @@ class LaunchTest(unittest.TestCase):
         self.assertIs(launch.folder_trusted(self.project_dir), True)
         os.environ["OFIS_CLAUDE_JSON"] = os.path.join(self.tmp.name, "yok.json")
         self.assertIsNone(launch.folder_trusted(self.project_dir))  # unreadable: claude decides
+
+    def test_a_claude_that_never_ran_trusts_no_folder(self):
+        with mock.patch.dict(os.environ, {"HOME": self.tmp.name}):
+            del os.environ["OFIS_CLAUDE_JSON"]
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+            self.assertIs(launch.folder_trusted(self.project_dir), False)
+            os.environ["CLAUDE_CONFIG_DIR"] = self.tmp.name  # its config is somewhere else: claude decides
+            self.assertIsNone(launch.folder_trusted(self.project_dir))
 
     def test_an_untrusted_folder_is_refused_before_anything_is_recorded(self):
         self.trust({})

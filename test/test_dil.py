@@ -51,19 +51,22 @@ NODE = shutil.which("node")
 
 # Phase 1 (the page) and phase 2 (the scene, its cards, the demo): the page's files translated in full.
 JS_DOSYALARI = ("app.js", "ofis-text.js", "komuta.js", "ayarlar.js", "is-akisi.js", "limitler.js", "ofis-sahne.js",
-                "ofis-davranis.js", "scene.js", "demo.js", "studyo.js")
+                "ofis-davranis.js", "scene.js", "demo.js", "studyo.js", "calisanlar.js", "setup.js")
 HTML = "index.html"
+HTML_DOSYALARI = (HTML, "setup.html")  # the page and the first start's setup page
 # The server's display texts: bin/dil.py t("…") / Metin("…") / N_("…") (and ayarlar.py's M = dil.Metin). The CEO
 # notices of the job lifecycle (postoffice, kontrol, akis, mudur, dispatcher) follow ofis.json `dil` too since
 # 2026-11-19, and every other CEO notice since 2026-12-17, so they are checked here as well.
 PY_DOSYALARI = ("dil.py", "ayarlar.py", "sahip.py", "npc_sohbet.py", "server.py", "state.py", "kullanim.py", "danisman.py",
-                "limitler.py", "sistem.py", "postoffice.py", "kontrol.py", "akis.py", "mudur.py", "dispatcher.py",
+                "limitler.py", "credit_limits.py", "sistem.py", "postoffice.py", "kontrol.py", "akis.py", "mudur.py", "dispatcher.py",
                 "studyo.py", "paralel.py", "olaylar.py",
                 # the rest of the CEO notices (since 2026-12-17): summaries, cards, reminders, Ar-Ge, Yakala, ...
                 "ozet.py", "gunsonu.py", "model_secimi.py", "arge.py", "yakala.py", "hafiza_saglik.py", "zamanla.py",
-                "duyuru.py", "rapor.py", "sahipsiz.py", "talimat_denetimi.py", "model_durum.py", "dis_kodlayici.py",
+                "duyuru.py", "rapor.py", "sahipsiz.py", "bozuk.py", "ceo.py", "talimat_denetimi.py", "model_durum.py", "dis_kodlayici.py",
                 # the vault notes the server writes (since 2026-12-17): job notes, cards, reports, ...
-                "launch.py", "ofis.py", "budget.py", "api_kredisi.py", "uzmanlik.py", "denetci.py", "risk.py", "karne.py", "sorumlu.py", "hafiza.py")
+                "launch.py", "ofis.py", "uyarilar.py", "budget.py", "api_kredisi.py", "uzmanlik.py", "denetci.py", "risk.py", "karne.py", "sorumlu.py", "hafiza.py",
+                # memberships, the first start, the Codex coder (since 2026-12-23)
+                "workers.py", "first_run.py", "codex_runner.py")
 
 _JS_LIT = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)"""
 JS_CAGRI = re.compile(r"(?<![\w.$])(?:T|N_)\(\s*" + _JS_LIT)
@@ -113,8 +116,9 @@ def js_anahtarlari():
             sorunlar.append(f"{name}: a concatenated literal in T(): one literal per key ({text[m.start():m.start() + 60]!r})")
         for m in JS_CAGRI.finditer(text):
             keys.setdefault(js_coz(m.group(1)), []).append(name)
-    for m in HTML_ATTR.finditer((WEB / HTML).read_text(encoding="utf-8")):
-        keys.setdefault(html_coz(m.group(1)), []).append(HTML)
+    for name in HTML_DOSYALARI:
+        for m in HTML_ATTR.finditer((WEB / name).read_text(encoding="utf-8")):
+            keys.setdefault(html_coz(m.group(1)), []).append(name)
     return keys, sorunlar
 
 
@@ -244,6 +248,16 @@ class SayfaSozluguTest(unittest.TestCase):
             if JS_CAGRI.search(code) or tr_literal.search(code):
                 missing.append(path.name)
         self.assertEqual(missing, [])
+
+    @unittest.skipUnless(NODE, "node is not installed")
+    def test_every_page_module_parses(self):
+        # one name declared twice stops the whole page, and no other test loads web/app.js as a module
+        with tempfile.TemporaryDirectory() as tmp:
+            for path in sorted(WEB.glob("*.js")):
+                copy = Path(tmp) / (path.stem + ".mjs")
+                shutil.copyfile(path, copy)
+                done = subprocess.run([NODE, "--check", str(copy)], capture_output=True, text=True, timeout=30)
+                self.assertEqual(done.returncode, 0, f"{path.name}: {done.stderr[:400]}")
 
     def test_no_english_entry_is_written_twice(self):
         text = (WEB / "i18n-en.js").read_text(encoding="utf-8")
@@ -581,7 +595,10 @@ def yasam_bildirimleri(kod, used=None):
         ("kota", t(anahtar("{proje} işi: {stem} kota döndüğü"))),
         ("izin", t(anahtar("{proje} işi izin onayı bekliyor:"))),
         ("ilerlemiyor", t(anahtar("{proje} işi ilerlemiyor:"))),
-        ("diger", t(anahtar("{proje} işi Claude ile sürüyor:"), neden="limit")),
+        ("ilerlemiyor", t(anahtar("{proje} işinin oturumu kapanmış:"))),
+        ("diger", t(anahtar("{proje} işi Claude ile sürüyor:", "iş sahibin onayıyla"), neden="limit")),
+        ("diger", t(anahtar("{proje} işi Claude ile sürüyor:", "ikinci seçenek"), neden="limit")),
+        ("diger", t(anahtar("{proje} işi yeniden sırada:"), neden="limit")),
         ("diger", t(anahtar("{proje} işi abonelikle sürüyor:"), neden="limit")),
         ("diger", t(anahtar("{proje} işi izin onayı istedi:"))),
         ("takildi", t("{proje} işi takıldı: {baslik} ({stem}). {metin} {sahip_e} sor.")),
@@ -599,7 +616,8 @@ def yasam_bildirimleri(kod, used=None):
         ("birikti", t(anahtar("Onay bekleyen {n} kart var"), n=3)),
         ("diger", t(anahtar("{unvan} kotada;"))),
         ("diger", t(anahtar("{proje} işinin başlatılması doğrulanamadı:"))),
-        ("diger", t(anahtar("{proje} işi sırada bekliyor:"), neden="not trusted")),
+        ("diger", t(anahtar("{proje} işi sırada bekliyor:", "güvenmiyor"), neden="not trusted")),
+        ("diger", t(anahtar("{proje} işi sırada bekliyor:", "bulunamadı"))),
         ("baslatilamadi", t(anahtar("{proje} işi başlatılamadı:"), neden="claude not found")),
     ]
 

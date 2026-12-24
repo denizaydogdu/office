@@ -116,6 +116,12 @@ class ServerTest(unittest.TestCase):
 
     # --- host / origin / token ---
 
+    def test_claude_in_its_installers_folder_is_found(self):
+        env = {"PATH": "/usr/bin:/bin"}
+        for _ in range(2):
+            server.autostart.local_programs(env)
+            self.assertEqual(env["PATH"], "/usr/bin:/bin:" + os.path.expanduser("~/.local/bin"))
+
     def test_index_injects_nonce_and_sets_csp(self):
         resp, data = self.get("/")
         self.assertEqual(resp.status, 200)
@@ -140,6 +146,14 @@ class ServerTest(unittest.TestCase):
         resp, _ = self.post("/api/chat", {"text": "x"}, Host="evil.example")
         self.assertEqual(resp.status, 403)
         self.assertEqual(self.fake.calls(), [])
+
+    def test_the_payer_toggle_takes_only_the_page(self):
+        body = {"is": "2026-01-01-000000-x.md", "kimlik": "api"}
+        for headers in ({"Host": "evil.example"}, {"Origin": "http://evil.example"}, {"Authorization": "Bearer x"}):
+            with self.subTest(headers):
+                self.assertEqual(self.post("/api/is-kimlik", body, **headers)[0].status, 403)
+        self.assertEqual(self.post("/api/is-kimlik", body)[0].status, 409)  # reached; the credit is off here
+        self.assertEqual(self.post("/api/is-kimlik", {"is": 1, "kimlik": "api"})[0].status, 400)
 
     def test_kullanim_endpoint(self):
         """GET /api/kullanim (bin/kullanim.py): the limit pill's popup; the Host check like every GET; a ZIM-folder
@@ -169,6 +183,48 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(resp.status, 403)
                 self.assertEqual(self.error(data), "origin not allowed")
         self.assertEqual(self.fake.calls(), [])
+
+    def test_interrupted_check_across_two_http_server_restarts(self):
+        from datetime import datetime
+        import jobs
+        import kontrol
+        job = jobs.create(self.vault, "blog", "Recovery", brief={"goal": "test"}, now=datetime.now())
+        jobs.update(self.vault, job.name, status="checking", fields={"workdir": self.blog})
+        kontrol.save(self.durum, job.name, "echo ran >> runs", datetime.now())
+
+        def interrupted(*args, **kwargs):
+            kontrol.run_command(*args, **kwargs)
+            raise SystemExit
+
+        self.app.postoffice.kontrol.runner = interrupted
+        with self.assertRaises(SystemExit):
+            self.app.postoffice.kontrol.run_one(job.name)
+        snapshots = []
+        for _ in range(2):
+            self.app.stop_event.set()
+            self.httpd.shutdown()
+            self.httpd.server_close()
+            self.thread.join(timeout=5)
+            self.app.join_refreshes()
+            self.app = server.App(self.app.cfg, root=self.root, web_dir=self.web, durum_dir=self.durum,
+                                  projects_dir=self.app.office.projects_dir, claude_bin=self.fake.path,
+                                  page_nonce=NONCE, log=io.StringIO())
+            self.httpd = server.make_server(self.app, ports=[0])
+            self.port = self.app.port
+            self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+            self.thread.start()
+            self.app.postoffice.check_active()
+            self.app.postoffice.kontrol.run_pending()
+            resp, data = self.get("/api/state")
+            self.assertEqual(resp.status, 200)
+            [card] = [c for c in json.loads(data)["decisions"] if jobs.stem(job.name) in c["question"]]
+            self.assertEqual(len(card["options"]), 2)
+            self.assertEqual(len(self.app.ceo.queue()), 1)
+            snapshots.append((card, self.app.ceo.queue()))
+        self.assertEqual(snapshots[0], snapshots[1])
+        with open(os.path.join(self.blog, "runs")) as f:
+            self.assertEqual(len(f.readlines()), 1)
+        self.assertEqual(jobs.load(self.vault, job.name).meta["status"], "stuck")
 
     def test_token_never_in_state(self):
         resp, data = self.get("/api/state")
@@ -498,7 +554,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(resp.status, 200)
         body = json.loads(data)
         self.assertEqual(set(body), {"gun", "ay", "saat_dilimi", "bugun", "bu_ay", "kalite", "bu_ay_rol_kalite", "bu_ay_uzmanlik",
-                                     "en_pahali", "butce", "studyo"})
+                                     "en_pahali", "butce", "studyo", "credit", "unpriced_models", "week_usage_top"})
         self.assertIsNone(body["bugun"]["token"])
         resp, data = self.get("/api/idari")
         self.assertEqual(resp.status, 200)
@@ -808,6 +864,7 @@ class PortTest(unittest.TestCase):
             httpd = server.make_server(app, ports=[taken, free_port])
             self.assertEqual(app.port, free_port)
             self.assertEqual(httpd.server_address[0], "127.0.0.1")
+            self.assertGreaterEqual(httpd.request_queue_size, 64)  # a browser's parallel requests; Python 3.9 has 5
             httpd.server_close()
         busy.close()
 

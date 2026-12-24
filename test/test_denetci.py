@@ -262,8 +262,16 @@ class SnapshotTest(unittest.TestCase):
                 self.assertEqual(f.read(), "b2\n", "the other changes are still applied")
 
     def test_a_startup_sweep_removes_snapshots_left_by_a_killed_server(self):
+        from unittest.mock import patch
+        # Only sweep this test's private root, never another process's scratch area.
+        tmp = os.path.dirname(self.repo)
+        override = patch.object(tempfile, "tempdir", tmp)
+        override.start()
+        self.addCleanup(override.stop)
         with denetci.Snapshot(self.repo, self.head) as snap:
             left = snap.parent
+            self.assertNotIn(left, denetci.sweep({}, tmp_dir=tmp))
+            self.assertTrue(os.path.isdir(snap.path))
             snap.parent = snap.path = None  # as if the process died here: nothing removed
         tmp = os.path.dirname(left)
         self.assertTrue(os.path.isdir(left))

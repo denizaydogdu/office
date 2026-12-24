@@ -40,8 +40,8 @@ kontrol_deneme == attempt - 1, so a run whose job changed
 meanwhile (cancelled, a new question, another run, stopped over its budget) is discarded. The outbox file and the CEO
 notice are keyed by job + attempt; a refusal (not run) uses its own key (kontrol-<job>-<attempt>-red, plus -d<N>
 after the Nth devam), so neither the notice of a later run of the same attempt (after `ofis.py devam`) nor a second
-refusal is dropped as a duplicate. A `kontrolde` job found
-after a restart is simply run again under the same attempt number; the process group of a run is recorded in
+refusal is dropped as a duplicate. A restart applies the saved result of an interrupted attempt without executing it again.
+An intent without a reliable result requires an owner decision. The process group of a run is recorded in
 durum/kontroller/<job>.pid ({pgid, baslangic}: the leader's start time from `ps`) and a run left over by an earlier
 server process is killed first — only when its leader is alive with the recorded start time (a reused pid is never
 killed).
@@ -53,7 +53,8 @@ argument list (the Codex reviewer) the same way as a Kontrol command: own proces
 Trust (phase 2 review): the working folder, project and tier come from the job's server record (bin/records.py), not
 from the note. The trusted command's sha256 must equal the record's kontrol_ozet (written at ekle); a different one is
 refused (tikandi + notice). A `kod` job without a trusted command is never closed on the project's word: tikandi
-("Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı.") + notice; other tiers finish as "kontrol yok".
+("Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı.") + notice; so is any job whose record has a
+kontrol_ozet (it was added with a Kontrol). Other jobs finish as "kontrol yok".
 """
 import contextlib
 import json
@@ -70,8 +71,11 @@ import unicodedata
 from collections import namedtuple
 from datetime import datetime
 
+import acceptance
 import budget
 import dispatcher
+import durable
+import job_history
 import jobs
 import karne
 import launch
@@ -157,6 +161,7 @@ def _write_json(path, data, overwrite):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
+            durable.sync(f)
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -208,12 +213,12 @@ def load_report(durum_dir, job_name):
     return text if isinstance(text, str) else ""
 
 
-def save_result(durum_dir, job_name, command, result, attempt, now):
+def save_result(durum_dir, job_name, command, result, attempt, now, proof=None):
     """Keeps a passing run (overwrites: the latest pass) for the approval card of a workflow (bin/akis.py)."""
     _write_json(_path(durum_dir, job_name, RESULTS),
                 {"is": jobs.check_name(job_name), "komut": command, "cikis": exit_text(result),
                  "sure": f"{result.seconds:.1f}", "cikti": _tail(result.output, 1500), "deneme": attempt,
-                 "zaman": f"{now:%Y-%m-%dT%H:%M:%S}"}, overwrite=True)
+                 "zaman": f"{now:%Y-%m-%dT%H:%M:%S}", **({"acceptance": proof} if proof else {})}, overwrite=True)
 
 
 def load_result(durum_dir, job_name):
@@ -224,7 +229,10 @@ def load_result(durum_dir, job_name):
         return None
     if not data or data.get("is") != jobs.check_name(job_name):
         return None
-    return {k: str(data.get(k, "")) for k in ("komut", "cikis", "sure", "cikti", "deneme", "zaman")}
+    result = {k: str(data.get(k, "")) for k in ("komut", "cikis", "sure", "cikti", "deneme", "zaman")}
+    if isinstance(data.get("acceptance"), dict):
+        result["acceptance"] = data["acceptance"]
+    return result
 
 
 def round_suffix(durum_dir, job_name):
@@ -340,17 +348,35 @@ def process_start(pid):
 
 def run_command(command, cwd, timeout, shell=SHELL, on_start=None, env=None):
     """Runs the command in its own process group; returns Result (exit_code None on timeout). on_start(pid) is called
-    once the group leader runs (its pid is the group id)."""
-    return run_argv([*shell, command], cwd, timeout, on_start=on_start, env=env)
+    once the group leader runs (its pid is the group id). A sandboxed Check (dis_kodlayici.kontrol_kabugu) ends with
+    every process it started, also one that left the group; it fails when one stays."""
+    import dis_kodlayici
+    area = (env or {}).get(dis_kodlayici.CHECK_AREA)
+    try:
+        result = run_argv([*shell, command], cwd, timeout, on_start=on_start, env=env)
+    except BaseException:
+        if area:
+            with contextlib.suppress(dis_kodlayici.Hata):
+                dis_kodlayici.kontrol_bitti(area)
+        raise
+    if area:
+        try:
+            dis_kodlayici.kontrol_bitti(area)
+        except dis_kodlayici.Hata as e:
+            return result._replace(exit_code=result.exit_code or (None if result.timed_out else 1),
+                                   output=(result.output + f"\n{e}")[-OUTPUT_TAIL:])
+    return result
 
 
-def run_argv(argv, cwd, timeout, on_start=None, env=None):
+def run_argv(argv, cwd, timeout, on_start=None, env=None, expected_stdout=None):
     """Runs an argument list (no shell) like run_command: stdin closed, stdout+stderr to a temp file (the last
-    OUTPUT_TAIL characters kept), own process group, killed with it on timeout."""
+    OUTPUT_TAIL characters kept), own process group, killed with it on timeout. With expected_stdout,
+    compare the entire raw stdout, discard stderr and report a mismatch as a failed command."""
     start = time.monotonic()
     with tempfile.TemporaryFile() as out:
         proc = subprocess.Popen(list(argv), cwd=cwd, stdin=subprocess.DEVNULL, stdout=out,
-                                stderr=subprocess.STDOUT, start_new_session=True,
+                                stderr=subprocess.STDOUT if expected_stdout is None else subprocess.DEVNULL,
+                                start_new_session=True,
                                 env=yasaklar.temiz_ortam(env))
         if on_start:
             try:
@@ -372,8 +398,16 @@ def run_argv(argv, cwd, timeout, on_start=None, env=None):
             with contextlib.suppress(OSError):
                 os.killpg(proc.pid, signal.SIGKILL)
         size = out.seek(0, os.SEEK_END)
+        if expected_stdout is not None:
+            out.seek(0)
+            mismatch = size != len(expected_stdout) or out.read(len(expected_stdout)) != expected_stdout
+            code = None if timed_out else proc.returncode
+            if code == 0 and mismatch:
+                return Result(1, time.monotonic() - start, "output", False)
+            return Result(code, time.monotonic() - start, "", timed_out)
         out.seek(max(0, size - OUTPUT_TAIL * 4))
-        output = _clean(out.read().decode("utf-8", errors="replace"))
+        # bounded: a process that left the group still holds the file and could make it grow meanwhile
+        output = _clean(out.read(OUTPUT_TAIL * 4).decode("utf-8", errors="replace"))
     return Result(None if timed_out else proc.returncode, time.monotonic() - start, output[-OUTPUT_TAIL:], timed_out)
 
 
@@ -555,6 +589,12 @@ class KontrolWorker:
                 self._done()
 
     def run(self, stop_event, interval=1.0):
+        import dis_kodlayici
+        try:
+            dis_kodlayici.yarim_kontroller()
+        except (dis_kodlayici.Hata, OSError) as e:
+            self.last_error = f"kontrol: {e}"
+            self.log(self.last_error)
         while not stop_event.is_set():
             name = self._next(interval)
             if name is None:
@@ -607,14 +647,39 @@ class KontrolWorker:
         if job is None or job.meta.get(names.FM_KEYS.STATUS) != names.STATUS.CHECKING:
             return
         job = records.trusted(self.durum_dir, job, self.log)  # folder, project and tier of the server record
+        pending = _path(self.durum_dir, job.name, "pending")
+        # Pre-upgrade workers could leave only a PID. Preserve uncertainty even after killing the group.
+        if os.path.lexists(self._pid_path(job.name)) and not os.path.lexists(pending):
+            _write_json(pending, {}, overwrite=False)
         self._kill_stale(job.name)
         attempt = self._tries(job) + 1  # the record's count: a session could reset the one on its note
+        record = records.load(self.durum_dir, job.name) or {}
+        pin = record.get(names.RECORD_KEYS.ACCEPTANCE_PIN)
+        project = job.meta.get(names.FM_KEYS.PROJECT)
+        if pin:
+            try:
+                acceptance.verify(self.durum_dir, project, pin)
+            except acceptance.Invalid as exc:
+                return self._refuse(job, attempt, str(exc))
+        elif acceptance.required(self.cfg, project, record):
+            return self._refuse(job, attempt, "missing acceptance pin")
         command = load(self.durum_dir, job.name)
+        if command is None and os.path.lexists(pending):
+            self._uncertain(job, attempt)
+            os.unlink(pending)
+            return
+        if command is None and pin:
+            return self._refuse(job, attempt, "missing Check for acceptance")
         if command is None:
             self._finish_without_kontrol(job, attempt)
             return
         cwd, refusal = self._working_folder(job)
-        expected = (records.load(self.durum_dir, job.name) or {}).get(names.RECORD_KEYS.CHECK_DIGEST)
+        try:
+            host = launch.checked_host(self.cfg, project, record)
+        except launch.Refused as e:
+            self._refuse(job, attempt, str(e))
+            return
+        expected = record.get(names.RECORD_KEYS.CHECK_DIGEST)
         if refusal is None and expected and records.digest(command) != expected:
             refusal = dil.t("güvenilir kontrol komutunun özeti sunucu kaydındakiyle uyuşmuyor", self.cfg)
         if refusal is None and forbidden_command(command):
@@ -624,26 +689,100 @@ class KontrolWorker:
         if refusal:
             self._refuse(job, attempt, refusal)
             return
+        identity = {"job": job.name, "attempt": attempt, "round": round_suffix(self.durum_dir, job.name),
+                    "resume": job.meta.get(F.RESUME_COUNT, ""), "project": project, "cwd": cwd,
+                    "command": records.digest(command), "pin": pin}
+        if os.path.lexists(pending):
+            self._recover(pending, identity, job, command)
+            return
         extra = {}
         import dis_kodlayici
-        if _external_coder(records.load(self.durum_dir, job.name)) or \
-                job.meta.get(names.FM_KEYS.PROJECT) in dis_kodlayici.pilot_projeleri(self.cfg):
+        if pin or host or _external_coder(record) or project in dis_kodlayici.pilot_projeleri(self.cfg):
             # the external coder works (or worked) in this project: model-written code may be in the folder, so every
             # Kontrol there runs in its sandbox (second review, 2026-11-27), also a Claude job's and after a takeover
             try:
-                shell, env = dis_kodlayici.kontrol_kabugu(self.cfg, job.name, cwd, job.meta.get(names.FM_KEYS.PROJECT) or "")
+                shell, env = dis_kodlayici.kontrol_kabugu(self.cfg, job.name, cwd, project, offline=bool(pin))
             except (dis_kodlayici.Hata, OSError) as e:
                 self._refuse(job, attempt, str(e))
                 return
             extra = {"shell": shell, "env": env}
+        # Write intent before spawning, including the interval before the PID can be saved.
+        _write_json(pending, {"identity": identity}, overwrite=False)
+        job_history.record(self.durum_dir, job.name, "check_started", attempt=attempt)
         self.log(f"running the kontrol of {job.name} (attempt {attempt})")
+        proof = None
+        started = time.monotonic()
+
+        def remember(pid):
+            self._record_pid(job.name, pid)
+
         try:
-            result = self.runner(command, cwd, timeout=self.timeout,
-                                 on_start=lambda pid: self._record_pid(job.name, pid), **extra)
+            result = self.runner(command, cwd, timeout=self.timeout, on_start=remember, **extra)
+            if pin and passed(result):
+                try:
+                    proof = acceptance.run(self.cfg, self.durum_dir, project, job.name, cwd, pin,
+                                           self.timeout - (time.monotonic() - started), remember)
+                except (acceptance.Invalid, dis_kodlayici.Hata, OSError) as exc:
+                    self._refuse(job, attempt, f"acceptance: {exc}")
+                    os.unlink(pending)
+                    return
+                failure = proof.get("failure")
+                output = acceptance.summary(proof, dil.kod(self.cfg))
+                if failure:
+                    output += f" ({failure})" if failure.startswith("compile") else \
+                        f" (#{proof['passed'] + 1}, {failure})"
+                result = Result(1 if failure else 0, time.monotonic() - started,
+                                _tail(result.output + "\n" + output, OUTPUT_TAIL), failure == "timeout")
         finally:
             with contextlib.suppress(OSError):
                 os.unlink(self._pid_path(job.name))
-        self._apply(job.name, attempt, command, result)
+        completed = self.now()
+        outcome = {"result": result._asdict(), "proof": proof, "completed": completed.isoformat()}
+        _write_json(pending, {"identity": identity, "outcome": outcome,
+                              "digest": records.digest(json.dumps([identity, outcome], sort_keys=True))}, overwrite=True)
+        self._apply(job.name, attempt, command, result, proof, completed)
+        os.unlink(pending)
+
+    def _recover(self, path, identity, job, command):
+        """Apply only a complete server checkpoint for this attempt. Never infer success from a previous pass."""
+        data = _read_json(path) or {}
+        attempt = identity["attempt"]
+        try:
+            outcome = data["outcome"]
+            if data["identity"] != identity or data["digest"] != records.digest(json.dumps([identity, outcome], sort_keys=True)):
+                raise ValueError("unmatched Check checkpoint")
+            result = Result(**outcome["result"])
+            completed = datetime.fromisoformat(outcome["completed"])
+            proof = outcome["proof"]
+            if identity["pin"] and passed(result):
+                if not proof or proof.get("failure") or not 0 < proof["passed"] == proof["total"] or \
+                        ":".join([proof["version"], proof["digest"], proof["runner"]]) != identity["pin"]:
+                    raise ValueError("incomplete acceptance evidence")
+        except (KeyError, TypeError, ValueError, AttributeError):
+            self._uncertain(job, attempt)
+        else:
+            job_history.record(self.durum_dir, job.name, "check_recovered", attempt=attempt, completed=completed)
+            self._apply(job.name, attempt, command, result, proof, completed)
+        os.unlink(path)
+
+    def _uncertain(self, job, attempt):
+        import ofis
+        reason = dil.t("Kontrol sonucu doğrulanamadı. Komut tekrar çalıştırılmadı.", self.cfg)
+        with jobs.locked(self.vault):
+            current = jobs.find(self.vault, job.name)
+            if not current or current.meta.get(F.STATUS) != names.STATUS.CHECKING or self._tries(current) != attempt - 1:
+                return
+            episode = f"check-{attempt}{round_suffix(self.durum_dir, job.name)}-{job.meta.get(F.RESUME_COUNT, '')}"
+            card = ofis.recovery_card(self.cfg, job, episode, reason, self.now())
+            stuck = self._update(job.name, attempt, status=names.STATUS.STUCK, add_decision=card,
+                                 fields={F.FINISHED: self._stamp(), F.CHECK_RESULT: names.CHECK_RESULT.NOT_RUN},
+                                 append_result=reason)
+        if stuck:
+            job_history.record(self.durum_dir, job.name, "check_unknown", attempt=attempt)
+            self._notify(stuck, attempt, dil.t("{proje} işi takıldı: {what}. {nok} {sahip_e} bildir.",
+                         self.cfg, proje=job.meta.get(F.PROJECT), what=self._what(job),
+                         nok=f"{reason} [[{card[:-3]}]]", sahip_e=sahip.e(self.cfg)), refused=True)
+            self._finished()
 
     def _tries(self, job):
         """The Kontrol attempts so far: the server record's kontrol_deneme (the note's only for a job from before
@@ -710,12 +849,14 @@ class KontrolWorker:
             self.on_finish()
 
     def _finish_without_kontrol(self, job, attempt):
-        if job.meta.get(names.FM_KEYS.TIER) == launch.KOD_TIER:  # a kod job is never closed without its proof
+        # a kod job, or one the record says was added with a Check, is never closed without its proof
+        if job.meta.get(names.FM_KEYS.TIER) == launch.KOD_TIER or \
+                records.server_value(self.durum_dir, job.name, names.RECORD_KEYS.CHECK_DIGEST):
             stuck = self._update(job.name, attempt, status=names.STATUS.STUCK,
                                  fields={F.FINISHED: self._stamp(), F.CHECK_RESULT: names.CHECK_RESULT.NO_RECORD},
                                  append_result=f"> {dil.t(NO_TRUSTED_KONTROL, self.cfg)}")
             if stuck:
-                self.log(f"{job.name}: no trusted kontrol record for a kod job; marked tikandi")
+                self.log(f"{job.name}: no trusted kontrol record; marked tikandi")
                 self._notify(stuck, attempt, dil.t(
                     "{proje} işi takıldı: {what}. {nok} {sahip_e} bildir.",
                     self.cfg, proje=stuck.meta.get(names.FM_KEYS.PROJECT, ""), what=self._what(stuck),
@@ -740,6 +881,7 @@ class KontrolWorker:
                              fields={F.FINISHED: self._stamp(), F.CHECK_RESULT: names.CHECK_RESULT.NOT_RUN},
                              append_result=dil.t("Kontrol çalıştırılmadı: {neden}.", self.cfg, neden=reason))
         if stuck:
+            job_history.record(self.durum_dir, job.name, "check_refused", attempt=attempt)
             self.log(f"kontrol of {job.name} refused: {reason}")
             self._notify(stuck, attempt, dil.t(
                 "{proje} işi takıldı: {what}. Kontrol çalıştırılmadı: {neden}. {sahip_e} bildir.",
@@ -747,17 +889,25 @@ class KontrolWorker:
                 sahip_e=sahip.e(self.cfg)), refused=True)
             self._finished()
 
-    def _apply(self, name, attempt, command, result):
+    def _apply(self, name, attempt, command, result, proof=None, completed=None):
         block = evidence_block(command, result, attempt, self.cfg)
         if passed(result):
-            done = self._update(name, attempt, status=names.STATUS.DONE, append_result=block,
-                                fields={F.FINISHED: self._stamp(), F.CHECK_ATTEMPT: attempt,
-                                        F.CHECK_RESULT: names.CHECK_RESULT.PASSED})
-            if done:
+            with jobs.locked(self.vault):
+                current = jobs.find(self.vault, name)
+                if not current or current.meta.get(F.STATUS) != names.STATUS.CHECKING or self._tries(current) != attempt - 1:
+                    return
                 try:
-                    save_result(self.durum_dir, name, command, result, attempt, self.now())
-                except OSError as e:  # only a workflow's approval card would miss this evidence
+                    save_result(self.durum_dir, name, command, result, attempt, completed or self.now(), proof)
+                except OSError as e:
+                    if proof:
+                        return self._refuse(current, attempt, "cannot save acceptance evidence")
                     self.log(f"cannot keep the passing result of {name}: {e}")
+                done = self._update(name, attempt, status=names.STATUS.DONE, append_result=block,
+                                    fields={F.FINISHED: self._stamp(), F.CHECK_ATTEMPT: attempt,
+                                            F.CHECK_RESULT: names.CHECK_RESULT.PASSED})
+            if done:
+                job_history.record(self.durum_dir, name, "check_passed", attempt=attempt, proof=proof, completed=completed)
+                job_history.record(self.durum_dir, name, "done")
                 report = load_report(self.durum_dir, name)
                 self._done_notice(done, attempt, dil.t(
                     "{proje} işi bitti: {what}. Kontrol geçti (deneme {n}; kanıt iş notunda). Özet:\n{rapor}",
@@ -766,11 +916,13 @@ class KontrolWorker:
                 self._finished()
             return
         if attempt < MAX_ATTEMPTS:
-            self._send_back(name, attempt, command, result, block)
+            self._send_back(name, attempt, command, result, block, proof, completed)
             return
         stuck, new, why = self._stick_or_escalate(name, attempt, command, result, block)
         if stuck is None:
             return
+        job_history.record(self.durum_dir, name, "check_failed", attempt=attempt, proof=proof, completed=completed)
+        job_history.record(self.durum_dir, name, "stuck")
         self._correction(stuck, names.CORRECTION.CHECK_FAILED, _failure_excerpt(result),
                          self._correction_key("kontrol", stuck, attempt))
         if new is not None:
@@ -947,6 +1099,7 @@ class KontrolWorker:
         new = launch.create_job(self.cfg, job.meta.get(names.FM_KEYS.PROJECT), trusted["baslik"], brief, tier=step,
                                 budget=approved, group=group, now=now, durum_dir=self.durum_dir,
                                 uzmanlik_secimi=role,
+                                kayit={R.CLAUDE_ONLY: True} if source.get(R.CLAUDE_ONLY) else None,
                                 # the payer stays the job's (an old record without one was the subscription's)
                                 kimlik="api-miras" if source.get(R.BILLING) == names.BILLING.API
                                 else names.BILLING.SUBSCRIPTION,
@@ -1018,7 +1171,7 @@ class KontrolWorker:
                 return stuck, new, tier
             return stuck, None, why
 
-    def _send_back(self, name, attempt, command, result, block):
+    def _send_back(self, name, attempt, command, result, block, proof, completed):
         """First failure: the outbox message first (keyed by job + attempt, never written twice), then the note."""
         job = records.trusted(self.durum_dir, jobs.find(self.vault, name), self.log)  # the session of the record
         if job is None:
@@ -1042,6 +1195,7 @@ class KontrolWorker:
                                                          F.CHECK_RESULT: names.CHECK_RESULT.FAILED}):
                 sent_back = jobs.update(self.vault, name, status=names.STATUS.RUNNING, append_result=block, expect=(names.STATUS.CHECKING,),
                                         fields={F.CHECK_ATTEMPT: attempt, F.CHECK_RESULT: names.CHECK_RESULT.FAILED})
+            job_history.record(self.durum_dir, name, "check_failed", attempt=attempt, proof=proof, completed=completed)
             self._correction(sent_back, names.CORRECTION.CHECK_FAILED, _failure_excerpt(result),
                              self._correction_key("kontrol", sent_back, attempt))
             try:

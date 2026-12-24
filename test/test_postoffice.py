@@ -10,12 +10,14 @@ import tempfile
 import time
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "bin"))
 sys.path.insert(0, HERE)
 import budget  # noqa: E402
 import ceo  # noqa: E402
+import channel  # noqa: E402
 import claude_cli  # noqa: E402
 import fakes  # noqa: E402
 import jobs  # noqa: E402
@@ -199,13 +201,13 @@ class PostOfficeTest(unittest.TestCase):
         self.assertEqual(self.decisions(), [])
         self.assertEqual(self.fake.calls(), [])
 
-    def test_report_for_a_finished_job_is_rejected(self):
+    def test_report_for_a_finished_job_is_ignored(self):
         name = self.running_job()
         self.report("bitti", "Bitti.")
         self.po.process_inbox()
         self.report("bitti", "Yine bitti.")
         self.po.process_inbox()
-        self.assertEqual(len(self.inbox("reddedilen")), 1)
+        self.assertEqual((len(self.inbox("late")), self.inbox("reddedilen")), (1, []))
         self.assertEqual(len(self.ceo_queue()), 1)
         self.assertNotIn("Yine bitti.", self.job(name).body)
 
@@ -616,6 +618,24 @@ class PostOfficeTest(unittest.TestCase):
         self.assertEqual(self.outbox(), [])
         self.assertEqual(self.po.status()["rejected_outbox"], 1)
 
+    def test_a_rejected_file_leaves_the_page_after_a_week_but_stays_on_disk(self):
+        folders = (self.po.rejected_dir, self.po.outbox_rejected_dir)
+        for folder in folders:
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, "x.json")
+            with open(path, "w") as f:
+                f.write("{}")
+            os.utime(path, (0, 0))  # an old message rejected just now still warns
+        start = time.time()
+
+        def shown(later):
+            with patch.object(postoffice.time, "time", return_value=start + later):
+                st = self.po.status()
+            return st["rejected"], st["rejected_outbox"]
+        self.assertEqual(shown(postoffice.REJECTED_SHOWN_S - 60), (1, 1))
+        self.assertEqual(shown(postoffice.REJECTED_SHOWN_S + 60), (0, 0))
+        self.assertTrue(all(os.path.exists(os.path.join(f, "x.json")) for f in folders))
+
     # --- review finding 6: a running job whose session went quiet without reporting ---
 
     def test_a_running_job_whose_session_is_idle_for_two_minutes_is_flagged_silent(self):
@@ -661,6 +681,82 @@ class PostOfficeTest(unittest.TestCase):
         self.t += postoffice.SILENT_SECONDS + 1
         self.po.check_silent()
         self.assertEqual(len(self.ceo_notices()), 2)
+
+    def test_a_session_that_is_gone_is_told_once_also_after_a_restart(self):
+        name = self.running_job()
+        self.fake.set_agents([])
+
+        def told():
+            return [q["text"] for q in self.ceo.queue() if "oturumu kapanmış" in q["text"]]
+        for _ in range(2):  # the second round is a new PostOffice: the server after a restart
+            self.po.clock = lambda: self.t
+            self.po.check_silent()
+            self.t += postoffice.GONE_SECONDS - 1
+            before = len(told())
+            self.po.check_silent()
+            self.assertEqual(len(told()), before, "not before GONE_SECONDS")
+            self.t += 2
+            self.po.check_silent()
+            self.po = postoffice.PostOffice(self.cfg, self.cli, self.ceo, self.durum, self.projects_dir,
+                                            now=lambda: NOW, log=io.StringIO())
+        [notice] = told()
+        self.assertIn(jobs.stem(name), notice)
+        self.assertEqual(self.job(name).meta["status"], names.STATUS.RUNNING, "nothing is closed or started again")
+
+    def test_a_session_without_a_row_is_not_gone_while_it_writes_or_a_message_waits(self):
+        # a resumed session may go on under a new id that `claude agents` does not list (channel.py _ready_status)
+        name = self.running_job()
+        records.update(self.durum, name, {"session_ids": [PROJECT_SID]})
+        fakes.write_transcript(self.projects_dir, self.project, PROJECT_SID,
+                               [fakes.user(date.today(), "x"), fakes.assistant(date.today(), "a1", [])])
+        [path] = self.po.meter.files(self.po._trusted(self.job(name)))
+        self.fake.set_agents([])
+        self.po.clock = lambda: self.t
+
+        def told_after_ten_minutes():
+            self.po.check_silent()
+            self.t += postoffice.GONE_SECONDS + 1
+            self.po.check_silent()
+            return len([q for q in self.ceo.queue() if "oturumu kapanmış" in q["text"]])
+        os.utime(path, (self.po.wallclock(),) * 2)
+        self.assertEqual(told_after_ten_minutes(), 0, "its transcript was just written")
+        os.utime(path, (self.po.wallclock() - 2 * channel.STALE_TURN_SECONDS,) * 2)
+        self.answer(name)
+        self.assertEqual(told_after_ten_minutes(), 0, "an answer still waits for it")
+        for f in self.outbox():
+            os.remove(os.path.join(self.durum, names.STATE_DIRS.OUTBOX, f))
+        self.assertEqual(told_after_ten_minutes(), 1, "quiet, and nothing waits")
+
+    def test_the_gone_count_starts_again_for_a_new_attempt_and_after_an_unreadable_list(self):
+        name = self.running_job()
+        self.fake.set_agents([])
+        self.po.clock = lambda: self.t
+
+        def told():
+            return len([q for q in self.ceo.queue() if "oturumu kapanmış" in q["text"]])
+        self.po.check_silent()
+        self.t += postoffice.GONE_SECONDS + 1
+        records.update(self.durum, name, {"attempt_since": "2"})
+        self.po.check_silent()
+        self.assertEqual(told(), 0, "a new attempt")
+        with patch.object(self.po.cli, "agents", side_effect=claude_cli.ClaudeError("down")):
+            self.po.check_silent()
+        self.t += postoffice.GONE_SECONDS + 1
+        self.po.check_silent()
+        self.assertEqual(told(), 0, "the list could not be read meanwhile")
+        self.t += postoffice.GONE_SECONDS + 1
+        self.po.check_silent()
+        self.assertEqual(told(), 1)
+
+    def test_a_session_that_comes_back_or_is_only_idle_is_not_told_as_gone(self):
+        self.running_job()
+        self.po.clock = lambda: self.t
+        for agents in ([], [fakes.agent(SESSION, self.project, PROJECT_SID, "idle")], []):
+            self.fake.set_agents(agents)
+            self.po.check_silent()
+            self.t += postoffice.GONE_SECONDS - 1
+            self.po.check_silent()
+        self.assertEqual([q for q in self.ceo.queue() if "oturumu kapanmış" in q["text"]], [])
 
     def test_the_permission_notice_is_not_repeated_after_a_restart(self):
         # review of phase 4 (D): the key came from the in-memory first-seen time, so a restart told the CEO again
@@ -738,6 +834,52 @@ class PostOfficeTest(unittest.TestCase):
         self.po.process_inbox()
         self.assertEqual(self.job(name).meta["status"], "done")
         self.assertEqual(self.po.kontrol.status()["queued"], [])
+
+    def test_a_report_never_closes_a_job_whose_recorded_check_lost_its_trusted_file(self):
+        name = self.running_job(ekle=("--kontrol", "false"))
+        os.unlink(kontrol._path(self.durum, name))
+        self.report("bitti", "Tamam.")
+        self.po.process_inbox()
+        job = self.job(name)
+        self.assertEqual((job.meta["status"], job.meta["check_result"]), ("stuck", "no-record"))
+        [notice] = self.ceo_queue()
+        self.assertIn("işi takıldı", notice)
+
+    def test_the_notice_follows_the_status_the_report_set(self):
+        # the trusted file goes or comes back between the report and its notice
+        from unittest.mock import patch
+        name = self.running_job(ekle=("--kontrol", "true"))
+        path, apply = kontrol._path(self.durum, name), self.po._apply
+
+        def gone(job, msg):
+            result = apply(job, msg)
+            os.rename(path, path + ".away")
+            return result
+
+        self.report("bitti", "Tamam.")
+        with patch.object(self.po, "_apply", gone):
+            self.po.process_inbox()
+        self.assertEqual(self.job(name).meta["status"], "checking")
+        self.assertEqual(self.ceo_queue(), [])  # never a "finished" notice before the Kontrol
+        self.assertEqual(self.po.kontrol.status()["queued"], [name])
+
+    def test_a_check_file_that_comes_back_after_the_report_still_gets_the_stuck_notice(self):
+        from unittest.mock import patch
+        name = self.running_job(ekle=("--kontrol", "true"))
+        path, apply = kontrol._path(self.durum, name), self.po._apply
+        os.rename(path, path + ".away")
+
+        def back(job, msg):
+            result = apply(job, msg)
+            os.rename(path + ".away", path)
+            return result
+
+        self.report("bitti", "Tamam.")
+        with patch.object(self.po, "_apply", back):
+            self.po.process_inbox()
+        self.assertEqual(self.job(name).meta["status"], "stuck")
+        [notice] = self.ceo_queue()
+        self.assertIn("işi takıldı", notice)
 
     def test_a_bitti_without_kontrol_is_recorded_as_kontrol_yok(self):
         name = self.running_job()
@@ -1172,6 +1314,24 @@ class PostOfficeTest(unittest.TestCase):
         self.assertEqual(self.fake.calls(), [], "the session was not stopped")
         self.assertEqual(self.ceo_queue(), [])
 
+    def test_starting_after_two_restarts_has_one_worker_and_one_charge(self):
+        name = self.running_job()
+        records.update(self.durum, name, {"short_id": "-"})
+        jobs.update(self.vault, name, status="starting", fields={"short_id": "-"})
+        self.fake.set_agents([fakes.agent(SESSION, self.project, PROJECT_SID, "busy")])
+        self.spend(1)
+        for _ in range(2):
+            controller = ceo.CeoController(self.cli, self.root, "ofis-ceo", self.durum, self.projects_dir)
+            po = postoffice.PostOffice(self.cfg, self.cli, controller, self.durum, self.projects_dir,
+                                       now=lambda: NOW, log=io.StringIO())
+            po.check_active()
+            po.dispatch()
+            rec = records.load(self.durum, name)
+            self.assertEqual((rec["short_id"], rec["spent_usd"], rec["calls"]), (PROJECT_SID[:8], "2.00", "1"))
+            self.assertEqual(controller.queue(), [])
+        self.assertEqual(self.fake.calls(), [])
+        self.assertEqual(self.job(name).meta["status"], "running")
+
     def test_an_unconfirmed_launch_is_metered_by_name_and_folder(self):
         # finding 6: kisa_id "-" is resolved from `claude agents`
         name = self.running_job()
@@ -1246,6 +1406,7 @@ class PostOfficeTest(unittest.TestCase):
         self.po.process_karne()
         self.cli_run("butce", name, "10")
         self.cli_run("devam", name)
+        fakes.reopenings_delivered(self.durum)
         self.report("bitti", "Tamam.")
         self.po.process_inbox()
         self.po.kontrol.run_pending()
@@ -1444,6 +1605,278 @@ class PostOfficeTest(unittest.TestCase):
                                fakes.name_records(SESSION, self.FORK1) + [self.call("z1")])
         self.po.check_active()
         self.assertEqual(records.load(self.durum, name).get("short_id"), PROJECT_SID[:8])
+
+class LateReportTest(unittest.TestCase):
+    """A report counts only for the attempt that wrote it (the owner, 2026-12-22): one written before the job was
+    cancelled, escalated or sent back to work is kept in the late folder, logged, and changes nothing."""
+
+    setUp, tearDown, cli_run = PostOfficeTest.setUp, PostOfficeTest.tearDown, PostOfficeTest.cli_run
+    running_job, report, resumes = PostOfficeTest.running_job, PostOfficeTest.report, PostOfficeTest.resumes
+    inbox, job, ceo_queue = PostOfficeTest.inbox, PostOfficeTest.job, PostOfficeTest.ceo_queue
+    outbox, decisions, other_job = PostOfficeTest.outbox, PostOfficeTest.decisions, PostOfficeTest.other_job
+
+    def late(self, kind="bitti"):
+        """A report the session writes now and the post office reads only after the job moved on: (put it back)."""
+        self.report(kind, "Geç rapor.")
+        folder = os.path.join(self.durum, names.STATE_DIRS.INBOX)
+        [name] = self.inbox()
+        os.rename(os.path.join(folder, name), os.path.join(self.tmp.name, name))
+        return lambda: os.rename(os.path.join(self.tmp.name, name), os.path.join(folder, name))
+
+    def assert_ignored(self, name, status):
+        before = self.job(name)
+        told = len(self.ceo_queue())
+        self.po.process_inbox()
+        after = self.job(name)
+        self.assertEqual((after.folder, after.meta["status"], after.body), (before.folder, status, before.body))
+        self.assertEqual(len(self.ceo_queue()), told, "a late report is only logged")
+        self.assertEqual(self.decisions(), [])
+        self.assertEqual((self.inbox(), len(self.inbox("late")), self.inbox("reddedilen")), ([], 1, []))
+        self.assertEqual(self.po.status()["rejected"], 0, "no warning on the page")
+        self.assertIn("late report ignored: ", self.po.log_file.getvalue())
+
+    def assert_held_then_ignored(self, name):
+        """While the reopen message waits the report waits too; once it is delivered the report is late."""
+        fakes.write_transcript(self.projects_dir, self.project, PROJECT_SID, [fakes.user(date.today(), "x")])
+        for _ in range(postoffice.MAX_ATTEMPTS + 1):
+            self.po.process_inbox()
+        self.assertEqual((self.job(name).meta["status"], len(self.inbox()), self.inbox("reddedilen")), ("running", 1, []))
+        self.assertIsNone(self.po.last_error)
+        self.po.process_outbox()
+        self.assertTrue(self.resumes())
+        self.assert_ignored(name, "running")
+
+    def test_after_a_cancel(self):
+        for_job = self.running_job()
+        arrive = self.late()
+        self.cli_run("iptal", for_job)
+        arrive()
+        self.assert_ignored(for_job, "cancelled")
+
+    def test_after_an_escalation(self):
+        name = self.running_job(ekle=("--kontrol", "false", "--katman", "genel"))
+        for _ in range(2):
+            fakes.reopenings_delivered(self.durum)
+            self.report("bitti", "Oldu.")
+            self.po.process_inbox()
+            self.report("bitti", "Geç rapor.")
+            [late] = self.inbox()
+            path = os.path.join(self.durum, names.STATE_DIRS.INBOX, late)
+            os.rename(path, path + ".away")
+            self.po.kontrol.run_pending()
+        self.assertTrue(records.load(self.durum, name).get("escalated_to"))
+        os.rename(path + ".away", path)
+        self.assert_ignored(name, "stuck")
+
+    def test_after_a_failed_check(self):
+        # applied, it would use up the second attempt before the session has even read the failure
+        name = self.running_job(ekle=("--kontrol", "false"))
+        self.report("bitti", "Oldu.")
+        self.po.process_inbox()
+        arrive = self.late()
+        self.po.kontrol.run_pending()
+        self.assertEqual(self.job(name).meta["status"], "running")
+        arrive()
+        self.assert_held_then_ignored(name)
+
+    def test_after_a_resume(self):
+        for kind in ("bitti", "tikandi", "soru"):
+            with self.subTest(kind):
+                self.tearDown()
+                self.setUp()
+                name = self.running_job()
+                arrive = self.late(kind)
+                self.report("tikandi", "Olmadı.")
+                self.po.process_inbox()
+                self.cli_run("devam", name)
+                arrive()
+                self.assert_held_then_ignored(name)
+
+    def test_a_report_of_the_new_attempt_counts(self):
+        name = self.running_job()
+        self.report("tikandi", "Olmadı.")
+        self.po.process_inbox()
+        fakes.write_transcript(self.projects_dir, self.project, PROJECT_SID, [fakes.user(date.today(), "x")])
+        self.cli_run("devam", name)
+        self.po.process_outbox()
+        self.assertTrue(self.resumes())
+        self.report("bitti", "Şimdi oldu.")
+        self.po.process_inbox()
+        self.assertEqual(self.job(name).meta["status"], "done")
+
+    def test_after_the_reopening_was_delivered(self):
+        # the failed Kontrol's message has left the outbox: the server record still tells the attempts apart
+        name = self.running_job(ekle=("--kontrol", "test -f ok"))
+        fakes.write_transcript(self.projects_dir, self.project, PROJECT_SID, [fakes.user(date.today(), "x")])
+        self.report("bitti", "Oldu.")
+        self.po.process_inbox()
+        arrive = self.late()
+        self.po.kontrol.run_pending()
+        self.po.process_outbox()
+        self.assertTrue(self.resumes())
+        self.assertTrue(records.load(self.durum, name)["attempt_since"])
+        self.po = postoffice.PostOffice(self.cfg, self.cli, self.ceo, self.durum, self.projects_dir,
+                                        now=lambda: NOW, log=io.StringIO())  # also after a restart
+        arrive()
+        self.assert_ignored(name, "running")
+        open(os.path.join(self.project, "ok"), "w").close()
+        self.report("bitti", "Düzelttim.")
+        self.po.process_inbox()
+        self.po.kontrol.run_pending()
+        self.assertEqual(self.job(name).meta["status"], "done")
+
+    def test_a_reopening_that_could_not_be_delivered_does_not_mute_the_session(self):
+        name = self.running_job()
+        self.report("tikandi", "Olmadı.")
+        self.po.process_inbox()
+        self.cli_run("devam", name)
+        [path] = [os.path.join(self.durum, names.STATE_DIRS.OUTBOX, n) for n in self.outbox()]
+        self.report("bitti", "Yine de bitti.")  # written while it waits
+        self.po.process_inbox()
+        self.assertEqual(self.job(name).meta["status"], "running")
+        self.po._sending(name, "giden-" + os.path.basename(path).partition("-")[2][:-5])  # a try that failed
+        self.po._reject_outbox(path, "not delivered")
+        self.po.process_inbox()
+        self.assertEqual(self.job(name).meta["status"], "done")
+        self.assertEqual(self.inbox("late"), [])
+
+    def test_a_busy_session_with_an_old_warning_keeps_its_message(self):
+        name = self.running_job()
+        self.report("tikandi", "Olmadı.")
+        self.po.process_inbox()
+        self.cli_run("devam", name)
+        self.fake.set_agents([fakes.agent(SESSION, self.project, PROJECT_SID, "busy")])
+        self.po.process_outbox()
+        self.po.channels[SESSION].last_error = "warning: earlier unrecognised launch line"
+        for _ in range(postoffice.MAX_ATTEMPTS + 2):
+            self.po.process_outbox()
+        self.assertEqual((len(self.outbox()), self.resumes()), (1, []))
+        self.fake.set_agents([fakes.agent(SESSION, self.project, PROJECT_SID, "idle")])
+        self.po.process_outbox()
+        self.assertEqual(self.outbox(), [])
+
+    def reopened(self):
+        """A stuck job sent back to work, its message still in the outbox. Returns (job, the channel key)."""
+        name = self.running_job()
+        fakes.write_transcript(self.projects_dir, self.project, PROJECT_SID, [fakes.user(date.today(), "x")])
+        self.report("tikandi", "Olmadı.")
+        self.po.process_inbox()
+        self.cli_run("devam", name)
+        [path] = self.outbox()
+        return name, "giden-" + path.partition("-")[2][:-5]
+
+    def test_a_server_stopped_while_sending_keeps_the_new_attempts_report(self):
+        name, key = self.reopened()
+        self.po._sending(name, key)  # claude took the message, then the server stopped before noting it
+        self.report("bitti", "Yeni denemeden.")
+        self.po = postoffice.PostOffice(self.cfg, self.cli, self.ceo, self.durum, self.projects_dir,
+                                        now=lambda: NOW, log=io.StringIO())
+        self.po.process_inbox()
+        self.assertEqual((self.job(name).meta["status"], self.inbox("late")), ("done", []))
+
+    def test_a_try_that_sent_nothing_leaves_the_attempt_as_it_was(self):
+        name, key = self.reopened()
+        self.po._sending(name, key)
+        self.po._not_sent(name, key)
+        self.assertFalse(records.load(self.durum, name)["attempt_since"])
+        self.report("bitti", "Eski oturumdan.")
+        self.po.process_inbox()
+        self.assertEqual((self.job(name).meta["status"], len(self.inbox())), ("running", 1), "it waits")
+
+    def test_a_sent_file_that_cannot_be_written_holds_nothing_for_ever(self):
+        name, key = self.reopened()
+        real, failed = channel.Channel._log_sent, []
+
+        def once(ch, sent_key):
+            if not failed:
+                failed.append(sent_key)
+                raise OSError("disk full")
+            return real(ch, sent_key)
+        channel.Channel._log_sent = once
+        self.addCleanup(setattr, channel.Channel, "_log_sent", real)
+        self.po.process_outbox()
+        self.po.process_outbox()
+        self.assertEqual((failed, self.outbox(), len(self.resumes())), ([key], [], 1))
+        self.report("bitti", "Yeni denemeden.")
+        self.po.process_inbox()
+        self.assertEqual(self.job(name).meta["status"], "done")
+
+    def test_a_delivery_is_not_forgotten_by_a_restart_while_the_disk_refuses_it(self):
+        name, key = self.reopened()
+        real = channel.Channel._rewrite_queue
+
+        def full(ch):
+            raise OSError("disk full")
+        channel.Channel._rewrite_queue = full
+        self.addCleanup(setattr, channel.Channel, "_rewrite_queue", real)
+        for _ in range(3):
+            self.po.process_outbox()
+        self.assertEqual((len(self.outbox()), len(self.resumes())), (1, 1), "kept, not sent twice")
+        channel.Channel._rewrite_queue = real
+        self.po.process_outbox()
+        self.assertEqual(self.outbox(), [])
+        self.po = postoffice.PostOffice(self.cfg, self.cli, self.ceo, self.durum, self.projects_dir,
+                                        now=lambda: NOW, log=io.StringIO())
+        self.po.tick()
+        self.assertEqual(len(self.resumes()), 1)
+
+    def test_a_report_dropped_after_an_unconfirmed_delivery_shows_on_the_page(self):
+        name, key = self.reopened()
+        self.report("bitti", "Eski oturumdan.")
+        real = channel.Channel._send
+
+        def timeout(ch, text, st):
+            raise channel.claude_cli.ClaudeTimeout("timeout")
+        channel.Channel._send = timeout
+        self.addCleanup(setattr, channel.Channel, "_send", real)
+        self.po.process_outbox()
+        self.po.process_inbox()
+        self.assertEqual((self.job(name).meta["status"], self.inbox("late")), ("running", []))
+        self.assertEqual(self.po.status()["rejected"], 1)
+
+    def test_held_reports_do_not_use_up_the_tick(self):
+        name = self.running_job()
+        self.report("tikandi", "Olmadı.")
+        self.po.process_inbox()
+        self.cli_run("devam", name)
+        for _ in range(postoffice.MAX_PER_TICK):
+            self.report("bitti", "Bekleyen.")
+        other = self.other_job("ofis-blog-2")
+        self.report("bitti", "Öteki iş.", session="ofis-blog-2")
+        self.po.process_inbox()
+        self.assertEqual(self.job(other).meta["status"], "done")
+        self.assertEqual(len(self.inbox()), postoffice.MAX_PER_TICK)
+
+    def test_an_answer_or_another_jobs_reopening_mutes_nobody(self):
+        name = self.running_job()
+        folder = os.path.join(self.durum, names.STATE_DIRS.OUTBOX)
+        for msg_id, job in (("cevap-x", name), ("devam-y", "2026-11-10-000000-blog.md")):
+            ofis.write_json_atomic(folder, f"{time.time_ns():019d}-{msg_id}.json",
+                                   {"id": msg_id, "oturum": SESSION, "metin": "x", "is": job})
+        self.report("bitti", "Bitti.")
+        self.po.process_inbox()
+        self.assertEqual(self.job(name).meta["status"], "done")
+
+    def test_before_the_resume_message_was_delivered(self):
+        # the old session is still there: what it writes now is not the new attempt's either
+        name = self.running_job()
+        self.report("tikandi", "Olmadı.")
+        self.po.process_inbox()
+        self.cli_run("devam", name)
+        self.report("bitti", "Eski oturumdan.")
+        self.assert_held_then_ignored(name)
+
+    def test_a_report_written_in_the_tick_that_delivers_the_reopening(self):
+        name = self.running_job()
+        self.report("tikandi", "Olmadı.")
+        self.po.process_inbox()
+        fakes.write_transcript(self.projects_dir, self.project, PROJECT_SID, [fakes.user(date.today(), "x")])
+        self.cli_run("devam", name)
+        self.po.process_inbox()
+        self.report("bitti", "Eski oturumdan.")  # after the tick read its inbox, before it sends the message
+        self.po.process_outbox()
+        self.assert_ignored(name, "running")
+
 
 class QuotaResumeTest(unittest.TestCase):
     """Step 5 (owner decision 2026-11-13): a running job whose session stopped on a usage limit goes on by itself once the limit
@@ -1990,6 +2423,7 @@ class ArGeReportTest(PostOfficeTest):
     def test_a_failing_arge_Kontrol_still_tells_the_CEO_and_writes_no_note(self):
         name = self.arge_job(ekle=("--kontrol", "false"))
         for _ in range(2):  # fails twice: stuck or escalated, told as usual
+            fakes.reopenings_delivered(self.durum)
             self.report("bitti", self.TEXT, session=ARGE_SESSION, cwd=self.arge)
             self.po.process_inbox()
             self.po.kontrol.run_pending()

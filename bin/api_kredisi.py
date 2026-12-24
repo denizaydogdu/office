@@ -63,6 +63,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the runner imports this as `python3 -I`
 
+import ariza
 import dil  # noqa: E402
 import jobs  # noqa: E402
 import names  # noqa: E402
@@ -90,6 +91,8 @@ STOP_WAIT_S = 5
 REZERV_FOLDER = "canli"  # durum/api_kredisi/canli/<id>.json: what a CEO / one-shot run holds of the credit
 REZERV_TTL_S = 300
 REZERV_ID = re.compile(r"[a-z0-9-]{1,64}")
+# a ledger line's `basis`: how its amount is known (docs/developer/budgets.md)
+MEASURED, RESERVED = "measured", "reserved"
 MIN_RUN_USD = 0.01  # a run never starts with less than this left of the job's budget or of the credit
 YURUTUCU_NOTU = "claude-api"  # the note's `yurutucu` of an API job (display only)
 UNVAN = "API kredisi"
@@ -98,17 +101,19 @@ START_FALLBACK = dil.N_("API kredisi kullanılamadı: {neden}; iş abonelikle ({
 TAKEOVER_LINE = dil.N_("API kredisi bitti ya da yetmedi: {neden}; iş abonelikle ({model}) sürüyor.")
 
 
-class Hata(Exception):
+class Hata(ariza.Ariza):
     """The API credit cannot run this (the message says why, in Turkish where the owner may read it)."""
 
 
 class Reddedildi(Hata):
     """The job no longer takes a run (cancelled, finished, stuck): the message is rejected, never handed over."""
+    tur = ariza.CLOSED
 
 
 class KrediYok(Hata):
     """The credit itself cannot take the run (switched off, expired, its estimate too short, the SDK's python missing):
     the subscription takes the job over. Any other Hata is a real fault of the run (the job stops with its reason)."""
+    tur = ariza.QUOTA
 
 
 def _log(text):
@@ -220,26 +225,41 @@ def _ledger_path(durum_dir):
     return os.path.join(_ledger_dir(durum_dir), LEDGER)
 
 
-def defter(durum_dir):
-    """The ledger's entries ({is, n, oturum, usd, zaman}); unreadable lines are skipped."""
+def defter(durum_dir, bozuk=None):
+    """The ledger's entries ({is, n, oturum, usd, zaman}, since 2026-12-22 also basis, project, model); unreadable
+    lines are skipped, and their line numbers go to the list `bozuk` when one is given."""
     out = []
     try:
-        with open(_ledger_path(durum_dir), encoding="utf-8") as f:
-            for line in f:
+        # errors="replace": a write cut inside a character damages its own line only, never the whole reading
+        with open(_ledger_path(durum_dir), encoding="utf-8", errors="replace") as f:
+            for number, line in enumerate(f, 1):
                 try:
                     entry = json.loads(line)
                 except ValueError:
-                    continue
+                    entry = None
                 if isinstance(entry, dict) and isinstance(entry.get("is"), str) and _number(entry.get("usd")) is not None:
                     out.append(entry)
+                elif bozuk is not None and line.strip():
+                    bozuk.append(number)
     except OSError:
         pass
     return out
 
 
-def defter_ekle(durum_dir, job_name, n, session, usd, now=None):
+def _yarim_satir(path):
+    """True when the file's last line has no line end (a write that was cut off)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(-1, os.SEEK_END)
+            return f.read(1) != b"\n"
+    except OSError:  # missing or empty
+        return False
+
+
+def defter_ekle(durum_dir, job_name, n, session, usd, now=None, basis=MEASURED, project="", model=""):
     """Appends one run's credit use; idempotent by (job, run): a second call for the same run writes nothing.
-    Returns True when the line was written."""
+    basis: MEASURED (the CLI's or the transcript's list-price cost) or RESERVED (it could not be measured, the run's cap
+    was booked: the real cost is unknown and at most this). Returns True when the line was written."""
     usd = _number(usd)
     if usd is None or usd < 0:
         return False
@@ -248,9 +268,12 @@ def defter_ekle(durum_dir, job_name, n, session, usd, now=None):
             return False
         path = _ledger_path(durum_dir)
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        cut = _yarim_satir(path)  # never glue this entry to a half-written line: both would be lost
         with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"is": job_name, "n": int(n), "oturum": session or "", "usd": round(usd, 6),
-                                "zaman": f"{(now or datetime.now()):%Y-%m-%dT%H:%M:%S}"}, ensure_ascii=False) + "\n")
+            f.write(("\n" if cut else "") + json.dumps({"is": job_name, "n": int(n), "oturum": session or "", "usd": round(usd, 6),
+                                "zaman": f"{(now or datetime.now()):%Y-%m-%dT%H:%M:%S}", "basis": basis,
+                                "project": str(project or ""), "model": str(model or "")},
+                               ensure_ascii=False) + "\n")
             f.flush()
             os.fsync(f.fileno())
     return True
@@ -488,10 +511,11 @@ def rezerv_kurtar(durum_dir, now=None, projects_dir=None):
             if olc is None or olc[1] > 0:
                 if olc is not None:
                     _log(f"{rid}: {olc[1]} model call(s) without a price; booked at the reservation")
-                usd = _number(data.get("usd")) or 0.0
+                usd, basis = _number(data.get("usd")) or 0.0, RESERVED
             else:
-                usd = olc[0]
-            defter_ekle(durum_dir, job_name, n, sid if olc and olc[0] > 0 else "", usd)
+                usd, basis = olc[0], MEASURED
+            defter_ekle(durum_dir, job_name, n, sid if olc and olc[0] > 0 else "", usd, basis=basis,
+                        model=data.get("model"))
             rezerv_sil(durum_dir, rid)
             done += 1
         except (OSError, ValueError, Hata) as e:
@@ -728,7 +752,8 @@ def _cap_sinir(cfg, durum_dir, job_name, rec, now=None):
     return round(cap, 4), binding
 
 
-def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=None):
+def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=None,
+                    yeni_deneme=False):
     """Writes request n+1 and starts its detached runner. Returns n. Raises Hata (nothing started) when the run cannot
     start; while a run is still going it raises Hata(CALISIYOR)."""
     import launch  # lazy: launch imports this module lazily too
@@ -745,7 +770,7 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
         if rec.get(K.BILLING) != API:
             raise Hata("iş API kredisinin değil")
         if rec.get(K.SDK_STATE) == CALISIYOR and runner_alive(rec.get(K.SDK_PID), job_name):
-            raise Hata(CALISIYOR)
+            raise Hata(CALISIYOR, ariza.BUSY)
         try:  # under the lock: a job cancelled / finished meanwhile never gets another run
             status = jobs.load(vault, job_name).meta.get(names.FM_KEYS.STATUS)
         except jobs.JobError as e:
@@ -753,7 +778,7 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
         if status not in jobs.ACTIVE_STATUSES:
             raise Reddedildi(f"iş '{status}'; yeni bir API turu başlamaz")
         if kosucular(job_name):  # a runner the record does not name (an unconfirmed start, Belirsiz) still goes
-            raise Hata(CALISIYOR)
+            raise Hata(CALISIYOR, ariza.BUSY)
         cwd, session = rec.get(K.WORKDIR) or "", rec.get(K.SESSION) or ""
         if not os.path.isabs(cwd) or not os.path.isdir(cwd) or launch.is_forbidden_path(cwd):
             raise Hata("işin çalışma klasörü yok")
@@ -785,13 +810,20 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
                         "devam_kimligi": resume, "azami_usd": cap, "sinir": binding, "usd_once": base_usd,
                         "olusturuldu": f"{(now or datetime.now()):%Y-%m-%dT%H:%M:%S}",
                         **parts})
-        with open(_path(durum_dir, job_name, n, "log"), "ab") as log:
-            try:
+        # a run that sends the job back to work: reports written before it are late (postoffice._check_attempt)
+        # written before the runner starts: a server that stops in between must not take this run's report for a late one
+        before = {K.ATTEMPT_SINCE: str(rec.get(K.ATTEMPT_SINCE) or "")} if yeni_deneme else {}
+        if yeni_deneme:
+            records.update(durum_dir, job_name, {K.ATTEMPT_SINCE: f"{time.time_ns():019d}"}, create=False)
+        try:
+            with open(_path(durum_dir, job_name, n, "log"), "ab") as log:
                 proc = subprocess.Popen([s["python"], "-I", RUNNER, "calistir", durum_dir, job_name, str(n)],
                                         cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                         start_new_session=True, env=_child_env())
-            except OSError as e:
-                raise Hata(f"API kredisi koşucusu başlatılamadı: {type(e).__name__}") from e
+        except OSError as e:
+            if before:
+                records.update(durum_dir, job_name, before, create=False)
+            raise Hata(f"API kredisi koşucusu başlatılamadı: {type(e).__name__}") from e
         reap()
         _CHILDREN.append(proc)
         try:
@@ -801,6 +833,9 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
                 records.add_session_ids(durum_dir, job_name, [session_id], current=session_id)
         except Exception as e:  # noqa: BLE001 — a runner the record does not name must never keep running
             geri_al(proc)
+            if before:
+                with contextlib.suppress(Exception):
+                    records.update(durum_dir, job_name, before, create=False)
             raise Hata(f"API kredisi koşucusu kaydedilemedi ({type(e).__name__}); koşucu durduruldu") from e
     return n
 
@@ -808,6 +843,7 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
 class Belirsiz(Hata):
     """A runner was started but could not be stopped after its record failed: it may still run. The caller must not
     start another executor for the job (it stays `baslatiliyor`, like an unconfirmed launch)."""
+    tur = ariza.UNCONFIRMED
 
 
 def geri_al(proc, wait=5):
@@ -931,15 +967,15 @@ def uygula(durum_dir, job_name, result, now=None):
         _, recorded = olcum(rec)
         booked_before = is_harcamasi(durum_dir, job_name)
         usd = max(0.0, max(api_spent, recorded) - booked_before)
-        own = tur_maliyeti(result, req)
+        own, basis = tur_maliyeti(result, req), MEASURED
         if unpriced is None or unpriced > 0:
             _log(f"{job_name} run {n}: the transcript meter is not trustworthy "
                  f"({'unreadable' if unpriced is None else f'{unpriced} unpriced model call(s)'})")
             if own is None:
-                own = _number(req.get("azami_usd"))  # the conservative fallback: the run's whole cap
+                own, basis = _number(req.get("azami_usd")), RESERVED  # the conservative fallback: the run's whole cap
         if own is not None:
             usd = max(usd, own)
-        defter_ekle(durum_dir, job_name, n, session, usd, now)
+        defter_ekle(durum_dir, job_name, n, session, usd, now, basis, rec.get(K.PROJECT), req.get("model"))
         fields = {K.SDK_USD: f"{is_harcamasi(durum_dir, job_name):g}",
                   K.SDK_ERROR: str(result.get("hata") or "")[:300]}
         if session:
@@ -961,8 +997,8 @@ def uygula(durum_dir, job_name, result, now=None):
 
 def kurtar(durum_dir, job_name, grace_s=60):
     """The post office's check of a job whose run should be going: a result that was not applied (a crash between the
-    steps) is applied; a run whose runner died without a result gets a `kesildi` result (the job then shows silent,
-    like a Claude session that died: never a report on its behalf). Returns True when something was done."""
+    steps) is applied; a run whose runner died without a result gets a `kesildi` result (the post office then stops the
+    job `tikandi`, _api_died). Returns True when something was done."""
     rec = records.load(durum_dir, job_name) or {}
     if rec.get(K.SDK_STATE) != CALISIYOR:
         return False
@@ -981,8 +1017,11 @@ def kurtar(durum_dir, job_name, grace_s=60):
     if age < grace_s:
         return False  # the runner may not have written anything yet
     yetimleri_durdur(rec.get(K.SDK_PID))  # its claude child must not go on spending after the run is settled
+    req = istek(durum_dir, job_name, n) or {}
     result = {"n": int(n), "is": job_name, "tur": "kesildi", "kurtarma": True, "arac": None, "usd": None,
-              "oturum": "", "hata": "API kredisi koşucusu yarıda kesildi (rapor gelmedi)", "durduruldu": False}
+              "ariza": ariza.DIED,  # with its session: the owner can let the job go on where it stopped
+              "oturum": req.get("oturum_kimligi") or req.get("devam_kimligi") or "",
+              "hata": "API kredisi koşucusu yarıda kesildi (rapor gelmedi)", "durduruldu": False}
     with jobs.locked():
         if runner_alive(rec.get(K.SDK_PID), job_name) or \
                 not _write_new_json(_path(durum_dir, job_name, n, "sonuc.json"), result):
@@ -1181,14 +1220,15 @@ def ceo_defter(durum_dir, req, result, projects_dir=None, now=None):
     sids = [i for i in (req.get("devam_kimligi"), req.get("oturum_kimligi"), result.get("oturum")) if i]
     olc = _oturum_olcumu(req.get("cwd"), list(dict.fromkeys(sids)), projects_dir)
     usd = 0.0 if olc is None else max(0.0, olc[0] - (_number(req.get("olcum_once")) or 0.0))
-    own = tur_maliyeti(result, req)
+    own, basis = tur_maliyeti(result, req), MEASURED
     if olc is None or olc[1] > 0:
         _log(f"CEO run {req.get('n')}: the transcript meter is not trustworthy")
         if own is None:
-            own = _number(req.get("azami_usd"))
+            own, basis = _number(req.get("azami_usd")), RESERVED
     if own is not None:
         usd = max(usd, own)
-    booked = defter_ekle(durum_dir, CEO_IS, req["n"], result.get("oturum") or "", usd, now)
+    booked = defter_ekle(durum_dir, CEO_IS, req["n"], result.get("oturum") or "", usd, now, basis,
+                         model=req.get("model"))
     rezerv_sil(durum_dir, req.get("rezerv") or f"ceo-{int(req['n'])}")
     return round(usd, 6) if booked else None
 
@@ -1318,14 +1358,14 @@ def tek_defter(durum_dir, req, result, cwd, projects_dir=None, now=None):
     """Books a one-shot call once: the larger of the meter of its own (fresh) session and its total_cost_usd; a meter
     that cannot be read or holds unpriced calls is not trusted: without a total_cost_usd the call's cap is booked."""
     olc = _oturum_olcumu(cwd, [result.get("oturum")], projects_dir) if result.get("oturum") else (0.0, 0)
-    own = _number(result.get("usd"))
+    own, basis = _number(result.get("usd")), MEASURED
     if olc is None or olc[1] > 0:
         _log(f"one-shot call {req.get('rezerv')}: the transcript meter is not trustworthy")
         if own is None:
-            own = _number(req.get("butce"))
+            own, basis = _number(req.get("butce")), RESERVED
     usd = max(0.0 if olc is None else olc[0], own or 0.0)
     defter_ekle(durum_dir, f"tek:{req.get('kaynak') or 'bilinmiyor'}", req["n"], result.get("oturum") or "", usd,
-                now)
+                now, basis, model=req.get("model"))
     rezerv_sil(durum_dir, req.get("rezerv") or "")
     return round(usd, 6)
 

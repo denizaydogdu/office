@@ -4,11 +4,14 @@
 
 *"Ofis" is Turkish for "office"; the project was born in Turkish, and its page and its CEO speak English or Turkish.*
 
-Ofis is an AI office that runs on your own Mac. You talk to one "CEO" — a Claude Code session — in a web page. The CEO
-turns your requests into jobs, starts a Claude Code background session for each job in the right project folder, and
-brings you their questions and results. The server proves every piece of work with a shell command of its own before
-it calls the work done, sends code changes to independent reviewers, and keeps every job, question, answer and report
-as a note in your Obsidian vault.
+Ofis runs on your Mac. You talk to a Claude Code session called the CEO in a web page.
+It turns requests into jobs, starts workers in the right project folders and brings you their questions
+and results. Claude Code is the default worker. Approved projects can also use an external coder.
+
+The server runs a Check before closing a code job. Other jobs can finish on the worker's report alone.
+For Python command-line programs, you can require [independent acceptance tests](docs/developer/acceptance.md).
+Workflows add independent review and a final decision for you. Ofis keeps jobs, questions, answers
+and reports in your Obsidian vault.
 
 Claude Code is Claude working on your Mac: it reads and changes the files in the folders you give it. The office lets
 you hand work to several such projects from one chat: you say what you want and make the decisions; the office spreads
@@ -19,6 +22,13 @@ It is a local Python server (standard library only) plus a single web page with 
 **Needs:** macOS · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 or newer, logged in (a Max plan is the
 realistic minimum) · a folder for the notes, ideally inside an Obsidian vault (the Obsidian app itself is optional).
 **Status: experimental** — one person's working tool, shared as it is.
+
+[Office v1.0.0 release notes](docs/OFFICE-1.0.md) cover verified features and the [live isolation pilot](docs/developer/security.md#live-isolation-pilot).
+[Verify the release](docs/OFFICE-1.0.md#release-verification) against the test runs and published pilot file.
+To investigate one job, [follow its ID across the records](docs/OFFICE-1.0.md#trace-one-job).
+
+The [post-1.0 roadmap](docs/ROADMAP.md) lists 15 proposals. The first two cover expanding
+isolation beyond the pilot and verifying what happens when a project changes its test command.
 
 **See it first, without installing anything.** The page has a demo office with fake data; it needs no server, no
 Claude and no settings:
@@ -31,7 +41,7 @@ python3 -m http.server 8000 --directory web
 Then open <http://127.0.0.1:8000/?demo=1&dil=en> (`dil` = language). The **TR | EN** switch at the top left changes
 the language, including the demo's projects, jobs, cards and chat.
 
-> **Language:** the installer asks for the language first: `en` (English, the default) or `tr` (Turkish). You can
+> **Language:** the setup page asks for the language first: `en` (English, the default) or `tr` (Turkish). You can
 > change it later on Settings › General › Language. It sets the language of the page, the CEO's replies, the notices
 > and the notes: with `tr` they are Turkish. The commands, the settings keys, the folder names inside `Office/` and the
 > job statuses stay English; a few file names are still Turkish (e.g. `test/hepsi.py`). Code comments and the
@@ -162,14 +172,41 @@ budget or call limit and asks you through the CEO. When a model hits its quota, 
 
 ### Check: proof the work is done
 
-A job's **Check** is a shell command, for example `pytest -q tests/test_login.py`. When a session reports `done`,
-the server runs that command itself with `/bin/bash -lc` in the job's folder (default timeout 900 s). Only exit code 0
-makes the job `done`, and the note gets a "Check (evidence)" block with the evidence.
+When a session reports `done`, the server runs the job's **Check** in the working folder.
+Use a command such as `pytest -q tests/test_login.py` that exits with code 0 only on success.
+The default timeout is 900 seconds.
 
-- The command is fixed when the job is added; the server runs only its own stored copy (checked by its hash).
-- A `code` job without a Check, or with one that can never fail (`true`, `echo …`, `… || true`), is refused.
-- The first failure goes back to the session silently. A second failure **escalates** the job one tier up
-  (`easy → general → code → planning`) as a new job, within limits; otherwise the job is `stuck` and you are asked.
+- The server saves the command when the job is added and verifies its hash before running it.
+- A `code` job needs a Check that can fail. Commands such as `true`, `echo …` and `… || true` are refused.
+- The first failed run goes back to the session for correction. On a second failure, eligible jobs move up
+  one tier (`easy → general → code → planning`). External coder jobs stop for your decision.
+
+For Python command-line programs, you can also enable [independent acceptance tests](docs/developer/acceptance.md).
+The project Check must pass before the server runs your examples offline. Both stages share the timeout.
+The job stays open until all examples pass and the server saves the evidence. The job note records
+the result, and workflow approval cards show the pinned version and count, such as `Acceptance · sum-v1 · 2/2 · passed`.
+
+### Job history
+
+Run `python3 bin/office.py status 2026-11-11-100000-blog` with your own job note name.
+The JSON timeline includes related workflow steps. Each `spent_usd` value is cumulative for
+that job. Do not add snapshots together. The `missing` list identifies jobs without recorded events.
+Even when the list is empty, check the job note for gaps before reporting an outcome.
+History stays with local job records without automatic deletion. [Pilot outcomes](docs/OFFICE-1.0.md#pilot-outcomes)
+
+### After a server interruption
+
+Open **Jobs** after a restart. Avoid starting a second session for the same job.
+
+| Status | What to do |
+|---|---|
+| `starting` | Wait while Ofis looks for the worker. If the launch is still unconfirmed and silent at the two-minute check, open the decision card. |
+| `checking` | Let Ofis [verify the saved result](docs/developer/server.md#interrupted-jobs). It applies a matching result without repeating the command. |
+| `stuck` with an unknown Check outcome | Choose **Inspect the records and report back** or **Wait without taking action** on the card. |
+| Awaiting approval | Review the evidence and answer the existing approval card. |
+
+Neither recovery option restarts the job. For example, a command may have appended a line to a file
+before the server lost the result. Look for that line before requesting another attempt.
 
 ### Workflows and reviews
 
@@ -267,12 +304,14 @@ Terminal looks in for commands). Right after installing, open a new Terminal win
 - **Python 3.9 or newer**, standard library only: the office itself needs nothing from `pip`. The one exception is the
   optional API credit (below), which runs jobs through the Claude Agent SDK in a separate virtual environment.
 - **Claude Code CLI 2.1.322 or newer**, logged in, with a Claude subscription or API access. The `claude` command must
-  be on `PATH`. The office uses its background sessions (`claude --bg`, `claude agents`).
+  be on `PATH` or in `~/.local/bin`, where its installer puts it. The office uses its background sessions (`claude --bg`, `claude agents`).
 - **An Obsidian vault.** The office writes into one folder of it (`Office/`); the CEO also keeps a short `log.md` and
   `index.md` at the vault's top level. Obsidian itself only needs to be installed if you want to read the notes there;
   the page opens notes with `obsidian://` links.
-- Optional: the **`codex`** CLI (the default code reviewer; without it the review falls back to Claude), **`opencode`**
-  and **`agy`** (free extra reviewers), and **`node`** (only for the JavaScript tests).
+- Optional: the **`codex`** CLI, logged in with a ChatGPT plan: the default code reviewer (without it the review falls
+  back to Claude) and, if you choose it, a second worker ([Who does the work](#who-does-the-work)). **`opencode`** gives
+  free extra reviewers and, with an OpenCode Go plan, the other possible second worker. **`agy`** is one more free
+  reviewer. **`node`** is only for the JavaScript tests.
 
 ## Your Claude account, usage and Anthropic's terms
 
@@ -323,9 +362,9 @@ is the app to read them; the office itself only needs the folder, so everything 
 
 1. Install Obsidian from <https://obsidian.md>.
 2. Create a vault, or use one you already have: in Obsidian choose **Create new vault** (or **Open folder as vault**).
-   A vault is just a folder; the installer's default is `~/Documents/Obsidian Vault`.
-3. Give the office one folder inside it, `Office/`. This is `vault_folder` in `office.json`; `bash install.sh` asks
-   for it and creates it. Never use the vault itself, your home folder or `~/Documents` as that folder.
+   A vault is just a folder. The setup page suggests the vaults Obsidian knows, else `~/Documents/Obsidian Vault`.
+3. Give the office one folder inside it, `Office/`. This is `vault_folder` in `office.json`; the setup page
+   asks for it and creates it. Never use the vault itself, your home folder or `~/Documents` as that folder.
 4. Open the vault in Obsidian once. The page's note links (`obsidian://…`) open only in a vault Obsidian already
    knows; the vault's name is the name of the folder above `Office/` (the nearest one that has a `.obsidian` folder).
 5. If the server starts at login (`python3 bin/autostart.py install`) and your vault is under `~/Documents` or in
@@ -346,60 +385,48 @@ cd office
 
 If you already cloned it for the demo, skip this and just `cd office`.
 
-Then run one command. It asks the language first (English by default, or Turkish), then the paths and the two names
-(`Owner` and `Office` by default in English), creates the folders and offers to start the server; an existing
-`office.json` is personal and never overwritten:
+Then run one command. It checks Python and Claude Code, starts the server and opens the **setup page** in your browser:
 
 ```sh
 bash install.sh
 ```
 
-The script does steps 1–3 and 6 below. Steps 4, 5 and 7 are yours, before your first chat message. If the script
-started the server in this terminal (its default), open a second Terminal window for them and `cd` into the clone
-there. Or do steps 1–7 by hand, in order, inside the clone:
+(`python3 bin/server.py` does the same without the checks. If no browser opens, open the address it prints.)
 
-1. Create your settings file:
+### The setup page
 
-   ```sh
-   cp office.example.json office.json
-   ```
+It asks one thing at a time and checks each answer before the next step; **Back** changes an earlier one. Nothing is
+written before the last step.
 
-   `office.json` is personal and git-ignored. The server never creates it for you.
+| Step | What you choose |
+|---|---|
+| 1. Language and names | English or Turkish, the office's name, your name |
+| 2. Memberships | which AI plans you have: Claude (required), Codex with a ChatGPT plan, OpenCode Go. The page shows what is installed and logged in on this Mac, and the command for what is missing |
+| 3. Who works | the first and the second choice, and whether the second takes over by itself: [Who does the work](#who-does-the-work) |
+| 4. Notes | the office's folder inside your Obsidian vault, and a workspace for the R&D room |
+| 5. Projects | the git projects found in your usual code folders (`~/Dev`, `~/Projects`, …), or a folder you type. Tick only what the office may work in; you can leave it empty |
+| 6. Limits and privacy | how many jobs run at once, folders the office never enters, words that close a file |
+| 7. Summary | everything once more, and whether the office starts at every login. **Save and start the office** writes `office.json` and creates the folders |
 
-2. Edit `office.json`:
+Everything here can be changed later on the **Settings** tab, except the notes folder and the start at login
+(`python3 bin/autostart.py install` / `uninstall`). An existing `office.json` is
+personal and never overwritten: with one, the server starts the office straight away.
 
-   - `vault_folder` — a dedicated folder for the office **inside** your Obsidian vault, e.g.
-     `~/Documents/Obsidian Vault/Office`. The folder above it is treated as the vault: project folders inside the
-     vault are refused, so never point `vault_folder` at the vault itself, your home folder or `~/Documents`;
-   - `owner_name` — your name as the office should call you (1–40 characters; the example has `Owner`);
-   - `office_name` — the office's name shown on the page (the example has `Office`);
-   - `language` — `en` or `tr` (see the note at the top).
+`python3 bin/first_run.py --preview` shows the same page beside a running office and writes nothing.
 
-   You can change the names and the language later on the Settings tab.
+### After the setup page
 
-3. Create the folders the example points at — the vault's `Office` folder and the Ar-Ge workspace
-   (`projects.arge.path`, `~/ofis-arge` in the example):
-
-   ```sh
-   mkdir -p "$HOME/Documents/Obsidian Vault/Office"    # or the vault_folder you chose
-   mkdir -p ~/ofis-arge
-   ```
-
-   The Ar-Ge folder does not need to be a git repository.
-
-4. Trust the folders in Claude Code. Claude Code refuses a background session in a folder you have not trusted, so run
-   `claude` once in each folder, accept the trust prompt, then type `/exit`: this repository (the CEO runs here), the
-   Ar-Ge folder, and later every project folder you add.
+1. **Trust the folders in Claude Code.** Claude Code refuses a background session in a folder you have not trusted. The
+   last page lists a command for each such folder: this repository (the CEO runs here), the R&D workspace and your
+   projects. Run each one in a second Terminal window, accept the prompt, then type `/exit`:
 
    ```sh
-   claude                       # in this repository: accept the trust prompt, then type /exit
-   cd ~/ofis-arge && claude     # the Ar-Ge folder: accept the trust prompt, then type /exit
-   cd -                         # back to this repository
+   cd ~/Dev/blog && claude     # an example: use the lines the page shows
    ```
 
    A job for an untrusted folder is not lost: it stays queued and starts by itself once you accept the prompt.
 
-5. Let the sessions work without you at the keyboard. The CEO and the jobs are background sessions: nobody is there
+2. **Let the sessions work without you at the keyboard.** The CEO and the jobs are background sessions: nobody is there
    to answer a permission prompt, so a session that hits one just waits (the page shows *waiting for permission*). The
    office does not change Claude Code's permission mode: the CEO and every job use your own Claude Code permission
    settings. The author uses **auto mode**: sessions work without asking you, and Claude Code's own safety check still
@@ -435,38 +462,63 @@ there. Or do steps 1–7 by hand, in order, inside the clone:
    Either way, the office still gives every job session its own deny rules and runs its guard hook in this folder
    ([Privacy and safety](#privacy-and-safety)).
 
-6. Start the server:
+3. **Start it again later.** The office runs in the Terminal window that started it (Ctrl-C stops it), or by itself at
+   every login if you chose that on the last step.
 
    ```sh
-   python3 bin/server.py
-   ```
-
-   It prints `Office: http://127.0.0.1:8800` (or the next free port up to 8819). Only one server runs at a time.
-
-   Or let macOS start it at every login and restart it after a crash:
-
-   ```sh
-   python3 bin/autostart.py install     # --dry-run shows what it would do
+   python3 bin/server.py                # in this terminal
+   python3 bin/autostart.py install     # at every login, restarted after a crash; --dry-run shows what it would do
    python3 bin/autostart.py status
    python3 bin/autostart.py uninstall
    ```
 
-   The autostarted server logs to `~/Library/Logs/office/server.log`. Run `install` again after `claude` or `codex` move
-   or your `PATH` changes.
+   It prints `Office: http://127.0.0.1:8800` (or the next free port up to 8819). Only one server runs at a time. The
+   autostarted server logs to `~/Library/Logs/office/server.log`. Run `install` again after `claude` or `codex` move or
+   your `PATH` changes.
 
-7. Open `http://127.0.0.1:8800` and add a project on the **Settings** tab. If its card shows a trust command for
-   the folder (`cd <folder> && claude`), run it once, accept the prompt, then type `/exit`. Then say hello to the CEO in
-   the chat. The first message starts the CEO session. A good first request: *"In project blog, list the TODO comments in src/ and tell me
-   what they say."* The CEO adds a small read-only job; you see it on the **Jobs** tab, and its result comes back in the
-   chat. A request for a new feature first gets three short questions: who needs it, how we will know it worked, and
-   what is out of scope.
+4. **Say hello to the CEO** in the chat. The first message starts the CEO session. A good first request: *"In project
+   blog, list the TODO comments in src/ and tell me what they say."* The CEO adds a small read-only job; you see it on
+   the **Jobs** tab, and its result comes back in the chat. A request for a new feature first gets three short questions:
+   who needs it, how we will know it worked, and what is out of scope.
+
+**Without the setup page:** `cp office.example.json office.json`, then edit at least `vault_folder`, `owner_name`,
+`office_name` and `language`, create the vault's `Office` folder and `~/ofis-arge`, and start the server. Never point
+`vault_folder` at the vault itself, your home folder or `~/Documents`: the folder above it is treated as the vault, and
+project folders inside the vault are refused.
+
+### Who does the work
+
+The CEO, planning and the referee of a review always run on Claude. For the jobs themselves you may add one **external
+coder**, chosen in the setup page or under **Settings › Memberships and workers**:
+
+| 1st choice | 2nd choice | What happens |
+|---|---|---|
+| Claude | none | Claude does every job |
+| Claude | Codex or OpenCode Go | Claude does the jobs. When Claude and its backup model are both on quota, the queued jobs of the projects you ticked go to the external coder |
+| Codex or OpenCode Go | Claude | in the projects you ticked, reading and code jobs go to the external coder first. If it cannot work and has written nothing, Claude takes the job over; if it has written something, you are asked first |
+
+- One box, *the second choice takes over by itself*, decides both hand-overs. Without it nothing changes hands before you
+  say so, and an external coder in second place works only when you ask for it.
+- **Codex** needs the `codex` program ([install](https://learn.chatgpt.com/docs/cli)) and `codex login` with your ChatGPT
+  plan. With an OpenAI API key instead, every token is billed to that key. **OpenCode Go** is a separate paid plan
+  ([about](https://opencode.ai/docs/go/)). The page shows both apart from your Claude usage.
+- A membership you leave unticked is used nowhere; without Codex the code review falls back to Claude.
+- An external coder works only in the projects you tick, in a macOS sandbox: it can write only in the job's folder and
+  cannot commit or push. Inside that folder it can change or delete files, like any worker. The commands
+  Codex runs get no network at all. The code it reads goes to its provider (OpenAI, or OpenCode's).
+- Only one external coder can be chosen at a time. The steps of a [workflow](#workflows-and-reviews) do not move to the second choice when
+  Claude is on quota; they wait.
+- Codex's sandbox profile is a beta feature of Codex, so the office tests it before every run and refuses the run when a
+  closed door is open. Its token cap is checked between runs, the time limit during them.
+
+Details: [`docs/developer/runners.md`](docs/developer/runners.md), [`docs/developer/security.md`](docs/developer/security.md).
 
 ### Optional: the API credit
 
 By default every Claude session runs on the account `claude` is logged in to (your subscription or a Console account).
 With `api_credit` the office can run jobs (and, if you choose it as the default, the CEO, the managers and the
 reviewers' Claude calls) on prepaid Anthropic API credit instead — real money, shown apart from subscription usage. It
-needs three things the repository cannot set up for you:
+needs three things the repository cannot set up for you (the fourth is optional):
 
 1. A Python virtual environment with the Claude Agent SDK. The SDK needs Python 3.10 or newer, but macOS's own
    `python3` is 3.9 (check with `python3 --version`); `brew install python@3.12` ([Homebrew](https://brew.sh)) gives
@@ -493,6 +545,12 @@ needs three things the repository cannot set up for you:
    switch, the default for new jobs (subscription or API; a queued job can be switched on the page), the credit you
    bought (`total_usd`) and when it expires — the page shows an **estimate** of what is left, since no API returns the
    balance. A job whose credit cannot cover it starts on the subscription.
+
+4. Optional: daily, weekly and monthly limits, also on **Settings › Payment** (empty = no limit). At 80% the CEO tells
+   you. When one is full, new API credit jobs wait and a card asks: wait, raise it for this period, or start the
+   waiting jobs on the subscription. Running jobs and the CEO go on, so the total can pass the limit a little. The
+   limits count the office only: set a spend limit in the Console for other uses of the same account. Details:
+   [`docs/developer/budgets.md`](docs/developer/budgets.md).
 
 This path is newer and less tested than the subscription path; start with a small credit.
 
@@ -586,6 +644,9 @@ sessions (the office's are named `office-…`), and `claude stop <id>` stops one
 
 ## Updating
 
+Before updating, check for active jobs. If you use independent acceptance, keep the original suite files
+and review [runner changes](docs/developer/acceptance.md#change-a-suite) before restarting.
+
 Inside the clone:
 
 ```sh
@@ -663,7 +724,8 @@ through `xargs` or taken from a program's output. MCP or plugin tools are checke
 rules, unless denied outright. Every session runs as the same OS user, so a project session that really tried could
 act as the CEO; that is why a session's text is always treated as data and why the server acts only on its own records.
 With no `private_folders` set, nothing marks your vault as holding private notes. Treat these protections as guard rails,
-not as a sandbox. Details: [`docs/developer/security.md`](docs/developer/security.md).
+not as a sandbox. Details: [`docs/developer/security.md`](docs/developer/security.md); what is tested and what is not:
+[threats and tests](docs/developer/threats.md).
 
 **Network.** The server binds `127.0.0.1` only, checks the `Host` and `Origin` headers, and every POST needs a token
 injected into the page. Besides Claude and Codex, only the free reviewers (the diff), the Ar-Ge research (web
@@ -678,7 +740,7 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 |---|---|
 | `office_name` | the office's name on the page |
 | `owner_name` | your display name in every text the office writes |
-| `language` | the office's display language: `en` (the example and the installer's default) or `tr` (also used when the key is missing); see the note at the top for what it covers (Settings › General › Language) |
+| `language` | the office's display language: `en` (the example's value) or `tr` (also used when the key is missing); see the note at the top for what it covers (Settings › General › Language) |
 | `ceo_session` | the CEO session's name (`office-ceo`) |
 | `ceo_rotation` | when to start a fresh CEO session: context size, cold cache, a new day |
 | `vault_folder` | a dedicated folder for the office inside your Obsidian vault (its parent is treated as the vault) |
@@ -688,13 +750,16 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `default_budget_usd` | budget for a tier without `budget_usd` |
 | `default_max_calls` | model-call limit per tier |
 | `limit_warning_ratio` | the share of a job's budget or call limit at which its session is told once to report now (0.7; 0 = off) |
-| `max_running`, `max_running_per_project`, `max_queued_per_project` | dispatcher limits |
+| `max_running`, `max_running_per_project`, `max_queued_per_project` | dispatcher limits (Settings › Limits) |
 | `ladder`, `max_escalations` | the escalation order after two failed Checks, and how often |
 | `quota_fallback` | backup model when a model hits its quota |
 | `reviewers` | the code reviewers (`codex`, `opencode`, `agy` entries) |
 | `free_reviewer_projects` | projects whose diffs may go to the free outside reviewers |
 | `parallel` | parallel parts in git worktrees: a planning job splits a big request, the owner approves the split and the merge on cards; only in the listed projects (off by default; `enabled`, `projects`, `max_parts` = parts at once, default 2) |
-| `external_coder` | the external coder: an OpenCode Go model does jobs in the listed projects only (off by default; `enabled`, `projects`, `model`, `tiers`, `timeout_s`); Go is real money, shown apart from Claude usage |
+| `projects.<name>.acceptance_suite` | optional [independent acceptance tests](docs/developer/acceptance.md) for Python command-line programs. External coder jobs must pass the project Check and the pinned suite |
+| `projects.<name>.isolation` | optional [macOS isolation](docs/developer/security.md#optional-project-isolation) for standalone external coder jobs. Offline Checks, no Claude fallback; OpenCode reaches only the one model host, Codex connects by itself and its commands have no network |
+| `memberships` | the AI plans you have besides Claude: `codex`, `opencode_go`; one set to `false` is used nowhere (Settings › Memberships and workers) |
+| `external_coder` | the [external coder](#who-does-the-work): Codex or an OpenCode Go model does jobs in the listed projects only (off by default; `enabled`, `projects`, `model` = `codex/default` or `opencode-go/…`, `role` = `first` or `second`, `takeover` = `auto` or `ask`, `tiers`, `timeout_s` per run, `job_timeout_s` and `job_tokens` per job); shown apart from Claude usage |
 | `reviewer_quorum` | how many reviewer verdicts a review needs per risk level |
 | `referee` | the referee call's model and budget |
 | `security_reviewer` | the security reviewer's model, budget, and whether it also runs on normal risk |
@@ -710,8 +775,8 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `npc_chat` | NPC chat: ask a staff character a short question from its card (off by default; on/off and hourly limit on the Settings tab) |
 | `prompt_audit` | the prompt audit that runs when a tier's model changes |
 | `plan_limits` | the plan usage pill: `enabled`, warning thresholds `warn` (80, 95), optional `file` |
-| `privacy` | your privacy rules (see above) |
-| `api_credit` | run sessions on prepaid API credit instead of the subscription (off; see [the API credit](#optional-the-api-credit)): `enabled`, `default`, `total_usd`, `expires`, `per_job_cap_usd`, `per_ceo_message_cap_usd`, `python`, `billing_url` |
+| `privacy` | your privacy rules (see above; Settings › Privacy) |
+| `api_credit` | run sessions on prepaid API credit instead of the subscription (off; see [the API credit](#optional-the-api-credit)): `enabled`, `default`, `total_usd`, `expires`, `per_job_cap_usd`, `per_ceo_message_cap_usd`, `daily_limit_usd`, `weekly_limit_usd`, `monthly_limit_usd`, `python`, `billing_url` |
 
 Optional keys, not in the example: `check_timeout_s` (900), `morning_summary` (`"08:30"`), `max_pending_approvals` (2),
 `workflow_probation_runs` (3), `codex_timeout_s` (900), `codex_bin` / `opencode_bin` / `agy_bin` (else found on `PATH`),
@@ -728,6 +793,10 @@ python3 test/hepsi.py web npc             # only test files whose name contains 
 
 The full suite uses at most 4 workers and runs each file under `nice -n 10`.
 
+Run the tests on your own machine: pushes and pull requests start nothing on GitHub. The
+[GitHub Actions workflow](.github/workflows/tests.yml) runs the full suite only when started by hand. It uses macOS 15, Python 3.13 and Node.js 22. It checks that Node.js,
+`sandbox-exec` and `nc` are available before starting the tests.
+
 Never use `python3 -m unittest`: the `test` folder collides with Python's own `test` package. The tests of the page
 run the JavaScript with `node` and are skipped when node is missing. No browser is needed.
 
@@ -737,6 +806,9 @@ run the JavaScript with `node` and are skipped when node is missing. No browser 
 Run `cd <folder> && claude` once and accept the prompt (the Settings tab shows the command). The job then starts by
 itself.
 
+**A job stays queued: "The `claude` command was not found on this Mac".** Install Claude Code
+([code.claude.com](https://code.claude.com)) and log in with `claude`. The job then starts by itself.
+
 **"office: ERROR Obsidian notes cannot be read (…)".** The server cannot read the vault folder; it stays up, but jobs,
 decisions and notes cannot be read. Check that `vault_folder` exists. If it does and the server was started by
 launchd, macOS privacy is blocking it: open System Settings → Privacy & Security → Full Disk Access, add the python
@@ -744,13 +816,13 @@ binary the message names (its real path; press ⌘⇧G to type it), then run `py
 `python3 bin/autostart.py status` shows the error of the latest start.
 
 **The CEO never answers.** Trust this folder in Claude Code (run `claude` here once and accept), and check that the
-sessions may work unattended (Install, step 5). `claude agents` shows the `office-ceo` session and whether it waits
+sessions may work unattended ([After the setup page](#after-the-setup-page), step 2). `claude agents` shows the `office-ceo` session and whether it waits
 for something.
 
 **The server does not start.**
 
-- `office: settings file not found: …` — there is no `office.json` yet:
-  `bash install.sh`, or `cp office.example.json office.json` and edit it.
+- `office: first start — open http://… to set the office up` — there is no `office.json` yet: finish the setup page at
+  that address. `bin/office.py` then says `settings file not found`.
 - `office: office.json needs 'ceo_session', 'vault_folder' and 'projects'` — one of these keys is missing.
 - `office: 'privacy.…' in office.json is invalid: …` — your privacy rules have the wrong shape; fix the named field.
 - `office: office.json cannot be read: not valid JSON (line …, column …)` — a missing or trailing comma, usually.

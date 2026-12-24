@@ -37,7 +37,7 @@ vault note, which is display only: inbox origin checks, outbox resumes, metering
 records.trusted(job). An active job from before the records gets one from its note, once (logged).
 Kontrol (phase 2): a `bitti` report for a job whose trusted Kontrol exists (durum/kontroller, see bin/kontrol.py)
 sets the job `kontrolde` instead of `bitti` and sends no notice yet; the KontrolWorker (its own thread) runs the
-command and finishes the job. check_active() hands every `kontrolde` job to the worker, so a restart re-runs it.
+command and finishes the job. check_active() hands every `kontrolde` job to the worker, so a restart can reconcile the saved attempt.
 A `kod` job whose trusted Kontrol is missing is never closed on the project's word: it becomes `tikandi`
 ("Güvenilir kontrol kaydı bulunamadı; iş kanıtsız kapatılmadı.") and the CEO is told.
 Budget and call limit (phase 2): check_active() (every ACTIVE_CHECK_SECONDS) reads each active job's own session
@@ -74,6 +74,7 @@ given up) is recorded per session on the trusted record durum/duyurular/<id>.jso
 session waits, process_duyurular() sends the CEO one notice ("N oturuma iletildi"). Every resume carries the
 unexpired announcements in the contract (launch.resume_flags with durum_dir).
 """
+import contextlib
 import json
 import os
 import sys
@@ -84,6 +85,8 @@ import akis
 import api_kredisi
 import ayarlar
 import arge
+import ariza
+import bozuk
 import budget
 import channel
 import claude_cli
@@ -91,6 +94,7 @@ import danisman
 import dis_kodlayici
 import duyuru
 import dispatcher
+import job_history
 import jobs
 import karne
 import kontrol
@@ -109,14 +113,18 @@ import sahipsiz
 import sinir_kancasi
 import dil  # noqa: E402 — the CEO notices follow ofis.json `dil` (default Turkish)
 import transcript
+import workers
 import yurutucu
 import zamanla
 
 MESSAGE_FILE_MAX = 64 * 1024
 MAX_PER_TICK = 20
+HANDOVER_WAIT_S = 7 * 86400  # a message waits this long for the owner's word on a handover
 MAX_NOTICE_TEXT = 1500
+REJECTED_SHOWN_S = 7 * 24 * 3600  # how long a rejected file keeps the page's warning; the file itself stays
 MAX_ATTEMPTS = 20  # failed ticks before an inbox or outbox file is given up (moved to reddedilen)
 SILENT_SECONDS = 120
+GONE_SECONDS = 600  # a running job's session with no live process this long: the CEO is told once
 SILENT_CHECK_SECONDS = 15
 ACTIVE_CHECK_SECONDS = 10
 ORPHAN_CHECK_SECONDS = 300  # orphan office sessions (bin/sahipsiz.py): notice only, never a stop
@@ -164,6 +172,34 @@ def _stop_notice_text(outcome, cfg=None):
 
 class _Reject(Exception):
     pass
+
+
+class _Late(_Reject):
+    """A report of an attempt that is over: kept in the inbox's late folder and logged, never told or shown."""
+
+
+class _Wait(Exception):
+    """A report whose attempt is not decided yet: it stays in the inbox, uncounted."""
+
+
+# the outbox messages that send a job back to work in its session (ofis.py devam and the quota resume, a failed
+# Kontrol, a code review's findings): each one starts a new attempt
+REOPEN_PREFIXES = ("devam-", "kontrol-", "inceleme-")
+
+
+def _reopens(path):
+    return os.path.basename(path).partition("-")[2].startswith(REOPEN_PREFIXES)
+
+
+def _owner_resumes(path):
+    """`office.py resume`: only the owner's word writes it."""
+    return os.path.basename(path).partition("-")[2].startswith("devam-")
+
+
+def _written_at(name):
+    """The time_ns that an inbox id, an outbox file name or attempt_since starts with, or 0."""
+    head = os.path.basename(name).split("-", 1)[0]
+    return int(head) if head.isdigit() else 0
 
 
 def _quote(text, limit=None):
@@ -227,6 +263,18 @@ def _inside(path, root):
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
+def _recent(paths, now):
+    """How many of the rejected files were moved there in the last REJECTED_SHOWN_S: a rename sets the change time, the
+    modification time is still the message's own."""
+    n = 0
+    for path in paths:
+        try:
+            n += now - os.lstat(path).st_ctime < REJECTED_SHOWN_S
+        except OSError:
+            pass  # taken away meanwhile
+    return n
+
+
 def _move_unique(path, folder):
     os.makedirs(folder, exist_ok=True)
     base = os.path.basename(path)
@@ -256,6 +304,8 @@ class PostOffice:
         # written in the write form; read in every spelling (process_inbox / process_outbox)
         self.inbox_dir = os.path.join(durum_dir, names.STATE_DIRS.INBOX)
         self.rejected_dir = os.path.join(self.inbox_dir, "reddedilen")
+        self.late_dir = os.path.join(self.inbox_dir, "late")
+        self._before_send = {}  # message key: the job's attempt_since before the last try to send it
         self.outbox_dir = os.path.join(durum_dir, names.STATE_DIRS.OUTBOX)
         self.outbox_rejected_dir = os.path.join(self.outbox_dir, "reddedilen")
         self.channels = {c.name: c for c in channel.load_project_channels(cli, durum_dir, projects_dir,
@@ -270,6 +320,7 @@ class PostOffice:
         self.out_attempts = {}  # outbox file name -> failed attempts
         self.silent = {}  # job name -> {is, oturum, proje, seconds}
         self._idle_since = {}  # job name -> clock() when its session was first seen idle/gone
+        self._gone_since = {}  # job name -> ((session, attempt), clock() when it was first seen gone)
         self._waiting_since = {}  # job name -> (clock(), wall stamp) when its session was first seen "waiting"
         self._silent_checked_at = None
         self.orphans = sahipsiz.Sahipsiz(cfg, durum_dir, ceo, now=now, log=self.log)
@@ -326,7 +377,70 @@ class PostOffice:
 
     # --- inbox ---
 
-    def _reject(self, path, reason):
+    def _attempt(self, job_name):
+        """(time_ns, message id) of the job's newest attempt: when it began and the reopen message that began it ("" for
+        a new run or a takeover). (0, "") for a job never sent back to work."""
+        value = str(records.server_value(self.durum_dir, job_name, R.ATTEMPT_SINCE) or "")
+        return _written_at(value), value.partition("-")[2]
+
+    def _check_attempt(self, job, msg):
+        """A report counts only for the attempt that wrote it. Raises _Late for one written before the newest attempt
+        began, and _Wait while a message that sends the job back to work is undelivered: once it is delivered the
+        report is late, and if it is given up the report counts."""
+        since, began_by = self._attempt(job.name)
+        ch = self.channels.get(msg["oturum"])
+        for path in _message_files_all(_spelled(self.durum_dir, names.STATE_DIRS.OUTBOX)):
+            if not _reopens(path):
+                continue
+            try:
+                waiting = _read_message(path)
+            except (_Reject, OSError):
+                continue
+            if waiting.get("is") != job.name:
+                continue
+            if waiting.get("id") != began_by and _written_at(path) <= since:
+                continue  # a newer run or a takeover already began
+            if waiting.get("id") == began_by:
+                # sent, or the server stopped while sending it (a try that failed for certain takes its mark back):
+                # a report written since then can be the new attempt's and counts
+                if (ch is not None and ch.was_sent(f"giden-{began_by}")) or _written_at(msg["id"]) >= since:
+                    continue
+            raise _Wait(job.name)
+        if _written_at(msg["id"]) < since:
+            if ch is not None and f"giden-{began_by}" in ch.unconfirmed_keys:
+                # the message may never have arrived: the page's warning says a report was not taken
+                raise _Reject(f"{job.name} was sent back to work after it was written, but that delivery is unconfirmed")
+            raise _Late(f"{job.name} was sent back to work after it was written")
+
+    def _sending(self, job_name, key):
+        """The channel is about to send `key`: a reopen message begins the job's next attempt now. Before the send, as
+        the resumed session may report before the send is confirmed."""
+        msg_id = key[len("giden-"):] if isinstance(key, str) and key.startswith("giden-") else ""
+        if msg_id.startswith(REOPEN_PREFIXES):
+            self._before_send[key] = str(records.server_value(self.durum_dir, job_name, R.ATTEMPT_SINCE) or "")
+            records.update(self.durum_dir, job_name, {R.ATTEMPT_SINCE: f"{time.time_ns():019d}-{msg_id}"}, create=False)
+
+    def _not_sent(self, job_name, key):
+        """The try `_sending` announced sent nothing: the job is still in its earlier attempt."""
+        before = self._before_send.pop(key, None)
+        if before is not None:
+            records.update(self.durum_dir, job_name, {R.ATTEMPT_SINCE: before}, create=False)
+
+    def _reopening_given_up(self, path):
+        """A reopen message that is never delivered began no attempt: the reports it held back count."""
+        try:
+            msg = _read_message(path)
+            name, msg_id = msg.get("is"), msg.get("id")
+            if isinstance(name, str) and msg_id and self._attempt(jobs.check_name(name))[1] == msg_id:
+                records.update(self.durum_dir, name, {R.ATTEMPT_SINCE: ""}, create=False)
+        except (_Reject, OSError, ValueError, jobs.JobError) as e:
+            self.log(f"attempt of {os.path.basename(path)} not cleared: {type(e).__name__}")
+
+    def _reject(self, path, reason, late=False):
+        if late:
+            _move_unique(path, self.late_dir)
+            self.log(f"late report ignored: {reason}")
+            return
         _move_unique(path, self.rejected_dir)
         self.log(f"rejected {os.path.basename(path)}: {reason}")
 
@@ -424,7 +538,17 @@ class PostOffice:
         return f"{SYSTEM_PREFIX}{head}\n{_quote(msg['metin'], MAX_NOTICE_TEXT)}"
 
     def _has_kontrol(self, job):
-        return kontrol.load(self.durum_dir, job.name) is not None
+        if kontrol.load(self.durum_dir, job.name) is not None:
+            return True
+        import acceptance
+        rec = records.load(self.durum_dir, job.name) or {}
+        return bool(rec.get(names.RECORD_KEYS.ACCEPTANCE_PIN) or
+                    acceptance.required(self.cfg, job.meta.get(F.PROJECT), rec))
+
+    def _needs_proof(self, job):
+        """A kod job, or one the server record says was added with a Check, never closes without its Kontrol."""
+        return job.meta.get(names.FM_KEYS.TIER) == launch.KOD_TIER or \
+            bool(records.server_value(self.durum_dir, job.name, names.RECORD_KEYS.CHECK_DIGEST))
 
     def _apply(self, job, msg):
         """Applies a report to its job once. Returns (job, decision note name or None).
@@ -433,6 +557,8 @@ class PostOffice:
             # re-read the job under the lock: a Kontrol may have finished it since the caller loaded it
             job = self._trusted(jobs.settle(self.vault, job.name))  # the server record's fields, never the note's
             decision = None
+            if not jobs.has_message(job, msg["id"]) and job.meta.get(F.STATUS) in jobs.ACTIVE_STATUSES:
+                self._check_attempt(job, msg)
             if msg["tur"] == names.REPORT_KINDS.QUESTION:
                 decision = self._write_question(job, msg)
             if jobs.has_message(job, msg["id"]):
@@ -441,7 +567,7 @@ class PostOffice:
                     self._arge_rid = arge.rapor_kimligi(job.name, msg["metin"])
                 return job, decision
             if job.meta.get(names.FM_KEYS.STATUS) not in jobs.ACTIVE_STATUSES:
-                raise _Reject(f"job {job.name} is '{job.meta.get(F.STATUS)}', not running")
+                raise _Late(f"job {job.name} is '{job.meta.get(F.STATUS)}', not running")
             # The Ar-Ge report is kept here, under the job lock and only after the status check (2026-11-13): it is on
             # record before the new status is visible, and a report the job no longer accepts (a Kontrol finished
             # meanwhile) never replaces the pending one. Raises when it cannot be kept: the inbox file stays.
@@ -455,15 +581,15 @@ class PostOffice:
                 job = jobs.update(self.vault, job.name, status=names.STATUS.CHECKING, append_result=_quote(msg["metin"]),
                                   add_message=msg["id"], expect=jobs.ACTIVE_STATUSES)
             elif msg["tur"] == names.REPORT_KINDS.DONE and records.server_value(self.durum_dir, job.name, names.RECORD_KEYS.WORKFLOW) and \
-                    job.meta.get(names.FM_KEYS.TIER) != launch.KOD_TIER:
+                    not self._needs_proof(job):
                 # a workflow step without a Kontrol: its report is its output (the engine reads it from here)
                 kontrol.save_report(self.durum_dir, job.name, msg["metin"])
                 with records.mirrored(self.durum_dir, job.name, {F.CHECK_RESULT: names.CHECK_RESULT.NONE}):
                     job = jobs.update(self.vault, job.name, status=names.STATUS.DONE, append_result=_quote(msg["metin"]),
                                       fields={F.FINISHED: stamp, F.CHECK_RESULT: names.CHECK_RESULT.NONE}, add_message=msg["id"],
                                       expect=jobs.ACTIVE_STATUSES)
-            elif msg["tur"] == names.REPORT_KINDS.DONE and job.meta.get(names.FM_KEYS.TIER) == launch.KOD_TIER:
-                # a kod job is never closed without its proof: the trusted Kontrol is missing
+            elif msg["tur"] == names.REPORT_KINDS.DONE and self._needs_proof(job):
+                # never closed without its proof: the trusted Kontrol is missing or unreadable
                 with records.mirrored(self.durum_dir, job.name, {F.CHECK_RESULT: names.CHECK_RESULT.NO_RECORD}):
                     job = jobs.update(self.vault, job.name, status=names.STATUS.STUCK, add_message=msg["id"],
                                       fields={F.FINISHED: stamp, F.CHECK_RESULT: names.CHECK_RESULT.NO_RECORD},
@@ -484,6 +610,8 @@ class PostOffice:
                     status = names.STATUS.DONE if msg["tur"] == names.REPORT_KINDS.DONE else names.STATUS.STUCK
                     job = jobs.update(self.vault, job.name, status=status, fields=fields,
                                       append_result=result, add_message=msg["id"], expect=jobs.ACTIVE_STATUSES)
+            if job.meta.get(F.STATUS) in jobs.FINAL_STATUSES:
+                job_history.record(self.durum_dir, job.name, "done" if job.meta[F.STATUS] == names.STATUS.DONE else "stuck")
             return job, decision
 
     def _handle_inbox(self, path):
@@ -498,15 +626,18 @@ class PostOffice:
                 raise _Reject(f"job {job.name} has session {job.meta.get(F.SESSION)!r} on its server record")
             self._check_origin(job, msg)
             if not jobs.has_message(job, msg["id"]) and job.folder != jobs.ACTIVE:
-                raise _Reject(f"job {job.name} is '{job.meta.get(F.STATUS)}', not running")
+                raise _Late(f"job {job.name} is '{job.meta.get(F.STATUS)}', not running")
             self._arge_rid = None  # set by _apply (the Ar-Ge report is kept there, under the job lock)
             job, decision = self._apply(job, msg)
             arge_rid = self._arge_rid
         except (_Reject, jobs.JobError) as e:  # JobError: a note in two folders, a bad name, a status conflict
-            self._reject(path, str(e))
+            self._reject(path, str(e), late=isinstance(e, _Late))
             return
-        if msg["tur"] == names.REPORT_KINDS.DONE and self._has_kontrol(job):
-            if job.meta.get(names.FM_KEYS.STATUS) == names.STATUS.CHECKING:
+        checking = job.meta.get(names.FM_KEYS.STATUS) == names.STATUS.CHECKING
+        # the status _apply set decides: the trusted file may have gone or come back since then
+        if msg["tur"] == names.REPORT_KINDS.DONE and (checking or self._has_kontrol(job) and
+                                                      job.meta.get(F.CHECK_RESULT) != names.CHECK_RESULT.NO_RECORD):
+            if checking:
                 self.kontrol.submit(job.name)  # the worker tells the CEO once the Kontrol has run
         else:
             if msg["tur"] == names.REPORT_KINDS.DONE and job.meta.get(names.FM_KEYS.STATUS) == names.STATUS.DONE and rapor.quiet_done(self.durum_dir,
@@ -577,14 +708,21 @@ class PostOffice:
     def process_inbox(self):
         held = set()  # senders with a transient error in this tick: their later files wait (order matters)
         hold_all = False  # a file whose sender is unknown failed: nothing may overtake it in this tick
-        for path in _message_files_all(_spelled(self.durum_dir, names.STATE_DIRS.INBOX))[:MAX_PER_TICK]:
+        handled = 0
+        for path in _message_files_all(_spelled(self.durum_dir, names.STATE_DIRS.INBOX)):
+            if handled >= MAX_PER_TICK:
+                break
             sender = _sender(path)
             if hold_all or (sender and sender in held):
                 continue
             base = os.path.basename(path)
+            handled += 1
             try:
                 self._handle_inbox(path)
                 self.attempts.pop(base, None)
+            except _Wait:  # not an error and not one of this tick's files
+                handled -= 1
+                held.add(sender)
             except Exception as e:  # keep the file; retried next tick, in order
                 self.last_error = f"inbox {base}: {type(e).__name__}: {e}"
                 self.log(self.last_error)
@@ -629,10 +767,22 @@ class PostOffice:
                 pass
         self.log(f"session of {job_name} continues as {sid[:8]} (ids: {', '.join(i[:8] for i in ids)})")
 
+    def _answer_unknown(self, job, key):
+        """The office stopped while sending a message to a project session: the CEO tells the owner, nothing is re-sent."""
+        stem = jobs.stem(job.name)
+        self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
+            "Bir oturuma giden mesajın ulaşıp ulaşmadığı bilinmiyor: {proje}, {baslik} ({stem}). Ofis onu iletirken "
+            "kapandı; yeniden göndermedi. Oturum ilerlemiyorsa {sahip_e} sor: mesaj yeniden mi gönderilsin?",
+            self.cfg, proje=job.meta.get(F.PROJECT, ""), baslik=job.meta.get(F.TITLE) or stem, stem=stem,
+            sahip_e=sahip.e(self.cfg)), f"yarim-cevap-{key}")
+
     def _prepare(self, ch, job):
         """The job's options and fork hook on its channel; the channel follows the job's current session id."""
         ch.resume_args = launch.resume_flags(job, self.vault, durum_dir=self.durum_dir, now=self.now(), cfg=self.cfg)
         ch.log = self.log
+        ch.on_send = lambda key, name=job.name: self._sending(name, key)
+        ch.on_send_failed = lambda key, name=job.name: self._not_sent(name, key)
+        ch.on_interrupted = lambda key, job=job: self._answer_unknown(job, key)
         ch.on_session = lambda sid, ids, name=job.name: self._session_moved(name, sid, ids)
         known = ch.known_ids()
         current = self._current_id(job, known)
@@ -688,18 +838,25 @@ class PostOffice:
             if ch is not None:
                 ch.drop_pending({key})
             raise _Reject(f"{duyuru.NOT_WORKING} (iş '{job.meta.get(F.STATUS)}')")
+        rec = records.load(self.durum_dir, job.name) if job is not None else None
+        executor = yurutucu.kind(rec) if rec is not None else yurutucu.BG
+        runner = yurutucu.RUNNERS[executor]
         if job is not None and job.meta.get(names.FM_KEYS.STATUS) not in jobs.ACTIVE_STATUSES:
+            if runner.module and (rec.get(runner.state) == runner.module.SORULDU or msg.get("bekletildi")) and \
+                    job.meta.get(names.FM_KEYS.STATUS) == names.STATUS.STUCK and not msg.get("duyuru") and \
+                    time.time_ns() - _written_at(path) < HANDOVER_WAIT_S * 1_000_000_000:
+                return False  # the owner is asked whether the job goes on: the next run gets this message too
             ch = self.channels.get(session)
             if ch is not None:
                 ch.drop_pending()
             self.errors.pop(session, None)
             raise _Reject(f"job {job.name} is '{job.meta.get(F.STATUS)}'; an answer never restarts a stopped job")
-        rec = records.load(self.durum_dir, job.name) if job is not None else None
-        executor = yurutucu.kind(rec) if rec is not None else yurutucu.BG
         if executor == yurutucu.DIS:
-            return self._dis_outbox(path, msg, job, rec)
+            return self._run_outbox(path, msg, job, rec, runner)
+        if job and launch.isolated(self.cfg, (rec or {}).get(names.RECORD_KEYS.PROJECT) or job.meta.get(F.PROJECT)):
+            raise _Reject(launch.ISOLATION_REFUSAL)
         if executor == yurutucu.SDK:
-            return self._sdk_outbox(path, msg, job, rec)
+            return self._run_outbox(path, msg, job, rec, runner)
         try:
             ch = self._channel(session, job)
         except (LookupError, launch.Refused) as e:
@@ -709,97 +866,115 @@ class PostOffice:
             ch.enqueue(text, key)
             ch.drain_once()
         if ch.was_sent(key):
+            if not ch.settled(key):
+                self.errors[session] = ch.last_error or "delivery of a message not recorded"
+                return False  # delivered, but a restart would forget it: the file stays until it is on disk
             os.unlink(path)
             self.errors.pop(session, None)
-            self.log(f"answer delivered to {session}")
+            self.log(f"delivery to {session} unconfirmed" if key in ch.unconfirmed_keys
+                     else f"answer delivered to {session}")
             self._duyuru_sonuc(msg, duyuru.ILETILDI)
             return True
         if ch.last_error:
             self.errors[session] = ch.last_error
-            return None
+            return False if ch.holding else None  # a session at work keeps its message, whatever an old warning says
         return False
 
-    def _dis_outbox(self, path, msg, job, rec):
-        """A message for the external coder's job (bin/dis_kodlayici.py): a new run of its opencode session once the
-        previous run is over; waits (False) while a run goes or a Claude takeover is pending."""
-        session = job.meta.get(names.FM_KEYS.SESSION) or ""
+    def _run_outbox(self, path, msg, job, rec, runner):
+        """A message for a job whose runner is a process per turn (yurutucu.RUNNERS): a new run (n+1) of the same
+        conversation once the previous run is over; waits (False) while a run goes or a handover is pending."""
+        session, module = job.meta.get(names.FM_KEYS.SESSION) or "", runner.module
+        dis = runner.kind == yurutucu.DIS
         if msg.get("duyuru"):
-            raise _Reject("dış kodlayıcıya duyuru iletilmez (geçerli duyurular işin başında sözleşmesindeydi)")
-        if rec.get(names.RECORD_KEYS.EXTERNAL_STATE) in (dis_kodlayici.CALISIYOR, dis_kodlayici.GERI_DONUS, dis_kodlayici.SORULDU):
-            return False  # a run goes, or a Claude takeover comes first (then the channel delivers this message)
+            raise _Reject("dış kodlayıcıya duyuru iletilmez (geçerli duyurular işin başında sözleşmesindeydi)" if dis else
+                          "API kredisiyle çalışan oturuma duyuru ayrıca iletilmez (geçerli duyurular her turun "
+                          "sözleşmesinde)")
+        if rec.get(runner.state) in (module.CALISIYOR, module.GERI_DONUS, module.SORULDU):
+            return False  # a run goes, or a handover comes first (then the channel delivers this message)
+        batch = self._with_resume(path, msg)
+        resumed = any(_owner_resumes(p) for p, _ in batch)
         try:
-            n = dis_kodlayici.baslat_calisma(self.cfg, self.durum_dir, job.name, msg["metin"], now=self.now())
-        except dis_kodlayici.Hata as e:
-            if str(e) == dis_kodlayici.CALISIYOR:
-                return False
-            # it cannot go on (no opencode session, opencode gone, the pilot switched off): decision 2 — a Claude
-            # session takes the job over (check_dis_kodlayici) and gets this message afterwards through its channel
-            self.log(f"{job.name}: the external coder cannot take the message ({e}); handing it to Claude")
-            records.update(self.durum_dir, job.name, {R.EXTERNAL_STATE: dis_kodlayici.GERI_DONUS,
-                                                      R.EXTERNAL_FALLBACK: str(e)[:300]}, create=False)
-            return False
-        os.unlink(path)
+            n = module.baslat_calisma(self.cfg, self.durum_dir, job.name, "\n\n".join(m["metin"] for _, m in batch),
+                                      now=self.now(), yeni_deneme=any(_reopens(p) for p, _ in batch),
+                                      **({"yeni_pay": resumed} if dis else {}))
+        except ariza.Ariza as e:
+            return self._run_failed(path, msg, job, rec, runner, session, e)
+        for sent, _ in batch:
+            os.unlink(sent)
         self.errors.pop(session, None)
-        self.log(f"message delivered to the external coder of {job.name} (run {n})")
+        self.log(f"message delivered to the {'external coder' if dis else 'API-credit session'} of {job.name} (run {n})")
         return True
 
-    def _sdk_outbox(self, path, msg, job, rec):
-        """A message for an API-credit job (bin/api_kredisi.py): a new run (n+1) that resumes its SDK session once the
-        previous run is over; waits (False) while a run goes or a subscription takeover is pending. Announcements are
-        not delivered: every run's contract carries the unexpired ones (launch.resume_parts)."""
-        session = job.meta.get(names.FM_KEYS.SESSION) or ""
-        if msg.get("duyuru"):
-            raise _Reject("API kredisiyle çalışan oturuma duyuru ayrıca iletilmez (geçerli duyurular her turun "
-                          "sözleşmesinde)")
-        if rec.get(names.RECORD_KEYS.SDK_STATE) in (api_kredisi.CALISIYOR, api_kredisi.GERI_DONUS, api_kredisi.SORULDU):
-            return False  # a run goes, or a subscription takeover comes first (then the channel delivers it)
-        try:
-            n = api_kredisi.baslat_calisma(self.cfg, self.durum_dir, job.name, msg["metin"], now=self.now())
-        except api_kredisi.Belirsiz as e:
+    def _with_resume(self, path, msg):
+        """[(path, message)] of one run: the message, and when the owner's resume waits for the same job everything up to
+        it, so that a message held while the job was stopped arrives with the resume."""
+        waiting = []
+        for other in _message_files_all(_spelled(self.durum_dir, names.STATE_DIRS.OUTBOX)):
+            try:
+                m = msg if other == path else _read_message(other)
+            except (_Reject, OSError, ValueError):
+                continue
+            if m.get("oturum") == msg["oturum"] and m.get("is") == msg.get("is") and not m.get("duyuru") and \
+                    isinstance(m.get("metin"), str) and m["metin"].strip():
+                waiting.append((other, m))
+        last = max((i for i, (p, _) in enumerate(waiting) if _owner_resumes(p)), default=-1)
+        return waiting[:last + 1] if any(p == path for p, _ in waiting[:last + 1]) else [(path, msg)]
+
+    def _run_failed(self, path, msg, job, rec, runner, session, e):
+        """A message could not start a run: what the office does depends on the failure's kind only (bin/ariza.py)."""
+        if e.tur == ariza.BUSY:
+            return False
+        if e.tur == ariza.UNCONFIRMED:
             # a runner may still be going: never a second executor — the state and the message stay, the CEO is told
-            self.last_error = f"API credit of {job.name}: {e}"
+            dis = runner.kind == yurutucu.DIS
+            self.last_error = f"{'external coder' if dis else 'API credit'} of {job.name}: {e}"
             self.errors[session] = str(e)
             self.log(self.last_error)
             self._dis_notice(job, dil.t(
+                "Dış kodlayıcının turu başlatıldı ama kaydı yazılamadı ve süreci durdurulamadı ({hata}); iş çalışıyor "
+                "olabilir. Ofis Claude'a geçirmedi; mesaj bekliyor.", self.cfg, hata=e) if dis else dil.t(
                 "API kredisi turu başlatıldı ama kaydı yazılamadı ve koşucu durdurulamadı ({hata}); iş çalışıyor "
-                "olabilir. Ofis aboneliğe geçirmedi; mesaj bekliyor.", self.cfg, hata=e), "api-belirsiz")
+                "olabilir. Ofis aboneliğe geçirmedi; mesaj bekliyor.", self.cfg, hata=e),
+                "dis-belirsiz" if dis else "api-belirsiz")
             return None
-        except api_kredisi.Reddedildi as e:
+        if e.tur == ariza.CLOSED:
             raise _Reject(str(e)) from e
-        except api_kredisi.KrediYok as e:
-            # the credit cannot take it (switched off, expired, too little left, the SDK's python missing): the
-            # subscription takes the job over (check_api_kredisi) and gets this message afterwards through its channel
-            self.log(f"{job.name}: the API credit cannot take the message ({e}); handing it to the subscription")
-            records.update(self.durum_dir, job.name, {"sdk_durum": api_kredisi.GERI_DONUS,
-                                                      "api_geri_donus": str(e)[:300]}, create=False)
+        if e.tur in ariza.HANDOVER and not launch.takeover_refusal(self.cfg, rec, job):
+            # this runner cannot take it: another one may (check_dis_kodlayici / check_api_kredisi, yurutucu.handover)
+            # and gets this message afterwards through its channel
+            self.log(f"{job.name}: {runner.kind} cannot take the message ({e}); waiting for a handover")
+            records.update(self.durum_dir, job.name, {runner.state: runner.module.GERI_DONUS,
+                                                      runner.fallback: str(e)[:300]}, create=False)
             return False
-        except api_kredisi.Hata as e:
-            if str(e) == api_kredisi.CALISIYOR:
-                return False
-            # any other fault (no SDK session id, the folder gone, the runner could not start, its record could not
-            # be written): not the credit's — the job stops with the real reason and the CEO asks the owner; the
-            # message is then rejected (the job is no longer active)
-            self._api_fault(job, e)
-            return False
-        os.unlink(path)
-        self.errors.pop(session, None)
-        self.log(f"message delivered to the API-credit session of {job.name} (run {n})")
-        return True
+        # any other fault: the job stops with the real reason and the CEO asks the owner; the message is kept and goes with
+        # the owner's resume (_with_resume)
+        if not _owner_resumes(path):
+            records._write(path, {**msg, "bekletildi": True})
+        self._run_fault(job, rec, runner, e)
+        if _owner_resumes(path):
+            raise _Reject(str(e)) from e
+        return False
 
-    def _api_fault(self, job, error):
-        """A run of an API-credit job could not start for a reason that is not the credit: the job stops `tikandi`
-        with that reason and the CEO gets one notice."""
-        text, shown = self._iki_dilde(dil.N_(
-            "API kredisi turu başlatılamadı ({hata}); bu kredinin bitmesi değil, iş aboneliğe devredilmedi. Sahip "
-            "isterse `{devam}` ile yeniden denenir; istemezse iptal."), hata=str(error)[:200], devam=_RESUME_CMD)
-        self.log(f"{job.name}: API credit run could not start: {error}")
+    def _run_fault(self, job, rec, runner, error):
+        """A run could not start for a reason another runner would not cure: the job stops `tikandi` with that reason and
+        the CEO gets one notice."""
+        if runner.kind == yurutucu.DIS:
+            text, shown = self._iki_dilde(dil.N_(
+                "Dış kodlayıcı devam edemedi ({hata}); iş Claude'a devredilmedi. Sahip isterse `{devam}` ile yeniden "
+                "denenir; istemezse iş böyle kalır."), hata=str(error)[:200], devam=_RESUME_CMD)
+        else:
+            text, shown = self._iki_dilde(dil.N_(
+                "API kredisi turu başlatılamadı ({hata}); bu kredinin bitmesi değil, iş aboneliğe devredilmedi. Sahip "
+                "isterse `{devam}` ile yeniden denenir; istemezse iş böyle kalır."), hata=str(error)[:200], devam=_RESUME_CMD)
+        self.log(f"{job.name}: a {runner.kind} run could not start ({error.tur}): {error}")
         with jobs.locked(self.vault):
             try:
                 jobs.update(self.vault, job.name, status=names.STATUS.STUCK, append_result=text,
                             fields={F.FINISHED: f"{self.now():%Y-%m-%dT%H:%M:%S}"}, expect=jobs.ACTIVE_STATUSES)
             except jobs.JobError:
                 return
-        self._dis_notice(job, shown, "api-hata")
+        run = rec.get(R.EXTERNAL_RUN if runner.kind == yurutucu.DIS else R.SDK_RUN) or 0
+        self._dis_notice(job, shown, f"{runner.kind}-hata-{run}")
         self._karne_soon()
 
     def check_api_kredisi(self):
@@ -847,11 +1022,14 @@ class PostOffice:
                 elif state == api_kredisi.CALISIYOR:
                     if api_kredisi.kurtar(self.durum_dir, note.name):
                         self.log(f"API credit run of {note.name} settled")
+                elif state == api_kredisi.BEKLIYOR and status in (names.STATUS.STARTING, names.STATUS.RUNNING):
+                    self._api_died(note, rec)
                 elif state == api_kredisi.GERI_DONUS and status in (names.STATUS.STARTING, names.STATUS.RUNNING):
-                    if api_kredisi.arac_kullandi(self.durum_dir, note.name):
-                        self._api_ask_owner(note, rec)
-                    else:
+                    worked = api_kredisi.arac_kullandi(self.durum_dir, note.name)
+                    if yurutucu.handover(yurutucu.SDK, worked) == yurutucu.AUTO:
                         self._dis_takeover(note, api=True)
+                    else:
+                        self._api_ask_owner(note, rec)
                 elif state == api_kredisi.SORULDU and status == names.STATUS.RUNNING:
                     self._dis_takeover(note, api=True)  # the owner let it go on (`ofis.py devam`)
             except (OSError, ValueError, jobs.JobError) as e:
@@ -912,7 +1090,7 @@ class PostOffice:
         reason = rec.get(names.RECORD_KEYS.API_FALLBACK) or "?"
         text, shown = self._iki_dilde(dil.N_(
             "API kredisi bitti ya da yetmedi ({neden}); API oturumu klasörde çalışmıştı. İş kendiliğinden aboneliğe "
-            "devredilmedi. Sahip isterse `{devam}` ile iş abonelikle sürer; istemezse iptal."), neden=reason,
+            "devredilmedi. Sahip isterse `{devam}` ile iş abonelikle sürer; istemezse iş böyle kalır."), neden=reason,
             devam=_RESUME_CMD)
         with jobs.locked(self.vault):
             try:
@@ -924,12 +1102,45 @@ class PostOffice:
         self._dis_notice(note, shown, "api-sor")
         self._karne_soon()
 
+    def _api_died(self, note, rec):
+        """The job's last run ended without a result (its runner died, the Mac restarted) and the session reported
+        nothing: the job stops, like an external coder's, and the owner decides. Once per run: after `office.py resume`
+        the same run is not told again."""
+        n = str(rec.get(R.SDK_RUN) or "")
+        key = f"api-kesildi-{n}"
+        if (api_kredisi.sonuc(self.durum_dir, note.name, n) or {}).get("ariza") != ariza.DIED or \
+                records.notice_sent(self.durum_dir, note.name, key) or self._mail_waits(rec.get(R.SESSION)):
+            return
+        text, shown = self._iki_dilde(dil.N_(
+            "API oturumu yarıda kesildi, rapor gelmedi; klasörde yarım değişiklik olabilir. Sahip isterse `{devam}` ile "
+            "kaldığı yerden sürer; istemezse iş böyle kalır."), devam=_RESUME_CMD)
+        with jobs.locked(self.vault):
+            try:
+                jobs.update(self.vault, note.name, status=names.STATUS.STUCK, append_result=text,
+                            fields={F.FINISHED: f"{self.now():%Y-%m-%dT%H:%M:%S}"},
+                            expect=(names.STATUS.STARTING, names.STATUS.RUNNING))
+            except jobs.JobError:
+                return
+            records.add_notice(self.durum_dir, note.name, key)
+        self._dis_notice(note, shown, key)
+        self._karne_soon()
+
+    def _mail_waits(self, session):
+        """True while a report of this session is not applied yet, or a message for it waits (the next run starts)."""
+        for path in _message_files_all([*_spelled(self.durum_dir, names.STATE_DIRS.INBOX),
+                                        *_spelled(self.durum_dir, names.STATE_DIRS.OUTBOX)]):
+            try:
+                if _read_message(path).get("oturum") == session:
+                    return True
+            except (_Reject, OSError, ValueError):
+                continue
+        return False
+
     def check_dis_kodlayici(self):
         """The external coder's jobs (bin/dis_kodlayici.py): a run whose result was not applied, or whose wrapper died,
-        is settled (kurtar); a job waiting for a takeover (Go's limit, opencode could not start) is started as a
-        Claude session (launch.devral, the owner's decision 2 of 2026-11-27) — at once only when the external coder
-        never used a tool in it (the folder holds none of its code), else the job stops and the CEO asks the owner
-        (second review: a Claude session would run model-written code with full rights). Every job that went to
+        is settled (kurtar); a job waiting for a takeover (Go's limit, opencode could not start) stops and the CEO asks
+        the owner (2026-12-22, before that it went to Claude at once when no tool was used): a Claude session leaves
+        the sandbox (yurutucu.handover). `office.py resume` then starts it (launch.devral). Every job that went to
         Claude gets one CEO notice."""
         dis_kodlayici.reap()
         for note in jobs.list_jobs(self.vault, (jobs.ACTIVE,)):
@@ -946,15 +1157,41 @@ class PostOffice:
                     if dis_kodlayici.kurtar(self.durum_dir, note.name):
                         self.log(f"external coder run of {note.name} settled")
                 elif rec.get(names.RECORD_KEYS.EXTERNAL_STATE) == dis_kodlayici.GERI_DONUS and status in (names.STATUS.STARTING, names.STATUS.RUNNING):
-                    if dis_kodlayici.arac_kullandi(self.durum_dir, note.name):
-                        self._dis_ask_owner(note, rec)
-                    else:
+                    worked = dis_kodlayici.arac_kullandi(self.durum_dir, note.name)
+                    # with isolation or pinned acceptance no answer could hand it over: it stops with that reason
+                    if not worked and self._dis_back_to_queue(note, rec):
+                        continue
+                    if launch.takeover_refusal(self.cfg, rec, note) or \
+                            yurutucu.handover(yurutucu.DIS, worked, chosen=self._dis_second()) == yurutucu.AUTO:
                         self._dis_takeover(note)
+                    else:
+                        self._dis_ask_owner(note, rec, worked)
                 elif rec.get(names.RECORD_KEYS.EXTERNAL_STATE) == dis_kodlayici.SORULDU and status == names.STATUS.RUNNING:
                     self._dis_takeover(note)  # the owner let it go on (`ofis.py devam`)
             except (OSError, ValueError, jobs.JobError) as e:
                 self.last_error = f"external coder of {note.name}: {type(e).__name__}: {e}"
                 self.log(self.last_error)
+
+    def _dis_second(self):
+        """True when the owner chose on the Settings page that Claude, the second choice, takes over by itself."""
+        return workers.role(self.cfg) == workers.FIRST and workers.auto(self.cfg)
+
+    def _dis_back_to_queue(self, note, rec):
+        """A job the second choice took while Claude was on quota and could not begin waits for Claude again
+        (dispatcher.back_to_claude). One CEO notice: the second choice then rests for an hour (dis_kodlayici.yedek)."""
+        reason = rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?"
+        coder = dis_kodlayici.unvan(rec.get(dis_kodlayici.KEY), self.cfg)
+        line = dil.t("{unvan} başlayamadı ({neden}); iş yeniden sıraya girdi, Claude'un kotasını bekliyor.", self.cfg,
+                     unvan=coder, neden=reason)
+        if not dispatcher.back_to_claude(self.cfg, self.durum_dir, note.name, rec, line):
+            return False
+        stem = jobs.stem(note.name)
+        self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
+            "{proje} işi yeniden sırada: {baslik} ({stem}). {unvan} başlayamadı ({neden}) ve klasöre bir şey yazmadı; iş "
+            "Claude'un kotasını bekliyor. {sahip_e} tek satırla söyle.", self.cfg,
+            proje=note.meta.get(F.PROJECT, ""), baslik=note.meta.get(F.TITLE) or stem, stem=stem, unvan=coder,
+            neden=reason, sahip_e=sahip.e(self.cfg)), f"dis-sira-{stem}")
+        return True
 
     def _iki_dilde(self, template, **values):
         """(the job note's text, the CEO notice's text) of one template, both in the display language (office.json
@@ -963,31 +1200,41 @@ class PostOffice:
 
     def _dis_notice(self, note, text, key):
         stem = jobs.stem(note.name)
+        # once per attempt: the same fault after the owner's resume is told again
+        rounds = str(note.meta.get(F.RESUME_COUNT) or "")
+        again = f"-devam{rounds}" if rounds not in ("", "0") else ""
         self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
             "{proje} işi takıldı: {baslik} ({stem}). {metin} {sahip_e} sor.", self.cfg,
             proje=note.meta.get(names.FM_KEYS.PROJECT, ""), baslik=note.meta.get(names.FM_KEYS.TITLE) or stem, stem=stem, metin=text,
-            sahip_e=sahip.e(self.cfg)), f"{key}-{stem}")
+            sahip_e=sahip.e(self.cfg)), f"{key}-{stem}{again}")
 
     def _dis_fallback_notice(self, note, rec):
         key = "dis-claude"
         if records.notice_sent(self.durum_dir, note.name, key):
             return
         stem = jobs.stem(note.name)
+        asked = str(note.meta.get(F.RESUME_COUNT) or "0") != "0"
         self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
-            "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); iş "
-            "beklemeden Claude oturumuna geçti. {sahip_e} tek satırla söyle.", self.cfg,
+            dil.N_("{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); iş "
+                   "sahibin onayıyla Claude oturumuna geçti. {sahip_e} tek satırla söyle.") if asked else
+            dil.N_("{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); bir "
+                   "şey yazmamıştı, Ayarlar'daki seçime göre ikinci seçenek devraldı. {sahip_e} tek satırla söyle."),
+            self.cfg,
             proje=note.meta.get(names.FM_KEYS.PROJECT, ""), baslik=note.meta.get(names.FM_KEYS.TITLE) or stem, stem=stem,
             unvan=dis_kodlayici.unvan(rec.get(dis_kodlayici.KEY), self.cfg), neden=rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?",
             sahip_e=sahip.e(self.cfg)), f"dis-claude-{stem}")
         records.add_notice(self.durum_dir, note.name, key)
 
-    def _dis_ask_owner(self, note, rec):
-        """Go's limit (or a failed run) after the external coder already worked in the folder: the job stops and the
-        owner decides; `ofis.py devam` then hands it to a Claude session."""
+    def _dis_ask_owner(self, note, rec, worked):
+        """Go's limit, or a run that could not start: the job stops and the owner decides; `ofis.py devam` then hands it
+        to a Claude session."""
         reason = rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?"
         tpl = dil.N_("{unvan} durdu ({neden}); klasörde onun yazdığı kod var. Claude'a devredilirse Claude oturumu o "
                      "kodu (testler dahil) tam yetkiyle çalıştırabilir, bu yüzden kendiliğinden devredilmedi. Sahip "
-                     "isterse `{devam}` ile iş Claude ile sürer; istemezse iptal.")
+                     "isterse `{devam}` ile iş Claude ile sürer; istemezse iş böyle kalır.") if worked else \
+            dil.N_("{unvan} başlayamadı ya da durdu ({neden}); klasöre bir şey yazmadı. Claude'a geçerse iş korumalı "
+                   "alandan çıkar ve Claude'un kullanımına yazılır, bu yüzden kendiliğinden devredilmedi. Sahip isterse "
+                   "`{devam}` ile iş Claude ile sürer; istemezse iş böyle kalır.")
         model = rec.get(dis_kodlayici.KEY)
         text = dil.t(tpl, self.cfg, unvan=dis_kodlayici.unvan(model, self.cfg), neden=reason, devam=_RESUME_CMD)
         shown = dil.t(tpl, self.cfg, unvan=dis_kodlayici.unvan(model, self.cfg), neden=reason, devam=_RESUME_CMD)
@@ -1027,6 +1274,8 @@ class PostOffice:
         self.log(f"{note.name}: taken over by a Claude session ({started['short_id']})")
 
     def _reject_outbox(self, path, reason):
+        if _reopens(path):
+            self._reopening_given_up(path)
         _move_unique(path, self.outbox_rejected_dir)
         self.last_error = f"outbox {os.path.basename(path)}: {reason}"
         self.log(self.last_error)
@@ -1034,6 +1283,8 @@ class PostOffice:
     def process_outbox(self):
         for path in _message_files_all(_spelled(self.durum_dir, names.STATE_DIRS.OUTBOX))[:MAX_PER_TICK]:
             base = os.path.basename(path)
+            if not os.path.exists(path):
+                continue  # it went with another message of its job
             try:
                 result = self._handle_outbox(path)
             except _Reject as e:
@@ -1129,7 +1380,11 @@ class PostOffice:
             except launch.Refused as e:
                 self.errors[name] = str(e)
                 continue
-            ch.drain_once()
+            try:
+                ch.drain_once()
+            except (OSError, ValueError) as e:  # one session's trouble never skips the rest of the tick
+                self.errors[name] = f"{type(e).__name__}: {e}"
+                self.log(f"queue of {name}: {type(e).__name__}: {e}")
 
     # --- silent jobs ---
 
@@ -1143,16 +1398,19 @@ class PostOffice:
         if not running:
             self._idle_since.clear()
             self._waiting_since.clear()
+            self._gone_since.clear()
             self.silent = {}
             return
         try:
             agents = self.cli.agents()
         except claude_cli.ClaudeError:
+            self._gone_since.clear()  # an absence nobody could see does not count toward GONE_SECONDS
             return  # unknown: keep the last result
         silent, seen = {}, set()
         for job in running:
             session = job.meta[names.FM_KEYS.SESSION]
             seen.add(job.name)
+            gone = False
             if yurutucu.of_job(self.durum_dir, job.name) == yurutucu.SDK:
                 # an API-credit job (bin/api_kredisi.py): busy while its runner goes, idle once its turn ended; no
                 # `claude agents` row and no permission prompt (the runner denies and records those)
@@ -1163,6 +1421,17 @@ class PostOffice:
                 rows.sort(key=lambda a: a.get("status") is None)  # a row with a status says more than a bare pid
                 agent = rows[0] if rows else None
                 status = agent.get("status") if agent is not None else None
+                # a forked session may work without a row of its own: its transcript is the signal then
+                gone = agent is None and not self._undelivered(session) and self._writing(self._trusted(job)) is None
+            if gone:
+                run = (session, records.server_value(self.durum_dir, job.name, R.ATTEMPT_SINCE))
+                if self._gone_since.get(job.name, (None,))[0] != run:  # a new session or attempt starts its own count
+                    self._gone_since[job.name] = (run, now)
+                since_gone = self._gone_since[job.name][1]
+                if now - since_gone >= GONE_SECONDS:
+                    self._tell_gone(job, int((now - since_gone) // 60))
+            else:
+                self._gone_since.pop(job.name, None)
             if status == "busy":
                 self._idle_since.pop(job.name, None)
                 self._waiting_since.pop(job.name, None)
@@ -1189,6 +1458,8 @@ class PostOffice:
             del self._idle_since[name]
         for name in [n for n in self._waiting_since if n not in seen]:
             del self._waiting_since[name]
+        for name in [n for n in self._gone_since if n not in seen]:
+            del self._gone_since[name]
         self.silent = silent
 
     # --- Step 5: a running job that stopped on a usage limit goes on once the limit has reset ---
@@ -1288,6 +1559,36 @@ class PostOffice:
             self.cfg, proje=job.meta.get(names.FM_KEYS.PROJECT, ""), baslik=job.meta.get(names.FM_KEYS.TITLE) or stem, stem=stem,
             dk=max(2, minutes), sahip_e=sahip.e(self.cfg)), key)
 
+    def _undelivered(self, session):
+        """True while a message for this session still waits: its delivery starts the session again."""
+        ch = self.channels.get(session)
+        if ch is not None and ch.pending():
+            return True
+        for path in _message_files_all(_spelled(self.durum_dir, names.STATE_DIRS.OUTBOX)):
+            try:
+                if _read_message(path).get("oturum") == session:
+                    return True
+            except (OSError, ValueError, AttributeError):
+                continue
+        return False
+
+    def _tell_gone(self, job, minutes):
+        """One notice per ended session, also across a restart: the key is the job's attempt and the size of its
+        transcripts, which only grow when it works again. The job stays `running`: a report it still sends counts, and
+        nothing is started again on a guess."""
+        stem, size = jobs.stem(job.name), 0
+        for path in self.meter.files(self._trusted(job)):
+            with contextlib.suppress(OSError):
+                size += os.stat(path).st_size
+        attempt = records.server_value(self.durum_dir, job.name, R.ATTEMPT_SINCE)
+        self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
+            "{proje} işinin oturumu kapanmış: {baslik} ({stem}). Oturum {dk} dakikadır çalışır görünmüyor ve "
+            "rapor göndermedi; iş kendiliğinden ilerlemez. Yarım değişiklik kalmış olabilir. Ofis hiçbir şeyi yeniden "
+            "başlatmadı: {sahip_e} söyle ve ne yapılacağını sor (iş iptal edilip yeniden eklenebilir); iptal ancak "
+            "onun kararıyla.",
+            self.cfg, proje=job.meta.get(F.PROJECT, ""), baslik=job.meta.get(F.TITLE) or stem, stem=stem, dk=minutes,
+            sahip_e=sahip.e(self.cfg)), f"oturum-kapandi-{stem}-{attempt}-{size}")
+
     def _maybe_check_silent(self):
         now = self.clock()
         if self._silent_checked_at is not None and now - self._silent_checked_at < SILENT_CHECK_SECONDS:
@@ -1327,6 +1628,7 @@ class PostOffice:
                 continue  # the external coder: no Claude transcript to meter, no session to stop (check_dis_kodlayici)
             try:
                 job = self._discover_sessions(self._resolve_short_id(self._trusted(note)))
+                status = job.meta.get(F.STATUS)
                 if status in (names.STATUS.RUNNING, names.STATUS.STARTING):
                     self._check_first_minute(job)
                 usage = self.meter.usage(job)
@@ -1358,24 +1660,37 @@ class PostOffice:
         working folder (a unique match only) and its short id written to the record and the note."""
         short = job.meta.get(names.FM_KEYS.SHORT_ID) or ""
         session, cwd = job.meta.get(names.FM_KEYS.SESSION) or "", job.meta.get(names.FM_KEYS.WORKDIR) or ""
-        if (transcript.valid_session_id(short) and len(short) >= 8) or not channel.SESSION_NAME.fullmatch(session) \
+        starting = job.meta.get(F.STATUS) == names.STATUS.STARTING
+        known = transcript.valid_session_id(short) and len(short) >= 8
+        if (known and not starting) or not channel.SESSION_NAME.fullmatch(session) \
                 or not os.path.isabs(cwd):
             return job
         try:
             agents = self.cli.agents()
         except claude_cli.ClaudeError:
             return job
-        found = {a["sessionId"] for a in agents if a.get("name") == session and channel._same_dir(a.get("cwd"), cwd)
-                 and transcript.valid_session_id(a.get("sessionId"))}
+        matches = [a for a in agents if a.get("name") == session and channel._same_dir(a.get("cwd"), cwd)
+                   and transcript.valid_session_id(a.get("sessionId"))]
+        found = {a["sessionId"] for a in matches}
         if len(found) != 1:
             return job
-        short = next(iter(found))[:8]
+        sid = next(iter(found))
+        if known and not sid.startswith(short):
+            return job
+        short = sid[:8]
+        confirmed = starting and any(a.get("kind") == "background" and a.get("status") in ("busy", "idle", "waiting")
+                                     for a in matches)
         with jobs.locked(self.vault):
+            current = jobs.find(self.vault, job.name)
+            if not current or current.meta.get(F.STATUS) != job.meta.get(F.STATUS):
+                return job
             self._record(job.name, {R.SHORT_ID: short})
-            try:
-                jobs.update(self.vault, job.name, fields={F.SHORT_ID: short})
-            except jobs.JobError:
-                pass
+            if confirmed:
+                current = jobs.update(self.vault, job.name, status=names.STATUS.RUNNING,
+                                      fields={F.SHORT_ID: short}, expect=(names.STATUS.STARTING,))
+                job_history.record(self.durum_dir, job.name, "running")
+                return self._trusted(current)
+            jobs.update(self.vault, job.name, fields={F.SHORT_ID: short})
         self.log(f"short id of {job.name} resolved from claude agents: {short}")
         return job._replace(meta={**job.meta, F.SHORT_ID: short})
 
@@ -1394,6 +1709,12 @@ class PostOffice:
         moving = any(transcript.progress_since(path, since) for path in self.meter.files(job))
         mark = "tamam" if moving else "sessiz"
         with jobs.locked(self.vault):
+            if not moving and job.meta.get(F.STATUS) == names.STATUS.STARTING:
+                current = jobs.find(self.vault, job.name)
+                if not current or current.meta.get(F.STATUS) != names.STATUS.STARTING:
+                    return
+                reason = dil.t("Oturumun başladığı doğrulanamadı. İkinci bir oturum başlatılmadı.", self.cfg)
+                ofis.recovery_card(self.cfg, job, "launch", reason, self.now())
             self._record(job.name, {R.FIRST_MINUTE: mark})
             try:
                 jobs.update(self.vault, job.name, fields={F.FIRST_MINUTE: mark})
@@ -1737,10 +2058,11 @@ class PostOffice:
 
     def _add_job(self, project, title, brief, now, tier=None, model=None, effort=None, budget=None, group=None,
                  extra=None, uzmanlik=None, uzmanlik_secimi=None, kimlik=None):
+        """dis_kodlayici None: a schedule's job goes to the first choice like any other."""
         try:
             return ofis.add_job(self.cfg, self.durum_dir, project, title, brief, now, tier=tier, model=model,
                                 effort=effort, budget=budget, group=group, extra=extra, uzmanlik=uzmanlik,
-                                uzmanlik_secimi=uzmanlik_secimi, kimlik=kimlik)
+                                uzmanlik_secimi=uzmanlik_secimi, kimlik=kimlik, dis_kodlayici=None)
         except ofis.Refused as e:  # e.g. "Sıradakiler dolu": the scheduler handles launch.Refused
             raise launch.Refused(str(e)) from None
 
@@ -1800,6 +2122,8 @@ class PostOffice:
             self.last_error = f"karne: {type(e).__name__}: {e}"
             self.log(self.last_error)
             return []
+        for name in done:
+            job_history.record(self.durum_dir, name, "usage")
         try:
             self.reports.check()
         except (OSError, jobs.JobError, ValueError) as e:
@@ -1838,11 +2162,20 @@ class PostOffice:
         self._karne_checked_at = now
         self.process_karne()
 
+    def check_records(self):
+        """Stops the jobs whose server record is damaged, before anything acts on it; its errors never skip a tick."""
+        try:
+            bozuk.scan(self.cfg, self.vault, self.durum_dir, self.ceo, self.now(), self.log, cli=self.cli)
+        except (OSError, ValueError, jobs.JobError) as e:
+            self.last_error = f"records: {type(e).__name__}: {e}"
+            self.log(self.last_error)
+
     # --- loop ---
 
     def tick(self):
         self.last_error = None
         self.ayarlar.yenile()
+        self.check_records()
         self.process_inbox()
         self.process_outbox()
         self.drain_channels()
@@ -1879,8 +2212,9 @@ class PostOffice:
                                self.paralel.last_error, self.birlestirici.last_error,
                                self.schedules.last_error, self.dispatcher.last_error, last_error, *errors.values())
                    if e]
-        return {"inbox": count(self.inbox_dir), "outbox": count(self.outbox_dir), "rejected": count(self.rejected_dir),
-                "rejected_outbox": count(self.outbox_rejected_dir), "sessions": sessions,
+        return {"inbox": count(self.inbox_dir), "outbox": count(self.outbox_dir),
+                "rejected": _recent(_message_files(self.rejected_dir), time.time()),
+                "rejected_outbox": _recent(_message_files(self.outbox_rejected_dir), time.time()), "sessions": sessions,
                 "last_error": current[-1] if current else None,
                 "silent": sorted(silent, key=lambda s: s["is"]), "kontrol": self.kontrol.status(),
                 "codex": self.codex.status()}

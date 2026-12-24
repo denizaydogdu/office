@@ -232,7 +232,8 @@ export function silmeSorusu(ad) {
 }
 
 const ISLEM_SONUCU = { 'proje-ekle': N_("'{ad}' projesi eklendi."), 'proje-guncelle': N_("'{ad}' projesi güncellendi."),
-  'proje-sil': N_("'{ad}' projesi silindi.") };
+  'proje-sil': N_("'{ad}' projesi silindi."), calisanlar: N_('Üyelikler ve çalışanlar kaydedildi.'),
+  sinirlar: N_('Sınırlar kaydedildi.'), gizlilik: N_('Gizlilik ayarları kaydedildi.') };
 
 // The line after a POST /api/ayarlar answer.
 export function sonucMetni(status, data) {

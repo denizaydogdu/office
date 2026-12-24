@@ -239,6 +239,10 @@ const KART_KALIPLARI = [
     re(`^(\\S+) job is not making progress: ${WHAT}\\. The session started (\\d+) minutes ago`)], (m) => ({
     baslik: T('{proje} işi ilerlemiyor', { proje: m[1] }), is: m[3],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], [T('Başlayalı'), T('{n} dakika', { n: m[4] })]] })],
+  ['ilerlemiyor', [re(`^(\\S+) işinin oturumu kapanmış: ${WHAT}\\. Oturum (\\d+) dakikadır`),
+    re(`^(\\S+) job's session has closed: ${WHAT}\\. The session does not seem to have been running for (\\d+) minutes`)], (m) => ({
+    baslik: T('{proje} işinin oturumu kapandı, rapor gelmedi', { proje: m[1] }), is: m[3],
+    satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], [T('Kapanalı'), T('{n} dakika', { n: m[4] })]] })],
   ['engel', [re(`^(\\S+) işi bekliyor: ${WHAT}\\.\\s*(.*)$`), re(`^(\\S+) job is waiting: ${WHAT}\\.\\s*(.*)$`)], (m) => ({
     baslik: T('{proje} işi bekliyor', { proje: m[1] }), is: m[3],
     satirlar: [[T('Proje'), m[1]], [T('İş'), m[2]], ...(ilkParca(m[4]) ? [[T('Neden'), short(ilkParca(m[4]), 160)]] : [])] })],
@@ -727,6 +731,8 @@ export function onayBiriktiMetni(summary) {
 // Step 4: a queued job whose model and its quota backup are both on quota (task.kota_bekliyor) waits too.
 export function onayBekletmeMetni(t) {
   if (t && t.onay_birikti === true) return T('onay birikişi nedeniyle bekliyor');
+  // held by an API credit limit of the office (bin/credit_limits.py): the server's line, already in the page's language
+  if (t && typeof t.credit_wait === 'string' && t.credit_wait) return t.credit_wait;
   return t && typeof t.kota_bekliyor === 'string' && t.kota_bekliyor ? T('kota nedeniyle bekliyor: {model}', { model: t.kota_bekliyor }) : '';
 }
 
@@ -964,6 +970,65 @@ const itemTasks = (item) => (item.kind === 'task' ? [item.task] : item.tasks);
 const latest = (item, pick) => itemTasks(item).map(pick).map(String).sort().pop() || '';
 const earliest = (item, pick) => itemTasks(item).map(pick).map(String).filter(Boolean).sort()[0] || '';
 
+// The board's filters and the line under them. A job's own time: how long it waited in the queue (added → started, with
+// any wait for another job or a release) and how long it has run (started → finished, or now); null when not recorded.
+const DURUM_SUZGECI = {
+  sirada: (s) => s === STATUS.QUEUED, devam: (s) => boardColumn(s) === 'devam' && s !== STATUS.AWAITING_DECISION,
+  karar: (s) => s === STATUS.AWAITING_DECISION, takilan: (s) => s === STATUS.STUCK || s === STATUS.FAILED,
+  biten: (s) => s === STATUS.DONE || s === STATUS.CANCELLED,
+};
+const SURE_SUZGECI = { kisa: (m) => m < 10, orta: (m) => m >= 10 && m < 60, uzun: (m) => m >= 60 };
+function dakikaArasi(bas, son) {
+  const m = (Date.parse(son) - Date.parse(bas)) / 60000;
+  return Number.isFinite(m) && m >= 0 ? m : null;
+}
+// calisma = elapsed time, like the scorecard's: a reopened job's pauses and a wait for a decision are in it.
+export function isSureleri(t, now) {
+  if (t.step_kind === STEP.APPROVAL) return { bekleme: null, calisma: null };  // the owner's step, not a run
+  return { bekleme: dakikaArasi(t.created, t.started),
+    calisma: t.status === STATUS.QUEUED || (FINAL.has(t.status) && !t.finished) ? null
+      : dakikaArasi(t.started, FINAL.has(t.status) ? t.finished : now) };
+}
+// Who does the job: a key that does not depend on the page's language, and its label.
+export function panoCalisani(t) {
+  if (t.step_kind === STEP.APPROVAL) return '';
+  if (disKodlayiciMetni(t)) return `dis:${t.dis_kodlayici}`;
+  const low = String(t.model || '').trim().toLowerCase();
+  return Object.keys(CALISAN).find((f) => low.includes(f)) || low;
+}
+export const panoCalisanAdi = (t) => disKodlayiciMetni(t) || calisanMetni(t.model);
+const panoUyar = (t, f, now) => (!f.durum || !!(DURUM_SUZGECI[f.durum] && DURUM_SUZGECI[f.durum](t.status))) &&
+  (!f.proje || t.project === f.proje) && (!f.calisan || panoCalisani(t) === f.calisan) &&
+  (!f.sure || (() => { const m = isSureleri(t, now).calisma; return m != null && !!SURE_SUZGECI[f.sure] && SURE_SUZGECI[f.sure](m); })());
+
+// {tasks, uyan}: `uyan` = the jobs that match, `tasks` = those plus the other steps of their workflows (a workflow stays
+// one whole card). `now` is an ISO time.
+export function panoSuz(tasks, filtre, now) {
+  const uyan = (tasks || []).filter((t) => panoUyar(t, filtre || {}, now));
+  const akislar = new Set(uyan.map((t) => t.workflow).filter(Boolean));
+  const secili = new Set(uyan);
+  return { uyan, tasks: (tasks || []).filter((t) => secili.has(t) || (t.workflow && akislar.has(t.workflow))) };
+}
+
+// "12 iş · sırada bekleme ort. 4 dk · çalışma ort. 18 dk · kullanım …": only the matching jobs, never a missing value as 0.
+export function panoOzeti(uyan, now) {
+  const isler = (uyan || []).filter((t) => t.step_kind !== STEP.APPROVAL);
+  if (!isler.length) return '';
+  const ort = (xs) => (xs.length ? minutesText(Math.round(xs.reduce((a, b) => a + b, 0) / xs.length)) : '');
+  const sureler = isler.map((t) => isSureleri(t, now));
+  const bekleme = ort(sureler.map((s) => s.bekleme).filter((m) => m != null));
+  const calisma = ort(sureler.map((s) => s.calisma).filter((m) => m != null));
+  const baslayan = isler.filter((t) => t.started && t.status !== STATUS.QUEUED && !disKodlayiciMetni(t));
+  const bilinen = (alan) => baslayan.filter((t) => t[alan] != null && t[alan] !== '' && Number.isFinite(Number(t[alan])));
+  const topla = (alan) => (bilinen(alan).length ? bilinen(alan).reduce((a, t) => a + Number(t[alan]), 0) : null);
+  const kullanim = topla('spent') == null ? '' : paraTokenMetni(topla('spent'), topla('tokens'));
+  const tam = new Set(bilinen('tokens'));
+  const eksik = baslayan.length - bilinen('spent').filter((t) => tam.has(t)).length;  // dollars or tokens not recorded
+  return [T('{n} iş', { n: isler.length }), bekleme && T('sırada bekleme ort. {sure}', { sure: bekleme }),
+    calisma && T('geçen süre ort. {sure}', { sure: calisma }), kullanim && T('Claude kullanımı {deger}', { deger: kullanim }),
+    eksik > 0 && T('{n} işin kullanımı eksik kayıtlı', { n: eksik })].filter(Boolean).join(' · ');
+}
+
 // The board (state.board): {sirada, devam, biten, bitenGizli} — items as groupTasks() gives them. Sıradakiler oldest
 // first (the dispatcher starts them in that order), Devam edenler newest start first, Bitenler newest end first and
 // at most `doneLimit` (bitenGizli = how many finished items are not shown, plus `serverHidden`: the finished jobs the
@@ -1166,15 +1231,17 @@ export function disKodlayiciMetni(t) {
   const m = t && typeof t.dis_kodlayici === 'string' ? t.dis_kodlayici.trim() : '';
   return m ? T('Dış kodlayıcı ({model})', { model: m }) : '';
 }
-// Its own usage, never mixed with Claude usage (OpenCode Go is a real-money subscription): "Dış kodlayıcı kullanımı
-// (OpenCode Go, gerçek para): 48 bin token · 3 dk"; '' while nothing is recorded.
+// Its own usage, never mixed with Claude usage: "Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): 48 bin token ·
+// 3 dk", for Codex "(Codex)" (its plan or an API key); '' while nothing is recorded.
 export function disKullanimMetni(t) {
   if (!disKodlayiciMetni(t)) return '';
   const tok = tokenMetni(t.dis_token);
   const s = Number(t.dis_sure_s);
   const dk = Number.isFinite(s) && s > 0 ? T('{n} dk', { n: Math.max(1, Math.round(s / 60)) }) : '';
   const parts = [tok, dk].filter(Boolean).join(' · ');
-  return parts ? T('Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): {parca}', { parca: parts }) : '';
+  if (!parts) return '';
+  return t.dis_kodlayici.trim().startsWith('codex/') ? T('Dış kodlayıcı kullanımı (Codex): {parca}', { parca: parts })
+    : T('Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): {parca}', { parca: parts });
 }
 // A job that went to Claude instead (Go's limit, opencode could not start): one line for its card; '' else.
 export function disGeriDonusMetni(t) {

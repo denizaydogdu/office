@@ -374,6 +374,58 @@ class WorkerTest(unittest.TestCase):
         self.assertNotIn("kontrol_deneme", job.meta)
         self.assertEqual(self.ceo.items, [])
 
+    def test_interrupted_command_is_never_repeated_without_a_result(self):
+        name = self.job("echo ran >> runs")
+
+        def interrupted(*args, **kwargs):
+            kontrol.run_command(*args, **kwargs)
+            raise SystemExit
+
+        self.worker.runner = interrupted
+        with self.assertRaises(SystemExit):
+            self.worker.run_one(name)
+        for _ in range(2):
+            kontrol.KontrolWorker(self.cfg, self.ceo, self.durum, now=lambda: NOW, log=self.log).run_one(name)
+        with open(os.path.join(self.project, "runs")) as f:
+            self.assertEqual(f.readlines(), ["ran\n"])
+        self.assertEqual(self.load(name).meta["status"], "stuck")
+        self.assertIsNone(kontrol.load_result(self.durum, name))
+        self.assertEqual(len(self.ceo.items), 1)
+        folder = os.path.join(self.vault, names.VAULT_DIRS.DECISIONS)
+        [card] = os.listdir(folder)
+        with open(os.path.join(folder, card)) as f:
+            _, meta, body = jobs.parse(f.read())
+        self.assertEqual(meta[names.FM_KEYS.STATUS], names.CARD_STATUS.PENDING)
+        self.assertEqual(len(jobs.question_options(body)), 2)
+        self.assertIn(jobs.stem(name), body)
+
+    def test_lost_command_after_interruption_cannot_become_an_unchecked_pass(self):
+        from unittest.mock import patch
+        name = self.job("true")
+        with patch.object(self.worker, "runner", side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.worker.run_one(name)
+        os.unlink(kontrol._path(self.durum, name))
+        self.worker.run_one(name)
+        self.assertEqual(self.load(name).meta["status"], "stuck")
+        self.assertIsNone(kontrol.load_result(self.durum, name))
+
+    def test_corrupt_checkpoint_cannot_pass_or_repeat(self):
+        from unittest.mock import patch
+        name = self.job("echo ran >> runs")
+        with patch.object(self.worker, "_apply", side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.worker.run_one(name)
+        path = kontrol._path(self.durum, name, "pending")
+        with open(path) as f:
+            data = json.load(f)
+        data["outcome"]["result"]["output"] = "changed"
+        with open(path, "w") as f:
+            json.dump(data, f)
+        self.worker.run_one(name)
+        self.assertEqual(self.load(name).meta["status"], "stuck")
+        self.assertIsNone(kontrol.load_result(self.durum, name))
+        with open(os.path.join(self.project, "runs")) as f:
+            self.assertEqual(len(f.readlines()), 1)
+
     def test_a_restart_reruns_the_same_attempt_and_applies_it_once(self):
         name = self.job("true")
         self.worker.submit(name)
@@ -411,6 +463,35 @@ class WorkerTest(unittest.TestCase):
         self.worker.run_pending()
         job = self.load(name)
         self.assertEqual((job.meta["status"], job.meta["check_result"]), ("done", "none"))
+
+    def test_a_recorded_check_whose_trusted_file_is_unusable_never_closes_the_job(self):
+        # the record's check_digest says the job was added with a Check: "no Check" would close it without its proof
+        def lost(path):
+            os.unlink(path)
+
+        def corrupt(path):
+            with open(path, "w") as f:
+                f.write("{")
+
+        def foreign(path):
+            with open(path, "w") as f:
+                json.dump({"is": "2026-01-01-000000-blog.md", "kontrol": "true"}, f)
+
+        def linked(path):
+            os.rename(path, path + ".real")
+            os.symlink(path + ".real", path)
+
+        for tier in ("genel", "kolay", "kod"):
+            for damage in (lost, corrupt, foreign, linked):
+                with self.subTest(tier=tier, damage=damage.__name__):
+                    name = self.job("false", fields={"katman": tier})
+                    records.trusted(self.durum, self.load(name))  # the record, made from the note
+                    self.assertEqual(records.load(self.durum, name)["check_digest"], records.digest("false"))
+                    damage(kontrol._path(self.durum, name))
+                    self.worker.run_one(name)
+                    self.assertEqual(self.load(name).meta["status"], "stuck")
+                    self.assertIsNone(kontrol.load_result(self.durum, name))
+                    self.assertIn("işi takıldı", self.ceo.items[-1][0])
 
     def test_a_working_folder_outside_the_project_or_in_zim_is_never_used(self):
         for cwd in (os.path.realpath(self.tmp.name), os.path.join(self.project, "..", "zim")):
@@ -569,7 +650,7 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(seen[0]["pgid"] > 0 and seen[0]["baslangic"])
         self.assertFalse(os.path.exists(self.pid_file(name)), "removed after the run")
 
-    def test_a_stale_kontrol_of_an_earlier_server_is_killed_before_the_rerun(self):
+    def test_a_stale_kontrol_of_an_earlier_server_is_killed_without_a_rerun(self):
         # finding 10: after a restart the previous process's kontrol may still run
         name = self.job("true")
         proc = self.spawn_group()
@@ -579,7 +660,7 @@ class WorkerTest(unittest.TestCase):
         self.worker.submit(name)
         self.worker.run_pending()
         self.assertEqual(proc.wait(timeout=5), -signal.SIGKILL)
-        self.assertEqual(self.load(name).meta["status"], "done")
+        self.assertEqual(self.load(name).meta["status"], "stuck")
         self.assertIn("killed the stale kontrol", self.log.getvalue())
 
     def test_a_pid_whose_start_time_differs_is_left_alone(self):
@@ -591,7 +672,7 @@ class WorkerTest(unittest.TestCase):
         self.worker.submit(name)
         self.worker.run_pending()
         self.assertIsNone(proc.poll(), "another process with a reused pid is never killed")
-        self.assertEqual(self.load(name).meta["status"], "done")
+        self.assertEqual(self.load(name).meta["status"], "stuck")
 
 
 TIERS = {"planlama": {"model": "fable", "effort": "high"}, "kod": {"model": "opus", "effort": "high"},
@@ -793,6 +874,29 @@ class EscalationTest(unittest.TestCase):
         kinds = [(e["is"], e["tur"]) for e in karne.corrections(self.vault, "blog")]
         stem = jobs.stem(name)
         self.assertEqual(kinds, [(stem, "check-failed"), (stem, "check-failed"), (stem, "escalation")])
+
+    def test_restart_after_creating_successor_does_not_repeat_check(self):
+        from unittest.mock import patch
+        name = self.add("kolay", "echo ran >> runs; exit 1")
+        self.run_attempt(name)
+        original = self.worker._open_escalation
+
+        def interrupt(*args):
+            original(*args)
+            raise SystemExit
+
+        with patch.object(self.worker, "_open_escalation", interrupt), self.assertRaises(SystemExit):
+            self.run_attempt(name)
+        [new] = self.escalations(name)
+        budget = records.load(self.durum, new.name)["budget_usd"]
+        for _ in range(2):
+            kontrol.KontrolWorker(self.cfg, self.ceo, self.durum, now=lambda: NOW, log=io.StringIO()).run_one(name)
+            self.assertEqual([j.name for j in self.escalations(name)], [new.name])
+            self.assertEqual(records.load(self.durum, new.name)["budget_usd"], budget)
+        self.assertEqual(records.load(self.durum, name)["escalated_to"], new.name)
+        self.assertEqual(len(self.ceo.items), 1)
+        with open(os.path.join(self.project, "runs")) as f:
+            self.assertEqual(len(f.readlines()), 2)
 
     def test_the_escalation_is_written_once_even_when_the_run_is_repeated(self):
         name = self.add("kolay")

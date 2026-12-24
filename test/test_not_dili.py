@@ -550,8 +550,8 @@ PINNED = {
         "akis.rollback": "0596f4f0637994bc",
     },
     "reports": {
-        "rapor.report_text": "cbbe9ec1f8d04fff",
-        "rapor.report_text.parallel": "da41323c640b3e72",
+        "rapor.report_text": "44760a483170bbd8",
+        "rapor.report_text.parallel": "245cdae22013e5bd",
     },
     "summaries": {
         "gunsonu.metin": "3206ea52d091d0e4",

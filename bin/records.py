@@ -19,6 +19,7 @@ import os
 import tempfile
 from datetime import datetime
 
+import durable
 import jobs
 import names
 import transcript
@@ -38,7 +39,10 @@ DISPATCH = (K.DEPENDS_ON, K.HOLD, K.BLOCKED_BY, K.ESCALATED_FROM, K.ESCALATION_C
 # Phase 3 review: server-only fields, never read from a note. yukseltildi = the job opened one tier up for this one;
 # baslatma_hatasi / baslatma_izi = the dispatcher's last refused start and the fingerprint of the job it was refused
 # for (back-off until the job changes); bildirilen = the dispatcher notice keys already sent for this job.
-SERVER_ONLY = (K.ESCALATED_TO, K.START_ERROR, K.START_FINGERPRINT, K.NOTIFIED)
+# attempt_since = when the job's newest attempt began ("<time_ns>" or "<time_ns>-<reopen message id>"; "" before the
+# first reopening): a report written earlier
+# belongs to an attempt that is over (postoffice._check_attempt).
+SERVER_ONLY = (K.ESCALATED_TO, K.START_ERROR, K.START_FINGERPRINT, K.NOTIFIED, K.ATTEMPT_SINCE)
 # Phase 4 (bin/akis.py): a workflow step's identity and review state, written only by the server, never read from a
 # note. akis = the workflow id (its grup), adim = the step number in the template, adim_turu = the step kind;
 # taban_commit = HEAD when the job's session started (the kod-inceleme reviews the diff since the kod step's);
@@ -137,8 +141,8 @@ PARALEL = (K.PARALLEL, K.PARALLEL_ROLE, K.PARALLEL_PART, K.PARALLEL_LINE, K.PARA
 # never read from a note.
 API = (K.BILLING, K.API_FALLBACK, K.SDK_STATE, K.SDK_PID, K.SDK_RUN, K.SDK_SESSION, K.SDK_USD, K.SDK_ERROR,
        K.SDK_PERMISSION)
-DIS = (K.EXTERNAL_CODER, K.EXTERNAL_STATE, K.EXTERNAL_PID, K.EXTERNAL_RUN, K.EXTERNAL_SESSION, K.EXTERNAL_TOKENS,
-       K.EXTERNAL_STEPS, K.EXTERNAL_SECONDS, K.EXTERNAL_FALLBACK)
+DIS = (K.ACCEPTANCE_PIN, K.ISOLATION_HOST, K.EXTERNAL_CODER, K.EXTERNAL_STATE, K.EXTERNAL_PID, K.EXTERNAL_RUN, K.EXTERNAL_SESSION, K.EXTERNAL_TOKENS,
+       K.EXTERNAL_STEPS, K.EXTERNAL_SECONDS, K.EXTERNAL_FALLBACK, K.QUOTA_SECOND, K.CLAUDE_ONLY)
 FIELDS = TRUSTED + (K.CHECK_DIGEST,) + DISPATCH + SERVER_ONLY + WORKFLOW + MODEL_CHOICE + KONTROL + CODEX + RISK + \
     BASE_STATE + TRIAL + QUOTA + ROLE + GUN_SONU + DANISMAN + YAKALA + TALIMAT + LIMIT_BASE + DIS + PARALEL + API
 # the note fields a server write mirrors into the record (mirror()); karne rows read them from the record first
@@ -190,6 +194,30 @@ def load(durum_dir, job_name):
     return data
 
 
+class Damaged(jobs.JobError):
+    """The job's record is there but unreadable: it is never written over, nor made again from the note."""
+
+
+class Unreadable(OSError):
+    """The job's record is there but the system refuses to read it for now: try again later, write nothing."""
+
+
+def unusable(durum_dir, job_name):
+    """True when the job has a record file that load() cannot use, for whatever reason: never a missing record."""
+    try:
+        p = existing_path(durum_dir, job_name)
+    except jobs.JobError:
+        return False
+    return os.path.lexists(p) and load(durum_dir, job_name) is None
+
+
+def damaged(durum_dir, job_name):
+    """True when the job's record will stay unusable: empty or half after a power cut, a link, another job's. A read the
+    system refuses for now is not damage."""
+    return unusable(durum_dir, job_name) and not durable.refused(existing_path(durum_dir, job_name)) and \
+        unusable(durum_dir, job_name)  # looked at again: the first read may be the one the system refused
+
+
 def _write(p, data):
     folder = os.path.dirname(p)
     os.makedirs(folder, exist_ok=True)
@@ -197,6 +225,7 @@ def _write(p, data):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
+            durable.sync(f)
         os.replace(tmp, p)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -226,6 +255,10 @@ def _clean(fields):
                         QR.TIMES: [str(x)[:19] for x in v.get(QR.TIMES) or [] if isinstance(x, str)][-10:],
                         QR.KEYS: [str(x)[:80] for x in v.get(QR.KEYS) or [] if isinstance(x, str)][-20:],
                         QR.ASKED: str(v.get(QR.ASKED) or "")[:80]}
+            continue
+        if key == K.QUOTA_SECOND:  # what the job was before the second choice took it (dispatcher._to_second), or nothing
+            before = value if isinstance(value, dict) else {}
+            out[key] = {k: str(before.get(k) or "")[:40] for k in ("model_source", "billing", "runner")} if before else ""
             continue
         if key == QUOTA_PAIR:  # {asil, yedek} model names, or nothing
             pair = value if isinstance(value, dict) else {}
@@ -280,8 +313,14 @@ def update(durum_dir, job_name, fields, create=True):
     with jobs.locked():
         data = load(durum_dir, name)
         if data is None:
+            if durable.refused(existing_path(durum_dir, name)):
+                raise Unreadable(f"the server record of {name} cannot be read now")
+            data = load(durum_dir, name)  # the first read may have failed for a moment only
+        if data is None:
             if not create:
                 raise FileNotFoundError(p)
+            if os.path.lexists(existing_path(durum_dir, name)):
+                raise Damaged(f"the server record of {name} is damaged")
             data = {K.JOB: name, K.CREATED: f"{datetime.now():%Y-%m-%dT%H:%M:%S}"}
         data.update(_clean(fields))
         data[K.UPDATED] = f"{datetime.now():%Y-%m-%dT%H:%M:%S}"
@@ -371,6 +410,9 @@ def ensure(durum_dir, job, log=None):
         return data
     with jobs.locked():
         data = load(durum_dir, job.name)
+        if data is None and os.path.lexists(existing_path(durum_dir, job.name)):
+            # never made again from the note: bin/bozuk.py stops a damaged one, a refused read passes
+            return load(durum_dir, job.name)
         if data is None:
             data = update(durum_dir, job.name, from_note(job))
             if log:

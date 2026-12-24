@@ -5,6 +5,10 @@
 > [`../DEVELOPER.md`](../DEVELOPER.md) lists where each one is. The CEO's own rule set is `CLAUDE.md`; when a
 > CEO-facing rule changes here, change `CLAUDE.md` too.
 
+**Roadmap items [04](../ROADMAP.md#04--extend-recovery-evidence) · [09](../ROADMAP.md#09--evaluate-workflow-templates)**
+
+Compare proposed flows against the existing develop and small-fix templates.
+
 ## Workflows (akışlar)
 A workflow runs one piece of work as a chain of steps, each an ordinary job (note, server record, budget, limits,
 scorecard row), started by the dispatcher in order. Templates are trusted files in this repository (`workflows/<name>.json`;
@@ -64,7 +68,8 @@ steps count as one entry in the project's queue.
     the copy afterwards. The copy holds no symbolic link (`core.symlinks=false`, then every link removed), and OpenCode
     reads no other config (`OPENCODE_CONFIG` / `OPENCODE_CONFIG_DIR` dropped, `~/.claude` loading disabled). A
     server start removes `office-reviewer-*` copies a killed server left behind and runs `git worktree prune` in every
-    registered project. `opencode_bin` (optional) else `opencode` on PATH.
+    registered project. An active review locks its temporary directory so another server skips it during cleanup.
+    `opencode_bin` (optional) else `opencode` on PATH.
   - **Antigravity** (`{"name": "antigravity", "kind": "agy", "model": "gemini-3.8-flash-high"}`, owner decision 2026-11-13; the 4th
     reviewer, free, so only for `free_reviewer_projects`: its free plan's data may be used for training) runs in the
     same temporary copy: `agy -p "<instructions + the embedded diff>" --mode plan --sandbox --disable-slash-commands --model <model>
@@ -96,8 +101,9 @@ steps count as one entry in the project's queue.
     times out or writes no VERDICT line is replaced at once by the next backup while N is not reached or on the way;
     **hedge**: when every other reviewer is done and the last one runs longer than max(2 × the slowest finished one,
     120 s) while its verdict is still needed, the next backup starts beside it — the first verdict counts, the other's
-    process group is killed (status `durduruldu`: never an error, never a Codex status). `codex_timeout_s` still caps
-    each. Fewer than N verdicts never approve: the step goes to the Claude review with the verdicts that arrived as
+    process group is killed (status `durduruldu`: never an error, never a Codex status). Before releasing the snapshot,
+    the panel gives stopped workers up to two seconds in total to reap their child processes. `codex_timeout_s` still
+    caps each review. Fewer than N verdicts never approve: the step goes to the Claude review with the verdicts that arrived as
     data in its prompt ("yeter sayıya ulaşmadı"); a confirmed BLOCKER/MAJOR is a FIX below N too. Backups and hedges only exist where
     the risk level leaves reviewers out of the first group (low): in blog a low Codex review that runs over
     120 s gets a free reviewer beside it, and Codex is stopped when that one answers first. The round file keeps
@@ -211,9 +217,14 @@ steps count as one entry in the project's queue.
     of it is never used), its text (plain text, capped at 3000 characters) is quoted as project guidance data into every
     reviewer's prompt, the security reviewer's, the hakem's and the Claude review's. The office never creates or edits
     a REVIEW.md; a line is added only through a proposal the owner approved (see "Corrections and CLAUDE.md proposals").
+- **Interrupted approval** follows the [saved workflow state](#approval-after-restart).
 - **Probation**: the first `workflow_probation_runs` runs of each template (office.json, default 3; counted in
   `state/workflows/sayac.json`) hold every step (`hold`): the owner releases each step himself (`office.py release <job>` only
   after he said so), so he watches the first runs.
+- **Independent cases** run on the code step after its project Check, including after a FIX.
+  When the server has [acceptance evidence](acceptance.md), `akis._tested_text` puts the saved version,
+  passed count, total and outcome first in the testing section. Changing the configured version later
+  leaves the displayed result intact. The referee's assessment and the owner's decision remain separate.
 - **Approval card (`approval`)**: no session; the server writes a pending Decisions note (`kind: workflow-approval`); you get a
   notice ("akışı onay bekliyor"). **Evidence first, the summary last** — its sections in order: **Question** (short; starts
   with the risk: "Risk: yüksek — <reasons>", and whether the deep review ran) → **Nasıl test edildi** (the Check
@@ -242,3 +253,33 @@ steps count as one entry in the project's queue.
   commit/push is still a separate decision of the owner (and the project's own rules).
 - Workflow steps are not told one by one (no "akış adımı bitti" notice any more): the workflow goes on by itself
   and its group report is the one message when it is closed (see "Group reports").
+
+## Why there is no third template
+
+Decided on 23 December 2026 from the scorecard: of 90 real jobs one came from a workflow, and its three steps are the
+only workflow rows. The other code jobs were plain `add` jobs. A bug fix fits `small-fix`, a refactoring or a security
+improvement fits `develop`, documentation and research need no workflow. Neither template has finished its probation
+runs, so a new one would have nothing to be compared with. Look again when both have, or when the same kind of work was
+split into steps by hand three times.
+
+## Reviewing a corrected job
+
+After a FIX, match the current code step and review round to the latest Check evidence.
+If the step is still `checking`, a previous pass may belong to the earlier revision.
+[Trace the job](../OFFICE-1.0.md#trace-one-job) before treating that pass as proof for the correction.
+
+## Reading the approval timeline
+
+Both [decision pilots](../OFFICE-1.0.md#pilot-outcomes) record `review_approved` followed by
+`approval_requested`. The accepting owner produces `approved`. A request for corrections produces
+`not_approved`. Read the linked decision card for the wording, which the timeline omits.
+
+## Approval after restart
+
+When the workflow has a saved `onay_karti` and its status is `awaiting-approval`, the engine can finish a
+partially written transition. If the approval job is still queued, `_watch_approval` attaches that card
+and moves the job to `awaiting-decision`. The workflow keeps its original card text. The keyed notice
+and `onay_bildirildi` flag prevent a second announcement during the next scan.
+
+Verify the card name and job against the workflow before acting. The owner answers the original card.
+This recovery path assumes the saved card still exists. It does not reconstruct a deleted note.

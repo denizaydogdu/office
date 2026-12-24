@@ -210,6 +210,13 @@ EN = {
         "permission prompt for {dk} minutes; nobody in the background will approve it and the job cannot move on by "
         "itself. The office does not stop it: tell {sahip_e} in plain words and ask what to do (they can look at the "
         "session themselves, or the job can be cancelled and reopened); cancelling is only their decision.",
+    "{proje} işinin oturumu kapanmış: {baslik} ({stem}). Oturum {dk} dakikadır çalışır görünmüyor ve rapor "
+    "göndermedi; iş kendiliğinden ilerlemez. Yarım değişiklik kalmış olabilir. Ofis hiçbir şeyi yeniden başlatmadı: {sahip_e} söyle "
+    "ve ne yapılacağını sor (iş iptal edilip yeniden eklenebilir); iptal ancak onun kararıyla.":
+        "{proje} job's session has closed: {baslik} ({stem}). The session does not seem to have been running for {dk} "
+        "minutes and sent no report; the job cannot move on by itself. Half-made changes may be left. The office started nothing "
+        "again: tell {sahip_e} and ask what to do (the job can be cancelled and added again); cancelling is only "
+        "their decision.",
     "{proje} işi ilerlemiyor: {baslik} ({stem}). Oturum {dk} dakika önce başladı ama henüz hiçbir araç kullanmadı "
     "ve bir şey yazmadı. Ofis onu durdurmaz: oturuma bak (`claude agents`), {sahip_e} sor; iptal ancak onun "
     "kararıyla.":
@@ -220,10 +227,10 @@ EN = {
     "çalıştırırdı, bu yüzden yükseltme kendiliğinden yapılmadı":
         "the external coder did this job and the changes in the folder are its own. A new Claude session would run "
         "that code with full rights, so it was not escalated automatically",
-    "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); iş beklemeden "
-    "Claude oturumuna geçti. {sahip_e} tek satırla söyle.":
-        "{proje} job goes on with Claude: {baslik} ({stem}). {unvan} could not start or stopped ({neden}); the job "
-        "did not wait and went to a Claude session. Tell {sahip_e} in one line.",
+    "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); iş sahibin "
+    "onayıyla Claude oturumuna geçti. {sahip_e} tek satırla söyle.":
+        "{proje} job goes on with Claude: {baslik} ({stem}). {unvan} could not start or stopped ({neden}); with "
+        "the owner's yes the job went to a Claude session. Tell {sahip_e} in one line.",
     "{proje} işi abonelikle sürüyor: {baslik} ({stem}). API kredisi yetmedi ya da kullanılamadı ({neden}); iş "
     "beklemeden abonelikle çalışan oturuma geçti. {sahip_e} tek satırla söyle.":
         "{proje} job goes on on the subscription: {baslik} ({stem}). The API credit was not enough or could not be "
@@ -239,6 +246,13 @@ EN = {
     "{proje} işi takıldı: {what}. {nok} {sahip_e} bildir.":
         "{proje} job stuck: {what}. {nok} Tell {sahip_e} in a sentence.",
 
+    "Kesintiden sonra doğrulama": "Verify after interruption",
+    "Kayıtları incele ve sonucu bildir": "Inspect the records and report back",
+    "İşlem yapmadan bekle": "Wait without taking action",
+    "Kontrol sonucu doğrulanamadı. Komut tekrar çalıştırılmadı.":
+        "The Check outcome is unknown. The command was not repeated.",
+    "Oturumun başladığı doğrulanamadı. İkinci bir oturum başlatılmadı.":
+        "The launch could not be confirmed. No second session was started.",
     # bin/kontrol.py — the Kontrol worker's CEO notices
     "{proje} işi takıldı: {what}. Kontrol çalıştırılmadı: {neden}. {sahip_e} bildir.":
         "{proje} job stuck: {what}. The Check was not run: {neden}. Tell {sahip_e} in a sentence.",
@@ -336,6 +350,65 @@ EN = {
         "{proje} job is waiting in the queue: {what}. Claude does not trust this project's folder yet ({neden}); "
         "the job was not counted as failed. Tell {sahip_e} with an `ask` card: run `claude` once in that folder and "
         "answer the trust prompt yes; the job then starts by itself.",
+    "{proje} işi sırada bekliyor: {what}. Bu Mac'te `claude` komutu bulunamadı; iş başarısız sayılmadı. {sahip_e} "
+    "söyle: Claude Code'u kursun (https://code.claude.com/docs/en/setup) ve `claude` ile giriş yapsın; iş ondan sonra "
+    "kendiliğinden başlar.":
+        "{proje} job is waiting in the queue: {what}. The `claude` command was not found on this Mac; the job was not "
+        "counted as failed. Tell {sahip_e}: install Claude Code (https://code.claude.com/docs/en/setup) and log in with "
+        "`claude`; the job then starts by itself.",
+    # bin/uyarilar.py: the warnings of a new job
+    "kod işinin Kontrolü hiç başarısız olamaz (`{komut}`): kod işi kanıtsız kapanırdı. İşin sonucunu gerçekten sınayan "
+    "bir komut yaz (ör. ilgili test komutu: pytest -q …, flutter test …)":
+        "a code job's Check can never fail (`{komut}`): the job would close without proof. Write a command that really "
+        "tests the result (e.g. the test command: pytest -q …, flutter test …)",
+    "Kontrol (`{komut}`) her zaman geçer: işin sonucunu sınamıyor. İşin gerçek sonucunu denetleyen bir komut yaz (ör. "
+    "test -s rapor.md && grep -q '…' rapor.md ya da istenen test komutu).":
+        "The Check (`{komut}`) always passes: it does not test the result. Write a command that does (e.g. test -s "
+        "report.md && grep -q '…' report.md, or the test command that was asked for).",
+    "Kontrol (`{komut}`) yalnız bir şeyin var olduğunu gösterir, içeriğini sınamıyor. İşin sonucunu denetleyen bir "
+    "koşul ekle (ör. grep -q '…' dosya ya da istenen test komutu).":
+        "The Check (`{komut}`) only shows that something exists, not what is in it. Add a condition that tests the "
+        "result (e.g. grep -q '…' file, or the test command that was asked for).",
+    "bir kod dosyası ({dosya})": "a code file ({dosya})",
+    "bir değişiklik fiili (\"{fiil}\")": "a word for a change (\"{fiil}\")",
+    "Hedef {neden} içeriyor ama iş {katman} katmanında: kod değiştiren iş {kod} katmanında olmalı (çalıştırılabilir "
+    "Kontrol ile). Salt okumaysa Hedef'e \"salt okuma, dosya değiştirme\" yaz.":
+        "The Goal has {neden} but the job is in the {katman} tier: a job that changes code belongs in the {kod} tier, "
+        "with a Check that can run. If it only reads, write \"read only, do not edit files\" in the Goal.",
+    "Hedef uzun ({sayi} karakter)": "The Goal is long ({sayi} characters)",
+    "Hedef bir yargı istiyor (\"{fiil}\")": "The Goal asks for a judgement (\"{fiil}\")",
+    ": {kolay} iş açık uçlu olmamalı. Böyle bir iş {genel} katmana uygun.":
+        ": the {kolay} tier is not for open-ended work. A job like this belongs in the {genel} tier.",
+    "{katman} işin Kontrol yok: iş yalnız projenin sözüyle kapanır. Sonucu sınayan bir komut ekle.":
+        "This {katman} job has no Check: it closes on the project's word alone. Add a command that tests the result.",
+    "{bayrak} {model} verildi; bu, {katman} katmanı için eşlemeyle aynı model. Bayrak gereksiz ve iş elle seçilmiş "
+    "sayıldığı için karnede kanıt sayılmaz.":
+        "{bayrak} {model} was given; the {katman} tier already uses that model. The flag is not needed, and a job with "
+        "a hand-picked model does not count as evidence in the Scorecard.",
+    "{bayrak} {model} elle verildi ({katman} katmanının eşlemesi: {esleme}); bu iş karnede model için kanıt sayılmaz ve "
+    "model denemesine (pilot) girmez.":
+        "{bayrak} {model} was picked by hand (the {katman} tier uses {esleme}); this job does not count as evidence in "
+        "the Scorecard and takes no part in a model pilot.",
+    "kullanım sınırı {sinir} (API karşılığı), bu projede {katman} katmanındaki son {sayi} işin en pahalısının ({tepe}) "
+    "1,2 katından az: iş sınıra takılabilir.":
+        "The usage cap {sinir} (API equivalent) is less than 1.2 times the largest of this project's last {sayi} "
+        "{katman} jobs ({tepe}): the job may hit it.",
+    "kullanım sınırı {sinir} (API karşılığı), bu projede {katman} katmanındaki işlerin ortalamasının ({ortalama}) {kat} "
+    "katı: kullanım sınırı bu işi korumaz. Katmanın varsayılanını kullan.":
+        "The usage cap {sinir} (API equivalent) is {kat} times the average of this project's {katman} jobs "
+        "({ortalama}): it does not protect this job. Use the tier's default.",
+    "çağrı sınırı {sinir}, {katman} katmanının olağan sınırının ({olagan}) iki katından fazla: iş bu kadar uzun "
+    "sürecekse daha üst bir katman seç.":
+        "The call limit {sinir} is more than twice the {katman} tier's usual one ({olagan}): if the job will take that "
+        "long, choose a higher tier.",
+    "çağrı sınırı {cagri} bu kullanım sınırıyla ulaşılamaz: sınır ({sinir}) bu katmandaki ortalama çağrı kullanımıyla "
+    "(~{ortalama}) yaklaşık {ulasilan} çağrıda dolar.":
+        "The call limit {cagri} cannot be reached with this usage cap: at this tier's average per call "
+        "(~{ortalama}) the cap ({sinir}) is full after about {ulasilan} calls.",
+    "{adim} payı {pay}, bu projede bir Claude incelemesinin gözlenen kullanımının ({tepe}) altında: Codex karar vermezse "
+    "Claude incelemesi kullanım sınırına takılabilir. {bayrak}'yi artır.":
+        "The {adim} share {pay} is below what a Claude review has used in this project ({tepe}): if Codex reaches no "
+        "verdict, the Claude review may hit the usage cap. Raise {bayrak}.",
     "{proje} işi başlatılamadı: {what}. Dağıtıcı işi kendiliğinden başlatmayı denedi; neden: {neden}. "
     "{sahip_e} bildir.":
         "{proje} job could not start: {what}. The dispatcher tried to start it by itself; why: {neden}. "
@@ -654,9 +727,33 @@ EN = {
         "{proje} parallel split could not be read: {baslik}. Errors: {hatalar}. Ask {sahip_e}: try again with a new "
         "request, or close it (`{iptal}`)? Split job: [[{is_}]]",
     "{proje} paralel işinin birleştirmesi yapılamadı: {baslik}. Neden: {neden}. Çalışma kopyaları duruyor. "
-    "{sahip_e} bildir; kapatmak için `{iptal}`.":
-        "{proje} parallel merge failed: {baslik}. Reason: {neden}. The worktrees stay. Tell {sahip_e}; to close it, "
-        "`{iptal}`.",
+    "{sahip_e} bildir; yeniden denemek için `{yeniden}`, kapatmak için `{iptal}`.":
+        "{proje} parallel merge failed: {baslik}. Reason: {neden}. The worktrees stay. Tell {sahip_e}; to try again, "
+        "`{yeniden}`; to close it, `{iptal}`.",
+    "birleşik Kontrol çalışırken ofis kapandı; sonucu bilinmiyor, komut yeniden çalıştırılmadı":
+        "the office stopped while the combined Check ran; its outcome is unknown and the command was not run again",
+    "{grup} grubunun ofis kaydı bozuk; okunamıyor. Grubun yeni adımı başlamaz, raporu yazılmaz. {sahip_e} "
+    "sor: grubun açık işleri iptal edilip iş yeniden mi eklensin, yoksa kayıt yedekten geri mi konsun?":
+        "The office record of group {grup} is damaged and cannot be read. No new step of it starts and no report is "
+        "written. Ask {sahip_e}: cancel its open jobs and add the work again, or put the record back from a backup?",
+    "İşin ofis kaydı bozuk; okunamıyor. Çalışan oturumu durduruldu; klasörde yarım değişiklik olabilir. İş "
+    "sürdürülemez, gerekirse yeniden eklenir.":
+        "The job's office record is damaged and cannot be read. Its running session was stopped; the folder may hold "
+        "half-made changes. The job cannot go on; add it again if needed.",
+    "İşin ofis kaydı bozuk; okunamıyor. Ofis bu işte hiçbir şeyi başlatmadı ve tekrar etmedi. Oturumu "
+    "hâlâ çalışıyor olabilir. İş sürdürülemez, gerekirse yeniden eklenir.":
+        "The job's office record is damaged and cannot be read. The office started and repeated nothing for it. Its "
+        "session may still be running. The job cannot go on; add it again if it is still needed.",
+    "Bir oturuma giden mesajın ulaşıp ulaşmadığı bilinmiyor: {proje}, {baslik} ({stem}). Ofis onu iletirken "
+    "kapandı; yeniden göndermedi. Oturum ilerlemiyorsa {sahip_e} sor: mesaj yeniden mi gönderilsin?":
+        "Whether a message to a session arrived is unknown: {proje}, {baslik} ({stem}). The office stopped "
+        "while sending it and did not send it again. If the session does not go on, ask {sahip_e}: send it again?",
+    "Ofis bir mesajı sana iletirken kapandı; ulaşıp ulaşmadığı bilinmiyor, yeniden gönderilmedi. Mesaj:\n"
+    "{alinti}\nBu mesajı geçmişinde görüyorsan hiçbir şeyi tekrarlama. Görmüyorsan {sahip_e} söyle ve ne "
+    "istediğini sor.":
+        "The office stopped while sending you a message; whether it arrived is unknown and it was not sent again. The "
+        "message:\n{alinti}\nIf you see it in your history, repeat nothing. If you do not, tell {sahip_e} and ask what "
+        "they want.",
     "çakışma var ({n} hat)": "conflicts ({n} lines)",
     "{proje} paralel işi birleştirildi, onay bekliyor: {baslik} — {sonuc}. {sahip_e} kartın beklediğini tek "
     "satırla söyle; cevabı sen verme. Ofis projenin dalına hiçbir şey işlemedi, push yok. Karar kartı: [[{kart}]]":
@@ -682,6 +779,34 @@ EN = {
     "Dış denetçi": "External reviewer",
     "Dış kodlayıcı": "External coder",
 
+    # bin/credit_limits.py — the office's limits on the API credit
+    "günlük": "daily",
+    "haftalık": "weekly",
+    "aylık": "monthly",
+    "API kredisinin {donem} sınırı doldu ({kullanilan} / {sinir})":
+        "the {donem} API credit limit is full ({kullanilan} / {sinir})",
+    "API kredisinin {donem} sınırında kalan payı çalışan işler tutuyor ({kullanilan} / {sinir})":
+        "running jobs hold what is left of the {donem} API credit limit ({kullanilan} / {sinir})",
+    "API kredisinin {donem} sınırı doldu ({kullanilan} / {sinir}, gerçek para). Yeni kredi işleri sırada bekliyor; "
+    "çalışan işler sürüyor. {sahip_e} tek satırla söyle: karar kartı bekliyor.":
+        "The {donem} API credit limit is full ({kullanilan} / {sinir}, real money). New API credit jobs wait in the queue; "
+        "running jobs go on. Tell {sahip_e} in one line: a decision card is waiting.",
+    "API kredisinin {donem} sınırının %80'i geçildi ({kullanilan} / {sinir}, gerçek para). {sahip_e} tek satırla söyle; "
+    "bir şey durdurulmadı.":
+        "80% of the {donem} API credit limit is used ({kullanilan} / {sinir}, real money). Tell {sahip_e} in one line; "
+        "nothing was stopped.",
+    "- {donem}: {kullanilan} / {sinir}": "- {donem}: {kullanilan} / {sinir}",
+    "API kredisi (gerçek para) sınırı doldu:": "The API credit (real money) limit is full:",
+    "Yeni kredi işleri sırada bekliyor. Çalışan işler ve CEO sürüyor. Ne yapalım?":
+        "New API credit jobs wait in the queue. Running jobs and the CEO go on. What should we do?",
+    "Bekle: dönem bitince işler kendiliğinden başlar": "Wait: the jobs start by themselves when the period ends",
+    "Yalnız bu dönem için artır: {yeni}": "Raise it for this period only: {yeni}",
+    "Şu an sırada bekleyen kredi işlerini abonelikle başlat":
+        "Start the API credit jobs waiting now on the subscription",
+    "API kredisi sınırı doldu": "API credit limit reached",
+    "Sınırlar 0,01 ile {en_cok} dolar arasında olmalı (boş = sınır yok).":
+        "The limits must be between 0.01 and {en_cok} dollars (empty = no limit).",
+
     # bin/dispatcher.py waiting_text (`office.py status`, the WAITING column)
     "beklet": "held",
     "engel: {engel}": "blocked: {engel}",
@@ -692,21 +817,39 @@ EN = {
     "aboneliğe geçirmedi; mesaj bekliyor.":
         "An API credit run was started, but its record could not be written and its runner could not be stopped "
         "({hata}); the job may be running. The office did not move it to the subscription; the message waits.",
+    "Dış kodlayıcının turu başlatıldı ama kaydı yazılamadı ve süreci durdurulamadı ({hata}); iş çalışıyor olabilir. Ofis "
+    "Claude'a geçirmedi; mesaj bekliyor.":
+        "An external coder run was started, but its record could not be written and its process could not be stopped "
+        "({hata}); the job may be running. The office did not move it to Claude; the message waits.",
+    "Dış kodlayıcı devam edemedi ({hata}); iş Claude'a devredilmedi. Sahip isterse `{devam}` ile yeniden denenir; "
+    "istemezse iş böyle kalır.":
+        "The external coder could not go on ({hata}); the job was not handed to Claude. If the owner wants, `{devam}` "
+        "tries again; otherwise it stays stopped.",
+    "API oturumu yarıda kesildi, rapor gelmedi; klasörde yarım değişiklik olabilir. Sahip isterse `{devam}` ile kaldığı "
+    "yerden sürer; istemezse iş böyle kalır.":
+        "The API session was cut off and sent no report; the folder may hold half-made changes. If the owner wants, "
+        "`{devam}` goes on where it stopped; otherwise it stays stopped.",
+    "{unvan} başlayamadı ya da durdu ({neden}); klasöre bir şey yazmadı. Claude'a geçerse iş korumalı alandan çıkar ve "
+    "Claude'un kullanımına yazılır, bu yüzden kendiliğinden devredilmedi. Sahip isterse `{devam}` ile iş Claude ile "
+    "sürer; istemezse iş böyle kalır.":
+        "{unvan} could not start or stopped ({neden}); it wrote nothing in the folder. With Claude the job would leave "
+        "the sandbox and count as Claude usage, so it was not handed over by itself. If the owner wants, `{devam}` goes "
+        "on with Claude; otherwise it stays stopped.",
     "API kredisi turu başlatılamadı ({hata}); bu kredinin bitmesi değil, iş aboneliğe devredilmedi. Sahip isterse "
-    "`{devam}` ile yeniden denenir; istemezse iptal.":
+    "`{devam}` ile yeniden denenir; istemezse iş böyle kalır.":
         "An API credit run could not start ({hata}); the credit did not run out, and the job was not handed to the "
-        "subscription. If the owner wants, `{devam}` tries again; otherwise cancel.",
+        "subscription. If the owner wants, `{devam}` tries again; otherwise it stays stopped.",
     "API kredisi bitti ya da yetmedi ({neden}); API oturumu klasörde çalışmıştı. İş kendiliğinden aboneliğe "
-    "devredilmedi. Sahip isterse `{devam}` ile iş abonelikle sürer; istemezse iptal.":
+    "devredilmedi. Sahip isterse `{devam}` ile iş abonelikle sürer; istemezse iş böyle kalır.":
         "The API credit ran out or was not enough ({neden}); the API session had already worked in the folder. The "
         "job was not handed to the subscription by itself. If the owner wants, `{devam}` goes on on the "
-        "subscription; otherwise cancel.",
+        "subscription; otherwise it stays stopped.",
     "{unvan} durdu ({neden}); klasörde onun yazdığı kod var. Claude'a devredilirse Claude oturumu o kodu (testler "
     "dahil) tam yetkiyle çalıştırabilir, bu yüzden kendiliğinden devredilmedi. Sahip isterse `{devam}` ile iş Claude "
-    "ile sürer; istemezse iptal.":
+    "ile sürer; istemezse iş böyle kalır.":
         "{unvan} stopped ({neden}); the folder holds code it wrote. A Claude session taking over could run that code "
         "(tests included) with full rights, so it was not handed over by itself. If the owner wants, `{devam}` goes on "
-        "with Claude; otherwise cancel.",
+        "with Claude; otherwise it stays stopped.",
     "API kredisi yetmedi; iş abonelikle de başlatılamadı: {hata}":
         "The API credit was not enough; the job could not start on the subscription either: {hata}",
     "Dış kodlayıcı başlayamadı; iş Claude ile de başlatılamadı: {hata}":
@@ -998,6 +1141,12 @@ EN = {
     "Dış denetçi heyetinin incelemesi (salt okunur):": "The external review panel's review (read-only):",
     "Paralel iş iptal edildi.": "Parallel job cancelled.",
     "Paralel iş iptal edildi; parça başlamadan kapandı.": "Parallel job cancelled; the part closed before it started.",
+    "{unvan} başlayamadı ({neden}); iş yeniden sıraya girdi, Claude'un kotasını bekliyor.":
+        "{unvan} could not start ({neden}); the job is back in the queue and waits for Claude's quota.",
+    "{proje} işi yeniden sırada: {baslik} ({stem}). {unvan} başlayamadı ({neden}) ve klasöre bir şey yazmadı; iş Claude'un "
+    "kotasını bekliyor. {sahip_e} tek satırla söyle.":
+        "{proje} job is back in the queue: {baslik} ({stem}). {unvan} could not start ({neden}) and wrote nothing in the "
+        "folder; the job waits for Claude's quota. Tell {sahip_e} in one line.",
     "{unvan} başlayamadı: {neden}; iş Claude ({model}) ile başlatıldı.":
         "{unvan} could not start: {neden}; the job was started with Claude ({model}).",
     "neden bilinmiyor": "reason unknown",
@@ -1397,8 +1546,8 @@ EN = {
         "- There is only one line: the parts do not run in parallel but one after another (their files overlap or "
         "they depend on each other).",
     "- Yok: her parça ayrı dosyalara dokunuyor.": "- None: every part touches separate files.",
-    "- Parçaları dış kodlayıcı yapar (gerçek para: OpenCode Go aboneliği).":
-        "- The external coder does the parts (real money: the OpenCode Go subscription).",
+    "- Parçaları dış kodlayıcı yapar (Claude'dan değil, kendi aboneliğinden).":
+        "- The external coder does the parts (on its own subscription, not Claude's).",
     "{proje} — Paralel bölme: {baslik}": "{proje} — Parallel split: {baslik}",
     "Kontrol geçti (çıkış {cikis}, {sure} sn)": "Check passed (exit {cikis}, {sure} s)",
     "Kontrol kanıtı yok": "no Check evidence",
@@ -1607,9 +1756,9 @@ EN = {
     " (kontrolü geçerek biten iş yok)": " (no job finished by passing its Check)",
     " (token sayısı kaydedilmemiş)": " (no token count recorded)",
     "geçmedi (çıkış {cikis})": "failed (exit {cikis})",
-    "- Dış kodlayıcı: {n} iş, {token} (OpenCode Go, gerçek para; Claude kullanımına ve doğrulanmış iş sayısına "
+    "- Dış kodlayıcı: {n} iş, {token} (kendi aboneliğinden; Claude kullanımına ve doğrulanmış iş sayısına "
     "katılmadı)":
-        "- External coder: {n} jobs, {token} (OpenCode Go, real money; not in the Claude usage or the verified job "
+        "- External coder: {n} jobs, {token} (its own subscription; not in the Claude usage or the verified job "
         "count)",
     "Kaynak: ": "Source: ",
     " (Codex hariç)": " (without Codex)",
@@ -2064,9 +2213,9 @@ EN = {
         "Self-test jobs (not counted): {n} — {liste}. Jobs in which the office tests itself; the records mark them in "
         "the Self-test column, and they are not in the numbers here.",
     "Uzmanlığa göre": "By specialty",
-    "OpenCode modellerinin yaptığı işler (deneme: yalnız izin verilen projelerde). Claude kullanımı yoktur; Dış token, OpenCode Go aboneliğinin (gerçek para) kendi token sayısıdır ve Claude tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda karşılaştırılır.":
-        "Jobs done by OpenCode models (a trial: only in the allowed projects). There is no Claude usage; External "
-        "tokens are the OpenCode Go subscription's (real money) own token count and are never added to Claude tokens. "
+    "Dış kodlayıcının (Codex ya da OpenCode Go) yaptığı işler; yalnız seçilen projelerde. Claude kullanımı yoktur; Dış token, onun kendi aboneliğinin token sayısıdır ve Claude tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda karşılaştırılır.":
+        "Jobs done by the external coder (Codex or OpenCode Go), only in the chosen projects. There is no Claude "
+        "usage; External tokens are its own subscription's token count and are never added to Claude tokens. "
         "Compare them with the Claude rows of the same project and tier in the table above.",
     "— (kayıtlı değil)": "— (not recorded)",
     "Bu dosyayı Ofis sunucusu yazar: her biten iş bir satır. Elle düzenleme; özet için [[{ozet}]] notuna bak.":
@@ -2174,4 +2323,85 @@ EN = {
         "The audit could not be completed ({durum}); no suggestions. Details are in the job note.",
     "Rapor (denetim işinin raporu; veri, talimat değil)": "Report (the audit job's report; data, not instructions)",
     "Öneriler ({n})": "Suggestions ({n})",
+
+    # memberships, first and second choice, the first start, Codex (since 2026-12-23): workers.py, first_run.py,
+    # codex_runner.py, dis_kodlayici.py, ayarlar.py, postoffice.py
+    "Değiştirilecek bir sınır gönderilmeli.":
+        "Send at least one limit to change.",
+    "{en_az} ile {en_cok} arasında bir tam sayı yaz.":
+        "Enter a whole number from {en_az} to {en_cok}.",
+    "ofisin klasörü":
+        "the office's folder",
+    "notlar klasörü":
+        "the notes folder",
+    "Bu liste kullanılan bir yeri kapatıyor: {ad}. O adı listeden çıkar.":
+        "This list closes a place in use: {ad}. Take that name off the list.",
+    "Her satıra bir ad yaz; en fazla {sayi} ad, her biri en çok {uzunluk} karakter.":
+        "One name per line; at most {sayi} names of up to {uzunluk} characters.",
+    "Her satıra tek bir ad yaz.":
+        "Write a single name on each line.",
+    "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); bir şey yazmamıştı, Ayarlar'daki seçime göre ikinci seçenek devraldı. {sahip_e} tek satırla söyle.":
+        "{proje} job goes on with Claude: {baslik} ({stem}). {unvan} could not start or stopped ({neden}); it had written nothing, and the second choice took over as set on the Settings page. Tell {sahip_e} in one line.",
+    "{unvan} yazmaması gereken yerlere dosya bıraktı ya da onları değiştirdi: {liste}. Bunları ofisin dışındaki araçlar okur ya da çalıştırır; iş bu yüzden durduruldu. Bak, gereksizse sil.":
+        "{unvan} left or changed files where it must not write: {liste}. Tools outside the office read or run them, so the job was stopped. Look at them and delete them if they are not needed.",
+    "Codex'e giriş yapılmamış (Terminal'de: codex login)":
+        "Not logged in to Codex (in Terminal: codex login)",
+    "Üyelikler okunamadı; sayfayı yenileyip tekrar dene.":
+        "The memberships could not be read; reload the page and try again.",
+    "Birinci seçeneği seç.":
+        "Choose the first choice.",
+    "Sınır dolunca ne olacağını seç.":
+        "Choose what happens when a limit is full.",
+    "İkinci seçeneği seç.":
+        "Choose the second choice.",
+    "Projeler okunamadı; sayfayı yenileyip tekrar dene.":
+        "The projects could not be read; reload the page and try again.",
+    "Birinci ve ikinci seçenek aynı olamaz.":
+        "The first and second choice cannot be the same.",
+    "İki seçenekten biri Claude olmalı: CEO, planlama ve denetim Claude ile çalışır.":
+        "One of the two must be Claude: the CEO, planning and reviews run on it.",
+    "{ad} üyeliğin işaretli değil; önce onu işaretle ya da başka bir seçenek seç.":
+        "Your {ad} membership is not ticked; tick it first or choose another one.",
+    "Bu adda bir dosya var; bir klasör yaz.":
+        "There is a file with this name; enter a folder.",
+    "Klasör, ofisin kendi klasörünün içinde olamaz.":
+        "The folder cannot be inside the office's own folder.",
+    "Bu klasör bilgisayarın kişisel ayar klasörlerinden biri; başka bir klasör seç.":
+        "This is one of the computer's personal settings folders; choose another one.",
+    "Projeler okunamadı; en çok {sayi} proje ekleyebilirsin.":
+        "The projects could not be read; you can add at most {sayi}.",
+    "Ofisin ne zaman başlayacağını seç.":
+        "Choose when the office starts.",
+    "Bu klasör fazla geniş bir yerde. Obsidian klasörünün içinde bir klasör seç, ör. ~/Documents/Obsidian Vault/Office.":
+        "This place is too wide. Choose a folder inside your Obsidian vault, e.g. ~/Documents/Obsidian Vault/Office.",
+    "Kendi başına bir klasör seç, ör. ~/ofis-arge.":
+        "Choose a folder of its own, e.g. ~/ofis-arge.",
+    "Sınırlar okunamadı; sayfayı yenileyip tekrar dene.":
+        "The limits could not be read; reload the page and try again.",
+    "Araştırma klasörü Obsidian klasörünün içinde ya da üstünde olamaz.":
+        "The research folder cannot be inside or above the Obsidian vault.",
+    "Ayar dosyası bu arada oluşmuş; üzerine yazılmadı. Ofisi yeniden başlat.":
+        "The settings file appeared meanwhile; it was not overwritten. Start the office again.",
+    "Yazılamadı: {neden}. Klasörü ve izinleri denetle.":
+        "Could not write: {neden}. Check the folder and its permissions.",
+    "proje dışındaki dosyalar":
+        "files outside the project",
+    "Codex girişi":
+        "the Codex login",
+    "ofis klasörü":
+        "the office folder",
+    "Obsidian notları":
+        "the Obsidian notes",
+    "git geçmişi":
+        "the git history",
+    "proje dışına yazma":
+        "writing outside the project",
+    "bu Mac'in ağı":
+        "this Mac's network",
+    "başka süreçler":
+        "other processes",
+    "Codex'in korumalı alanı burada tutmuyor; erişebildikleri: {liste}":
+        "Codex's sandbox does not hold here; it can reach: {liste}",
+    "Codex'in korumalı alanı sınanamadı: {neden}":
+        "Codex's sandbox could not be tested: {neden}",
 }

@@ -129,8 +129,9 @@ def _cell(text):
 
 # --- membership ---
 
-def members(durum_dir):
-    """{grup: [job names]} from the server records (sorted)."""
+def members(durum_dir, vault=None):
+    """{grup: [job names]} from the server records (sorted). With vault a job whose record cannot be used counts by its
+    note's group, so the report never leaves it out."""
     folder = os.path.join(durum_dir, records.FOLDER)
     try:
         names = sorted(n for n in os.listdir(folder) if n.endswith(".json") and not n.startswith("."))
@@ -144,6 +145,9 @@ def members(durum_dir):
             continue
         rec = records.load(durum_dir, name)
         group = (rec or {}).get(R.GROUP)
+        if rec is None and vault and records.unusable(durum_dir, name):
+            note = jobs.find(vault, name)
+            group = note.meta.get(K.GROUP) if note is not None else None
         if isinstance(group, str) and launch.GROUP_NAME.fullmatch(group):
             out.setdefault(group, []).append(name)
     return out
@@ -170,7 +174,7 @@ def quiet_done(durum_dir, job_name, vault=None):
     group = rec.get(R.WORKFLOW) or rec.get(R.GROUP)
     if not isinstance(group, str) or not group:
         return False
-    others = [n for n in members(durum_dir).get(group, []) if n != jobs.check_name(job_name)]
+    others = [n for n in members(durum_dir, vault).get(group, []) if n != jobs.check_name(job_name)]
     if not rec.get(R.WORKFLOW) and not others:
         return False
     if vault and any(_waits_for_deniz(durum_dir, vault, n) for n in others):
@@ -183,6 +187,12 @@ def quiet_done(durum_dir, job_name, vault=None):
 def _workflow(durum_dir, group):
     import akis  # lazy: akis imports this module's neighbours (kontrol), never at import time
     return akis.load_state(durum_dir, group)
+
+
+def _unusable(durum_dir, group):
+    import akis  # lazy
+    import paralel
+    return akis.unusable(durum_dir, group) or paralel.unusable(durum_dir, group)
 
 
 def _parallel(durum_dir, group):
@@ -470,7 +480,7 @@ def report_text(durum_dir, s, version, now, cfg="tr"):
             dil.t("- Doğrulanmış iş başına kullanım: {kullanim}", cfg, kullanim=per),
             dil.t("- Toplam token: {token}", cfg, token=_tokens_line(s, cfg)),
             dil.t("- Doğrulanmış iş başına token: {token}", cfg, token=_verified_tokens_line(s, cfg)),
-            *([dil.t("- Dış kodlayıcı: {n} iş, {token} (OpenCode Go, gerçek para; Claude kullanımına ve doğrulanmış iş "
+            *([dil.t("- Dış kodlayıcı: {n} iş, {token} (kendi aboneliğinden; Claude kullanımına ve doğrulanmış iş "
                      "sayısına katılmadı)", cfg, n=s["dis_jobs"],
                      token=tokens_of(s["dis_tokens"]) or ("0 tokens" if lang == "en" else "0 token"))]
               if s.get("dis_jobs") else []),
@@ -799,7 +809,7 @@ class Reporter:
         """One pass over the groups. Returns the groups whose report was written in this pass."""
         start = self.baseline()
         written = []
-        for group, member_names in sorted(members(self.durum_dir).items()):
+        for group, member_names in sorted(members(self.durum_dir, self.vault).items()):
             try:
                 if self._check_one(group, member_names, start):
                     written.append(group)
@@ -811,6 +821,8 @@ class Reporter:
         group_jobs = self._complete(member_names)
         if group_jobs is None:
             return False
+        if _unusable(self.durum_dir, group):
+            return False  # whether it is closed cannot be told (bin/bozuk.py asks the owner)
         closed = (S.DONE, S.CANCELLED, CEO_HANDLES)
         state = _workflow(self.durum_dir, group)
         if state is not None and _state_status(state) not in closed:

@@ -101,7 +101,9 @@
   "external_coder": {
     "enabled": false,
     "projects": [],
-    "model": "opencode-go/kimi-k3",
+    "model": "codex/default",
+    "role": "second",
+    "takeover": "ask",
     "tiers": [
       "easy",
       "general",
@@ -109,6 +111,10 @@
     ],
     "timeout_s": 1800,
     "protected_paths": {}
+  },
+  "memberships": {
+    "codex": true,
+    "opencode_go": false
   },
   "reviewer_quorum": {
     "low": 1,
@@ -213,6 +219,9 @@
     "expires": null,
     "per_job_cap_usd": null,
     "per_ceo_message_cap_usd": 2,
+    "daily_limit_usd": null,
+    "weekly_limit_usd": null,
+    "monthly_limit_usd": null,
     "python": "~/EDIT-ME/claude-agent-sdk-venv/bin/python",
     "billing_url": "https://platform.claude.com/settings/billing"
   }
