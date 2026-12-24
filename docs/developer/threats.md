@@ -70,7 +70,9 @@ one fails.
 ## Accepted risks
 
 - Any process of the same macOS user can read the page key and, without a prompt, the API key.
-- `bin/guard.py` checks commands as text. It does not see a script that is written now and run later.
+- `bin/guard.py` checks commands as text. It does not see a script that is written now and run later. The same holds for the
+  deny rules of a job session: `git push` and the `gh` account operations are refused as commands, not in a script, and `gh pr`
+  and `gh api` are forbidden only by the contract ([integrations](integrations.md#today)).
 - Without [project isolation](security.md#optional-project-isolation) OpenCode as the external coder can send the project's
   code to any host. Codex's commands have no network, but the code it reads goes to OpenAI. With OpenRouter the code goes to
   OpenRouter and the maker of the chosen model.

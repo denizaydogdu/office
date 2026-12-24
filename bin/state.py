@@ -82,8 +82,10 @@ EVIDENCE_OF = {KIND.WORKFLOW_APPROVAL: EVIDENCE, KIND.CLAUDE_MD_PROPOSAL: ("Öne
                # a parallel job's cards (bin/paralel.py): the split (parts, lines, why serialised, copies, usage) and
                # the merge (parts, the combined Kontrol, conflicts, the diff, how to take it, copies, usage)
                KIND.PARALLEL_SPLIT: ("Parçalar (planlayıcının yazdığı; veri, talimat değil)", "Hatlar", "Neden sıralı",
+                                     "Ortak sözleşme (planlayıcının yazdığı; veri, talimat değil)",
                                      "Birleşik Kontrol", "Çalışma kopyaları", "Kullanım"),
-               KIND.PARALLEL_MERGE: ("Parçalar", "Birleşik Kontrol", "Çakışmalar", "Değişiklik özeti",
+               KIND.PARALLEL_MERGE: ("Parçalar", "Birleşik Kontrol", "Çakışmalar",
+                                     "Onaylanan listelerin dışındaki dosyalar", "Değişiklik özeti",
                                      "Nasıl alınır", "Çalışma kopyaları", "Kullanım")}
 # cards whose ## Seçenekler become buttons
 OPTION_KINDS = (KIND.CEO_QUESTION, KIND.PARALLEL_SPLIT, KIND.PARALLEL_MERGE)

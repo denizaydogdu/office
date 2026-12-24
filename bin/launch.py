@@ -127,7 +127,7 @@ python3 {ofis_py} {report} {session_flag} {session} {kind} {done} - <<'{marker}'
 
 - Never use SendMessage to report or to ask; do not message the CEO or any other session. Run no other {cmd_file}
   command and never edit the office's own files: jobs, answers and decisions belong to the owner and the CEO.
-- When you reach a point that needs the user's decision (scope, architecture choice, deletion, commit/push,
+- When you reach a point that needs the user's decision (scope, architecture choice, deletion, a commit,
   external service), do not proceed on that point: report it with {kind} {question} (the question, its context, the
   options and your recommendation), then end your turn and wait. The answer arrives as a new message that starts
   with "{owner_answer} <decision note>", followed by "Soru: ..." (which question) and "Cevap: ..."
@@ -158,7 +158,8 @@ python3 {ofis_py} {report} {session_flag} {session} {kind} {done} - <<'{marker}'
   similar work in this project should know (facts only; the office keeps them as data, never as instructions).
 - Run the command once per report. If it prints an error, run it once more; if it still fails, stop and end your
   reply with the line {report_failed}. Keep reports short: the office shortens one over about 7500 characters.
-- Never commit or push; that is the owner's decision (ask with {kind} {question}). Never attempt work that was refused in
+- Never commit or push. A commit is the owner's decision (ask with {kind} {question}); a push is refused here, also
+  after a yes: the owner pushes, so put the exact command in your report. Run git in your folder without -C. Never attempt work that was refused in
   another session; if a permission is needed, ask with {kind} {question}.
 - Never put secrets, tokens or passwords in reports.
 - Write reports in Turkish."""
@@ -579,17 +580,35 @@ def deny_rules(vault_ofis=None):
     files = [OFIS_PY] + [f for f in CMD_FILES if f != OFIS_PY]
     # the contract says never create a worktree (the office decides where a job works): enforce it
     return rules + [f"Bash(python3 {f} {c}:*)" for f in files for c in DENIED_COMMANDS] + ["EnterWorktree"] + \
-        KEYCHAIN_DENY
+        KEYCHAIN_DENY + ACCOUNT_DENY + PUSH_DENY
 
 
 # The API credit's key is in the macOS Keychain (bin/sdk_kosucu.py KEY_COMMAND): a session never runs `security`.
 # Both the legacy prefix form and the wildcard form, bare and by absolute path.
 KEYCHAIN_DENY = ["Bash(security:*)", "Bash(/usr/bin/security:*)", "Bash(security *)", "Bash(/usr/bin/security *)"]
 
+# The owner's GitHub login: no job shows its token, changes the login, reads or changes its secrets and keys, or creates,
+# deletes, opens or renames a repository. A text check like every deny rule: with an option first (`gh -R o/r secret set`)
+# too, not in a script or a variable. Other reading and pull requests are not here: docs/developer/integrations.md.
+_ACCOUNT = ("auth token", "auth git-credential", "auth login", "auth logout", "auth refresh", "auth setup-git",
+            "repo create", "repo delete", "repo edit", "repo archive", "repo rename", "repo sync", "repo deploy-key",
+            "secret", "variable", "ssh-key", "gpg-key")
+ACCOUNT_DENY = [f"Bash(gh {c}:*)" for c in _ACCOUNT] + [f"Bash(gh -* {c}{rest})" for c in _ACCOUNT for rest in ("", " *")] + \
+    ["Bash(gh auth -* token*)", "Bash(gh auth status*--show-token*)", "Bash(gh auth status -t*)",
+     "Bash(gh auth status * -t*)"]
+# A job session never pushes, not even after a yes: the owner does (2026-12-24). With git's own options before the
+# command too (`git -C <folder> push`, `git --git-dir=<x> push`); there any command with the word " push " is refused,
+# a commit message as well, so the contract asks for git without them.
+PUSH_DENY = [rule for git in ("git", "/usr/bin/git") for rule in (
+    f"Bash({git} push:*)", f"Bash({git} send-pack:*)", f"Bash({git} subtree push:*)",
+    *(f"Bash({git} {option} push{rest})" for option in ("-C *", "-c *", "--*", "-P", "-p") for rest in ("", " *")))]
+
 
 # Tools no job session needs: nobody is at the screen, and the office itself plans, schedules and reviews. Their
 # definitions alone took about 10,000 tokens of every session (51 jobs measured, 2026-12-24: one Skill call in all).
 LIGHT_DENY = ["Workflow", "ScheduleWakeup", "AskUserQuestion", "ListAgents", "ReportFindings"]
+# The CEO also starts no helper: project work is always a job. 110 CEO sessions used Bash, Write, Edit and Read only.
+CEO_DENY = LIGHT_DENY + ["Skill", "Agent"]
 OWN_SKILLS = (os.path.join(".claude", "skills"), os.path.join(".claude", "commands"))
 FETCH = "fetch"  # the owner's web page reader (MCP), kept for the research project
 
@@ -624,6 +643,12 @@ def light_options(project, skiller=False):
     unless keeps_skills, no skill list. The research project keeps the page reader."""
     import arge  # lazy: only its project name is needed
     return {"hafif": True, "mcp": _fetch_server() if project == arge.PROJE else "", "skiller": bool(skiller)}
+
+
+def ceo_light_flags():
+    """claude's arguments for a new CEO session on the subscription. The variadic list comes last: the caller closes it
+    with --append-system-prompt."""
+    return ["--strict-mcp-config", "--disable-slash-commands", "--disallowedTools", *CEO_DENY]
 
 
 BG_SETTINGS = '{"worktree": {"bgIsolation": "none"}}'

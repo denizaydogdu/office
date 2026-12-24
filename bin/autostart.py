@@ -184,6 +184,9 @@ def install(paths, ctl, which, python, current_path, dry_run, out, sleep=time.sl
     if os.path.lexists(target) and not is_ours(target):
         raise Refused(f"{target} was written by another program; it was not overwritten. Check it and remove it "
                       "yourself.")
+    if not dry_run and not os.path.exists(ctl.binary):
+        raise Refused("autostart uses macOS's launchctl, which was not found here; nothing was written. Start the "
+                      "office yourself: python3 bin/server.py")
     path_env, claude, codex = build_path(which, python, current_path)
     log_file = os.path.join(paths["logs"], LOG_NAME)
     data = build_plist(python, ROOT, log_file, path_env, os.path.expanduser("~"),

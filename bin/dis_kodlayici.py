@@ -174,7 +174,7 @@ _CONTRACT_TEMPLATE = """This session was started by the office (Ofis) of {owner}
     <<REPORT_HEAD>>: <<DONE>>     — the work is done: a single-paragraph summary (what was done, which files, test result,
                        what is left open).
     <<REPORT_HEAD>>: <<STUCK>>   — you are blocked: the reason, what is done and what is left.
-    <<REPORT_HEAD>>: <<QUESTION>>      — a point needs the owner's decision (scope, architecture, deletion, commit/push, an external
+    <<REPORT_HEAD>>: <<QUESTION>>      — a point needs the owner's decision (scope, architecture, deletion, a commit, an external
                        service): the question, its context, the options and your recommendation. Then stop.
   Keep the report under about 7000 characters. Where the task below says to report with `<<REPORT>>` (or `<<CMD_FILE>>
   <<REPORT>> <<KIND_FLAG>> ...`), it means this last message in this form.

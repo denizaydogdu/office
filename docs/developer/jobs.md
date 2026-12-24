@@ -456,7 +456,12 @@ one project only. Three exceptions, decided by the office:
 - The research project keeps the owner's `fetch` server when it is a plain local command. One with an environment, headers,
   arguments or an address is left out: they could hold a secret, and a command line is readable by every process.
 
-The CEO, the external coder and the owner's own sessions are not affected.
+The CEO starts the same way (`launch.CEO_DENY`), and also without the `Agent` tool: 110 CEO sessions had used only Bash, Write,
+Edit and Read. With the CEO's own rules, copied to an empty folder, the second call went from 72,800 to 45,000 tokens. On the API
+credit this holds for every message, on the subscription only when a new CEO session starts: a resume there passes no options,
+because options can make Claude Code go on in a copy of the session.
+
+The external coder and the owner's own sessions are not affected.
 
 ## Managers answer technical questions (company structure step 4, owner decision 2026-11-12)
 The owner: "Teknik kararları müdür verir", "Rol + kural", "Adım adım". Code: `bin/mudur.py` (module doc = the full rules);
@@ -612,6 +617,18 @@ Check and files quoted as data, lines with their worktree and branch, why a part
 where the worktrees live and how many uncommitted changes of the main folder they will NOT have, usage; options A / B)
 and one notice. Nothing starts before the owner's answer.
 
+The block may also carry one shared contract, `sozlesme` {metin, dosyalar} (`parse_contract`): the names, types and shapes that
+parts on different lines rely on. The split card shows it and every part's prompt repeats it word for word. In a trial with real
+models (2026-12-24, two modules sharing a record whose field names the request left open) the combined Check passed with the
+contract; without it both parts passed their own Checks and merged without a conflict, and the combined Check failed on a
+field name. It is text, not a first part that the others wait for: that would put every part on one line.
+
+**Ports and shared files.** Job Checks run one at a time, but the sessions of different lines run their own tests at the same time
+as each other and as a Check, and a combined Check (the merge worker's own thread) can run beside another job's Check. The split rules and each part's prompt (`SHARED_MAC_NOTE`) therefore ask for free ports
+and nothing shared outside the copy, or for `sonra`. The office does not enforce it: a build tool's cache in the home folder
+is still shared. A Check whose output says a port was taken (`kontrol.PORT_BUSY`) sends the session one more line about it;
+the attempt still counts. A combined Check that fails on a port gets no such line: its output is on the merge card.
+
 **3. Answer.** `office.py answer` → `paralel.answer` (the card must be the state's pending card): split card yes / A →
 `onaylandi`, B or a plain no → `iptal`, anything else → `ceo`. The engine (post office thread, before and after each
 dispatcher pass, `Engine.advance`) then records taban (the project's HEAD) and adds one `code` job per part with
@@ -641,7 +658,9 @@ off), adds the integration worktree `<group>-birlesik-<n>` (branch `office/paral
 per attempt, so a crash never reuses a half-made one), merges every line branch `--no-ff` (a conflict: its files are
 recorded, the merge aborted, the next line goes on), takes `git diff --stat <taban> HEAD`, and — only without conflicts —
 runs the combined Check there (the state's copy, its sha256 checked; `kontrol.run_command`, `check_timeout_s`; in a
-pilot project of the external coder in its sandbox). Then the card `kind: parallel-merge` (frontmatter `check:
+pilot project of the external coder in its sandbox). Before merging it compares the files each line changed since taban with
+its parts' approved lists (`outside_files`); what is outside, and whether another line or the contract holds it too, is on the
+card and in the notice. This is a warning, never a stop. Then the card `kind: parallel-merge` (frontmatter `check:
 passed|gecmedi`; evidence: parts with their last passing Check, the combined Check's result and output tail,
 conflicts, diff stat, how to take it — `git merge --no-ff <branch>` / `--squash` as TEXT the owner runs —, the worktrees,
 usage) + one notice. Any error of the merge (git, the card, anything) → `durdu` (`birlestirme`) + one notice, never an

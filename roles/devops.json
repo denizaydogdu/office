@@ -19,7 +19,7 @@
  ],
  "never": [
   "Gizli anahtarları ya da parolaları dosyaya, rapora ya da loglara yazmaz; örneklerde yer tutucu kullanır.",
-  "Zorla push (force-push) yapmaz."
+  "Push yapmaz; zorla push (force-push) da."
  ],
  "file_patterns": [
   "Dockerfile",
@@ -95,7 +95,7 @@
   ],
   "never": [
    "Never write secret keys or passwords into files, reports or logs; use placeholders in examples.",
-   "Never force-push."
+   "Never push or force-push."
   ]
  }
 }

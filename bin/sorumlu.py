@@ -43,7 +43,7 @@ ASK = re.compile(r"(?i)\b(?:only after|approv\w*|permission|without .{0,40}(?:co
 # the office's own rules (CLAUDE.md, launch.CONTRACT): the defaults of the three sections
 # {soru_komutu} / {bitti_komutu}: the report command as a session types it now (names: ofis.py bildir --tur soru)
 OFIS_DUR_SOR = [
-    "Kapsamı, mimariyi, silmeyi, commit/push'u ya da dış bir servisi ilgilendiren bir kararda durur ve "
+    "Kapsamı, mimariyi, silmeyi, commit'i ya da dış bir servisi ilgilendiren bir kararda durur ve "
     "`{soru_komutu}` ile sorar; varsayımla ilerlemez.",
     "Kontrol komutu ya da hedef belirsizse, çelişen gereksinim varsa durur ve sorar.",
 ]
@@ -63,7 +63,7 @@ OFIS_TESLIM = [
 # The same defaults for an English office (office.json language: en): only the contract's copy follows the language;
 # the vault note and the page keep the Turkish lines (a later phase).
 OFIS_DUR_SOR_EN = [
-    "Stops at a decision about scope, architecture, deletion, commit/push or an external service and asks with "
+    "Stops at a decision about scope, architecture, deletion, a commit or an external service and asks with "
     "`{soru_komutu}`; never goes on by assumption.",
     "Stops and asks when the Check command or the goal is unclear, or when requirements conflict.",
 ]

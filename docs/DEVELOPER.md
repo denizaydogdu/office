@@ -31,7 +31,7 @@ Start with the relevant implementation notes when assessing a proposal.
 | 01–03 · Isolation, acceptance and CI | [Threats and tests](developer/threats.md), [security](developer/security.md), [acceptance](developer/acceptance.md), [testing](../CONTRIBUTING.md#running-the-tests) |
 | 04–07 · Recovery, providers, budgets and history | [Server](developer/server.md), [jobs](developer/jobs.md), [runners](developer/runners.md), [budgets](developer/budgets.md), [API credit](developer/api-credit-handoff.md) |
 | 08–09 · Operations and workflows | [Page](developer/page.md), [review](developer/review.md) |
-| 10–13 · Workers, storage, integrations and setup | [Server](developer/server.md), [permissions](developer/security.md), [installation](../README.md) |
+| 10–13 · Workers, storage, integrations and setup | [Server](developer/server.md), [permissions](developer/security.md), [installation](../README.md), [Linux and Windows](developer/platforms.md), [integrations](developer/integrations.md) |
 | 14–15 · Studio and shared use | [Rooms](developer/rooms.md), [scene](developer/scene.md), [security](developer/security.md) |
 
 ## Investigating an interrupted job
@@ -97,7 +97,7 @@ The final count covers test groups. A passing group may contain skipped tests. I
 | `bin/hafiza_saglik.py` | the memory health check (`HafizaSaglik`): a daily read-only scan of Office/** (broken links, stale lessons / decisions / jobs, contradictions, format problems; `tara`), the note `Office/Health/Health-YYYY-MM-DD.md`, its one notice when problems are new, state `state/health/son.json`, the morning summary's line (`ozet_icin`), `office.py memory-health` (`rapor_metni`) |
 | `bin/mudur.py` | step 4: managers answer technical questions — the switch (`manager_answers`), the deterministic classification, the manager choice, the one `claude -p` call (`MudurWorker`), the records `state/managers/<message id>.json`, the notices, the page cards (`kararlar`) and the morning summary's list (`dunku`) |
 | `bin/uzmanlik.py` | specialisation: the profiles, the deterministic routing (`sec`, `proje_duzeni`), the contract's "Rolün" section, the display notes `Office/Staff/` |
-| `bin/paralel.py` | parallel parts in git worktrees (owner decisions 2026-11-27; `office.json` `parallel`): the request (`iste`), the split block (`parse_split`) and lines (`lines_of`), the split and merge cards, the answers (`answer`), the engine (`Engine`: plan → card → parts → merge), the worktrees (`ensure_worktree`, `commit_all`, `temizle`), the part start (`start`), the merge worker (`Birlestirici`); state `state/parallel/<group>/durum.json` — see "Parallel parts" in `developer/jobs.md` |
+| `bin/paralel.py` | parallel parts in git worktrees (owner decisions 2026-11-27; `office.json` `parallel`): the request (`iste`), the split block (`parse_split`, the shared contract `parse_contract`) and lines (`lines_of`), the files changed outside the approved lists (`outside_files`), the split and merge cards, the answers (`answer`), the engine (`Engine`: plan → card → parts → merge), the worktrees (`ensure_worktree`, `commit_all`, `temizle`), the part start (`start`), the merge worker (`Birlestirici`); state `state/parallel/<group>/durum.json` — see "Parallel parts" in `developer/jobs.md` |
 | `bin/akis.py` | workflows: templates, the step gate and prompts, verdicts and review rounds, the review panel's worker (`DenetciHeyeti`), the approval card; state and outputs in `state/workflows/<group>/` |
 | `bin/job_history.py` | [Job timeline](developer/jobs.md#job-history), privacy filters and read-only workflow lookup for `status <job>` |
 | `bin/acceptance.py` | [Owner-managed acceptance suites](developer/acceptance.md) for Python CLI jobs. Validates the pinned version and compares stdout outside the sandbox |
@@ -116,9 +116,9 @@ The final count covers test groups. A passing group may contain skipped tests. I
 | `bin/danisman.py` | the advisor pilot (Fable advisor for code jobs): the switch, the proposal card (`office.py advisor-pilot propose`), the A/B arms (`slot`), the `--advisor` value at start and resume (`advisor_for`; outside the pilot and the mapping only for hard jobs under `hard_job_advisor`, `hard_reason`), the per-arm measurement and the result card (`Pilot.check`), the owner's answer (`answer`), the mapping `tiers.<T>.advisor`; its state file `danisman.json` sits in the model-selection state folder |
 | `bin/duyuru.py` | The owner's announcements: the trusted record `state/announcements/<id>.json`, the outbox messages, the delivery state, the CEO notice, the contract's "Geçerli duyurular" section (`gecerli`, `sozlesme_bolumu`), the vault note `Office/Announcements/`, `/api/state.duyuru` (`son`) |
 | `bin/zamanla.py` | scheduled jobs: trusted definitions `state/schedules/<name>.json`, the scheduler pass (due slots, catch-up, one open run, auto-pause), the note `Office/Schedules/<name>.md` |
-| `bin/autostart.py` | login autostart: the LaunchAgent `local.office.server` (install / uninstall / status) |
+| `bin/autostart.py` | login autostart: the LaunchAgent `local.office.server` (install / uninstall / status); refuses without `launchctl` |
 | `bin/dispatcher.py` | the dispatcher: auto-start, dependencies and holds, WIP limits, blocked-dependency notices |
-| `bin/kontrol.py` | the server-run Check: trusted copy in `state/checks/`, the worker thread, the evidence block |
+| `bin/kontrol.py` | the server-run Check: trusted copy in `state/checks/`, the worker thread, the evidence block, the message after a failure (with a hint when a port was taken, `PORT_BUSY`) |
 | `bin/budget.py` | a job's cost and model calls from its own transcript; its limits; money formatting |
 | `bin/sinir_kancasi.py` | the project sessions' PostToolUse hook (in their `--settings`, `launch.bg_settings`): hands the server's limit warning `state/limit_warnings/<session>.json` to the model once, mid-turn; always exit 0 |
 | `bin/records.py` | the server-owned job records `state/jobs/<job>.json` (limits, session, folder, Check digest) |
@@ -129,7 +129,7 @@ The final count covers test groups. A passing group may contain skipped tests. I
 `dogrulanmis_is_basina_token`, `butce` `harcanan_token` (known counts only) and each running job its `token`) and the İdari işler data (GET `/api/idari`, cached 30 s: limits, autostart plist, Obsidian problem, log size; base names only) |
 | `bin/rapor.py` | group reports `Office/Reports/<group>.md` and their single CEO notice; which done notices are withheld; state in `state/reports/`; `list_reports()` / `read_report()` read them back for the page's Raporlar view |
 | `bin/jobs.py` | job notes: folders, status moves, fields, the brief |
-| `bin/launch.py` | starting a job's project session (registry, forbidden-path refusal, contract) |
+| `bin/launch.py` | starting a job's project session (registry, forbidden-path refusal, contract), what it loads (`light_options`) and what it is denied (`deny_rules`: office files and commands, Keychain, `gh` account operations, `git push`) |
 | `bin/server.py` | office page server (HTTP, SSE, chat/answer endpoints, `App.answer_decision` = the one answer path) + post office thread |
 | `bin/postoffice.py` | inbox (project reports) and outbox (answers to projects) |
 | `bin/bozuk.py`, `bin/durable.py` | damaged server records: the job stops, the owner is told once; the write barrier before every record replace. See "Interrupted jobs" in `developer/server.md` |

@@ -111,10 +111,10 @@ def digest(text):
 # taken from the Turkish texts before the English option (see the module docstring); never update one to make a
 # Turkish change pass: a Turkish text must not change
 PINNED = {
-    'launch.contract': 'b7cfcaa6bd4fe480',
-    'launch.contract.code': 'ae21931b590ef678',
-    'sorumlu.section': '703f61bf99c4405b',
-    'sorumlu.section.lead': '01e26fb55918a31a',
+    'launch.contract': 'fa224b6aa2c5e626',
+    'launch.contract.code': '38a46fc92c3e15ce',
+    'sorumlu.section': '78a7ea55b88ca79a',
+    'sorumlu.section.lead': 'eb17c1e209cb2337',
     'uzmanlik.section': '34db1488746fd1c6',
     'uzmanlik.section.fable': '106d523821a2206f',
     'hafiza.head': '8ff6b03c845fc837',
@@ -137,8 +137,8 @@ PINNED = {
     'denetci.convergence': 'b49a6a06487680ea',
     'denetci.convergence.empty': '456f90d8c641812f',
     'denetci.class_block': 'c819b5bf8a2fea9c',
-    'mudur.prompt': 'a92040d10d22d36f',
-    'dis.contract': 'e76daf5a0bde8806',
+    'mudur.prompt': '77f3e1bd871d4e50',
+    'dis.contract': '15bf920cfc31fd32',
     'dis.resume': '79cb91c5ff894ef6',
 }
 
@@ -192,6 +192,13 @@ class TurkishUnchangedTest(_Language):
                          "Ofis bu işin kontrolünü çalıştırdı ve geçmedi (deneme 1).\nKomut: make test\nÇıkış kodu: 2\n"
                          f"Çıktının sonu:\nboom\n\nNedeni düzelt, sonra yine `{report}` ile raporla.")
         self.assertIn("(çıktı yok)", kontrol.failed_message("x", 1, "true", "0", ""))
+        for busy in ("OSError: [Errno 48] Address already in use", "Error: listen EADDRINUSE: address :::3000",
+                     "Web server failed to start. Port 8090 was already in use.", "Port 3000 is in use, trying another one",
+                     "Error: That port is already in use.", "The port may already be in use",
+                     "Bind for 0.0.0.0:5432 failed: port is already allocated"):
+            self.assertIn("port 0", kontrol.failed_message("x", 1, "make test", "1", busy), busy)
+        for other in ("expected port 80, got 81", "422: Email address already in use"):
+            self.assertNotIn("port 0", kontrol.failed_message("x", 1, "make test", "1", other), other)
 
     def test_findings_message(self):
         text = akis.findings_message("2026-11-10-183820-blog", 2, "MAJOR: a.py:3 x", True)
@@ -270,7 +277,7 @@ class EnglishTest(_Language):
         self.assertIn("\n- Your role: General Manager (", t["uzmanlik.section.fable"])
         # the role's own lines in English too (roles/*.json `en` blocks)
         self.assertIn("\n- Your role: Senior Backend (", t["uzmanlik.section"])
-        self.assertIn("\n  - Never force-push.", uzmanlik.sozlesme_bolumu("devops", "opus"))
+        self.assertIn("\n  - Never push or force-push.", uzmanlik.sozlesme_bolumu("devops", "opus"))
         self.assertIn("\n  - Do not change code;", t["uzmanlik.section.fable"])
         self.assertIn("## The role of the worker who asks\n- Your role: Specialist Backend (", t["mudur.prompt"])
         self.assertTrue(t["hafiza.head"].startswith("\n- Past lessons ("))
@@ -287,6 +294,9 @@ class EnglishTest(_Language):
         self.assertEqual(akis._title("attempt", n=2, code="1"), "Attempt 2 — exit code 1:")
 
     def test_messages_into_sessions(self):
+        busy = kontrol.failed_message("j", 1, "make test", "2", "listen EADDRINUSE")
+        self.assertIn("take a free port (port 0)", busy)
+        self.assertTrue(busy.rstrip().splitlines()[-1].startswith("Fix the cause"))
         text = kontrol.failed_message("j", 1, "make test", "2", "")
         self.assertTrue(text.startswith(f"{names.PREFIXES.CHECK_FAILED} j\nThe office ran this job's check"))
         self.assertIn("(no output)", text)

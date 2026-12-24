@@ -3,8 +3,8 @@
 [Türkçe ve ayrıntılı kontrol listeleri](ROADMAP.tr.md) · [Office 1.0 results](OFFICE-1.0.md) · [Developer
 guide](DEVELOPER.md)
 
-**23 December 2026 · 15 proposals · 02, 06, 07 and 08 done; 09 and 11 decided without new code; 01, 03, 04 and 05 built with open points.** Priorities are provisional. Item numbers match
-the planning notes. The roadmap sets no delivery dates and authorizes no changes.
+**24 December 2026 · 15 proposals · 02, 03, 06, 07 and 08 done; 09 and 11 decided without new code; 01, 04, 05 and 13 built
+with open points; 12 designed; 10, 14 and 15 not started.** Priorities are provisional. Item numbers match the planning notes. The roadmap sets no delivery dates and authorizes no changes.
 
 ## P0 — Security boundaries
 
@@ -120,6 +120,9 @@ Decided: [not needed](developer/server.md#why-there-is-no-database). No update w
 Inventory GitHub, Jira, Slack and MCP needs. Choose a read-only example. Specify per-plugin access,
 credentials, audit records and revocation. Require explicit approval for external writes.
 
+Designed: [today's access, nine rules and a read-only GitHub example](developer/integrations.md). Nothing is connected; building
+the example is the owner's decision.
+
 ### 13 — Simplify setup and assess portability
 
 Measure a clean Mac installation through the first example. Identify CLI, vault and project checks. Map
@@ -128,8 +131,8 @@ Choose one compatibility trial and keep unsupported paths disabled.
 
 Done: [a setup page on the first start](developer/server.md#the-first-start) that finds the programs, their logins, the
 vaults and the projects, and writes the settings. Tried from a fresh clone with an empty home folder, Apple's Python 3.9
-and no `claude` (2026-12-24): the empty page and the failed first job it showed are fixed. Open: a first job to the end
-on a really new Mac or user account, and Linux and Windows.
+and no `claude` (2026-12-24): the empty page and the failed first job it showed are fixed. The [Linux and Windows dependencies](developer/platforms.md) are listed: on Linux the core runs, the sandbox, key
+store and start at login are missing. Open: a first job to the end on a really new Mac or user account, and a real Claude job on Linux.
 
 ## P3 — Conditional proposals
 

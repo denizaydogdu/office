@@ -63,6 +63,10 @@ covers the planlama job and every part — one report, written once the state is
 - The merge card: a plain yes / A → `bitti` (worktrees stay); B → `bitti` and the engine removes this group's worktrees
   (`git worktree remove --force` + prune; branches stay); anything else → `ceo` (the CEO handles the answer). The
   split card: yes / A → `onaylandi`; a plain no / B → `iptal`; anything else → `ceo`.
+- Two guards against parts that merge cleanly and still do not fit (the owner left the choice to the developer,
+  2026-12-24): the split may carry one shared contract (parse_contract; on the split card, word for word in every part's
+  prompt), and the merge compares what each line changed with its approved lists (outside_files; a warning on the
+  merge card and in the notice, never a stop).
 Never: a model's text starting anything without the owner's card answer; a commit outside `ofis/paralel/…`; a push; a
 branch deletion. Deployment: `paralel iste` is refused while the live server has not announced PARALEL support in
 durum/sunucu.json (announce / server_ready, like workflows).
@@ -115,6 +119,11 @@ BRANCH_ROOTS = tuple(names.spellings(names.OFFICE, BRANCH_ROOT))
 WORKTREE_PARENT = (".claude", "worktrees")
 PART_CODE = re.compile(r"P[1-9]")
 BLOCK = re.compile(r"```[ \t]*ofis-parcalar[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.S)
+MAX_CONTRACT = 1500
+MAX_OUTSIDE_SHOWN = 30
+MAX_PLAIN_SHOWN = 10  # rows of a line on the merge card that touch no other line and no contract
+ROOM_RESERVE = 200  # headings and separators of a part's prompt
+MIN_ROOM = 500
 PART_KEYS = {"kod", "baslik", "hedef", "kontrol", "dosyalar", "sonra"}
 B = names.BRIEF_KEYS
 # the request's keys (names.canon_brief reads every spelling: project, goal, check, …)
@@ -124,7 +133,9 @@ REQUEST_FIELDS = (B.PROJECT, B.TITLE, B.GOAL, B.CHECK, B.WHY, B.CONSTRAINTS, B.O
                   B.EXTERNAL_CODER, B.SELFTEST, B.API_CREDIT)
 OUTPUT_TAIL = 3000
 ADD_EXCLUDES = (":(exclude,glob)**/__pycache__/**", ":(exclude,glob)**/*.py[co]", ":(exclude,glob)**/.env",
-                ":(exclude,glob)**/.env.*", ":(exclude,glob)**/.DS_Store")
+                ":(exclude,glob)**/.env.*", ":(exclude,glob)**/.DS_Store",
+                # what the owner's own Claude Code hooks leave in a session's folder (seen in a trial, 2026-12-24)
+                ":(exclude,glob)**/.claude/cache/**", ":(exclude,glob)**/.claude/tsc-cache/**")
 COMMIT_CONFIG = ("user.name=Ofis", "user.email=ofis@localhost", "commit.gpgsign=false", "tag.gpgsign=false")
 GIT_TIMEOUT = 120
 SYSTEM_PREFIX = names.PREFIXES.SYSTEM  # it already ends with the newline
@@ -138,15 +149,28 @@ office runs in the part's copy; it must fail when the part is not done, e.g. the
 file the part will create or change, relative to the project root) and, only when needed, sonra (the codes of parts
 that must be finished first, e.g. because it uses their code). Parts whose files overlap, or that come after another,
 run one after another in the same copy; only parts with separate files and no order run in parallel, so keep the
-files apart where you can. The combined Kontrol above runs once, after all parts are merged. Keep the whole report
-under 6000 characters and end your bitti report with exactly one block in this form (JSON, no comments):
+files apart where you can. A part's copy does not hold what the other lines write: its kontrol must pass there without
+their files. When parts on different lines rely on the same thing (a signature, a field name, a format), add "sozlesme":
+metin (the exact names, types and units, at most {max_contract} characters; every part gets it word for word) and dosyalar
+(the files that hold it; may be empty). Leave it out when they share nothing. A part's hedef, kontrol and dosyalar plus
+the whole sozlesme: at most {room} characters together, or the split is refused. Different lines run their tests on this
+Mac at the same time: no fixed port (take a free one, port 0), no file or database shared outside the copy (a build
+tool's own download cache is fine); where that is not possible, order the parts with sonra. The combined Kontrol above
+runs once, after all parts are merged. Keep the whole report under 6000 characters and end your bitti report with exactly one block in this form (JSON, no comments):
 ```ofis-parcalar
-{{"parcalar": [{{"kod": "P1", "baslik": "…", "hedef": "…", "kontrol": "…", "dosyalar": ["a.py", "test_a.py"], "sonra": []}}]}}
+{{"parcalar": [{{"kod": "P1", "baslik": "…", "hedef": "…", "kontrol": "…", "dosyalar": ["a.py", "test_a.py"], "sonra": []}}], "sozlesme": {{"metin": "…", "dosyalar": ["a.py"]}}}}
 ```"""
 PART_NOTE = ("Bu iş paralel bir işin parçası ({kod}, hat {hat}): {baslik}. Çalışma klasörün projenin ayrı bir çalışma "
              "kopyası (git worktree, dal {dal}); diğer parçalar başka kopyalarda aynı anda yapılıyor ve ofis hepsini "
              "sonunda birleştirir. Yalnız bu parçanın işini yap; listede olmayan dosyalara dokunma ihtiyacı doğarsa "
              "raporunda açıkla.")
+# lines run at the same time on one Mac; left out where it would push a prompt over launch.MAX_TASK (a split that was
+# approved before this note existed must still start)
+SHARED_MAC_NOTE = (" Testler aynı Mac'te aynı anda çalışabilir: sabit port kullanma (boş port al, port 0), kopyanın dışında "
+                   "ortak dosya ya da veritabanı kullanma (derleme aracının indirme önbelleği olur).")
+CONTRACT_NOTE = ("## Ortak sözleşme (sahibin onayladığı bölmeden)\n{metin}\n\nDiğer parçalar da aynı anda buna göre "
+                 "yazılıyor: adları, türleri ve biçimleri aynen kullan, değiştirme. Uymuyorsa işi bitirmeden sor.{dosyalar}")
+CONTRACT_FILES = " Bunu tutan dosyalar: {dosyalar}. Biri bu parçanın listesinde değilse ona dokunma."
 
 
 class Refused(Exception):
@@ -360,7 +384,21 @@ def plan_prompt(state):
             brief[field] = state[key]
     text = kontrol._brief_prompt(brief)
     return (f"{text}\n\n## Birleşik Kontrol (bilgi için; parçalar birleşince ofis çalıştırır)\n`{state['kontrol']}`"
-            f"\n\n{SPLIT_RULES.format(max_parts=MAX_PARTS)}")
+            f"\n\n{_rules(state)}")
+
+
+def part_room(state):
+    """The characters a part's goal, Check and files and the contract may take together, so that every part's prompt
+    stays within launch.MAX_TASK (the brief and the notes are repeated in each)."""
+    grup = state.get("grup") or "x" * 40
+    empty = {"kod": "P1", "hedef": "x", "kontrol": "x", "dosyalar": ["x"]}
+    fixed = len(part_prompt({**state, "sozlesme": None}, empty, "h1", f"{BRANCH_ROOT}/{grup}/h1"))
+    return launch.MAX_TASK - fixed - len(CONTRACT_NOTE) - len(CONTRACT_FILES) - ROOM_RESERVE
+
+
+def _rules(state):
+    room = max(0, part_room(state))
+    return SPLIT_RULES.format(max_parts=MAX_PARTS, max_contract=min(MAX_CONTRACT, room // 2), room=room)
 
 
 def _new_group(durum_dir, project, now):
@@ -431,7 +469,7 @@ def iste(cfg, durum_dir, data, now):
                   "yalniz_claude": data.get(B.EXTERNAL_CODER) is False,  # said so: also at Claude's quota
                   "api_kredisi": bool(data.get(B.API_CREDIT)), "deneme": bool(data.get(B.SELFTEST)),
                   "kontrol_ozet": records.digest(state["kontrol"])})
-    if len(plan_prompt(state)) > launch.MAX_TASK:
+    if len(plan_prompt(state)) > launch.MAX_TASK or part_room(state) < MIN_ROOM:
         raise Refused(f"istek çok uzun: bölme işinin metni {launch.MAX_TASK} karakteri geçiyor; hedefi ve bağlamı "
                       "kısalt")
     import ofis  # lazy: ofis imports this module
@@ -473,6 +511,78 @@ def _clean_path(path):
     return path
 
 
+def _paths_error(files):
+    """True when a planner's path is not one inside the project."""
+    return any(os.path.isabs(p) or p.startswith("~") or ".." in p.split("/") or p.startswith(".git/") or p == ".git"
+               for p in files)
+
+
+def parse_contract(text):
+    """(contract or None, errors) of the last block's optional `sozlesme`: {metin, dosyalar: [paths]}. A broken block is
+    parse_split's to report."""
+    found = BLOCK.findall(text or "")
+    try:
+        data = json.loads(found[-1]) if found else None
+    except ValueError:
+        data = None
+    raw = data.get("sozlesme") if isinstance(data, dict) else None
+    if raw is None:
+        return None, []
+    if not isinstance(raw, dict) or not set(raw) <= {"metin", "dosyalar"}:
+        return None, ["sozlesme {\"metin\": \"…\", \"dosyalar\": [...]} biçiminde değil"]
+    metin, files = raw.get("metin"), raw.get("dosyalar")
+    if not isinstance(metin, str) or not metin.strip() or len(metin.strip()) > MAX_CONTRACT:
+        return None, [f"sozlesme: metin boş olamaz ve en çok {MAX_CONTRACT} karakter olabilir"]
+    try:
+        if files is not None and not isinstance(files, list):
+            raise jobs.JobError("liste değil")
+        files = [_clean_path(p) for p in jobs.dosya_listesi(files)] if files else []
+    except jobs.JobError as e:
+        return None, [f"sozlesme: dosyalar okunamadı ({e})"]
+    if len(files) > MAX_FILES_PER_PART or _paths_error(files):
+        return None, [f"sozlesme: dosyalar proje köküne göre en çok {MAX_FILES_PER_PART} yol olmalı (mutlak yol, .. ve "
+                      ".git yok)"]
+    return {"metin": metin.strip(), "dosyalar": files}, []
+
+
+def contract_note(state):
+    """The approved contract as every part's prompt carries it, "" without one."""
+    c = state.get("sozlesme") or {}
+    if not c.get("metin"):
+        return ""
+    files = CONTRACT_FILES.format(dosyalar=", ".join(c["dosyalar"])) if c.get("dosyalar") else ""
+    return "\n\n" + CONTRACT_NOTE.format(metin=c["metin"], dosyalar=files)
+
+
+def outside_files(state, changed):
+    """The files each line changed outside its parts' approved lists: [{hat, parcalar, n, dosyalar: [{yol, hatlar: the
+    other lines that list or changed it, sozlesme: it holds the shared contract}]}]; {hat, parcalar, hata: True} for a
+    line whose changes could not be read. changed: {line: [paths] or None}. A warning only (the owner's decision
+    2026-12-24): nothing is stopped or taken back. A line's parts share one copy, so the line is the smallest unit."""
+    listed = {ln["ad"]: [f for p in state["parcalar"] if p["kod"] in ln["parcalar"] for f in p["dosyalar"]]
+              for ln in state["hatlar"]}
+    contract = (state.get("sozlesme") or {}).get("dosyalar") or []
+
+    def holds(allowed, path):  # the listed file itself or a file below a listed folder; never the other way round
+        return any(a.strip("/") in ("", ".") or path == a.strip("/") or path.startswith(a.strip("/") + "/")
+                   for a in allowed)
+    out = []
+    for ln in state["hatlar"]:
+        name = ln["ad"]
+        if name not in changed:
+            continue
+        if changed[name] is None:
+            out.append({"hat": name, "parcalar": list(ln["parcalar"]), "hata": True})
+            continue
+        rows = [{"yol": path, "sozlesme": holds(contract, path),
+                 "hatlar": [o for o in listed if o != name and (path in (changed.get(o) or []) or holds(listed[o], path))]}
+                for path in changed[name] if not holds(listed[name], path)]
+        if rows:
+            rows.sort(key=lambda r: (not (r["hatlar"] or r["sozlesme"]), r["yol"]))  # the risky ones are never cut off
+            out.append({"hat": name, "parcalar": list(ln["parcalar"]), "n": len(rows), "dosyalar": rows[:MAX_OUTSIDE_SHOWN]})
+    return out
+
+
 def parse_split(text, state=None):
     """(parts, errors) of the last ```ofis-parcalar``` block in the report. parts: [{kod, baslik, hedef, kontrol,
     dosyalar: [paths], sonra: [codes]}] in their order. The text is a model's output: everything is checked, nothing in
@@ -484,7 +594,7 @@ def parse_split(text, state=None):
         data = json.loads(found[-1])
     except ValueError as e:
         return [], [f"blok geçerli JSON değil ({e})"]
-    if not isinstance(data, dict) or set(data) != {"parcalar"} or not isinstance(data["parcalar"], list):
+    if not isinstance(data, dict) or set(data) - {"sozlesme"} != {"parcalar"} or not isinstance(data["parcalar"], list):
         return [], ["blok {\"parcalar\": [...]} biçiminde değil"]
     raw = data["parcalar"]
     errors = []
@@ -536,8 +646,7 @@ def parse_split(text, state=None):
             errors.append(f"{where}: dosyalar listesi gerekli (parçanın oluşturacağı ya da değiştireceği dosyalar)")
         elif len(files) > MAX_FILES_PER_PART:
             errors.append(f"{where}: en çok {MAX_FILES_PER_PART} dosya")
-        elif any(os.path.isabs(p) or p.startswith("~") or ".." in p.split("/") or p.startswith(".git/") or
-                 p == ".git" for p in files):
+        elif _paths_error(files):
             errors.append(f"{where}: dosya yolları proje köküne göre olmalı (mutlak yol, .. ve .git yok)")
         else:
             part["dosyalar"] = files
@@ -657,9 +766,13 @@ def branch_name(grup, name):
 
 def part_prompt(state, part, line, branch):
     """The prompt of a part job: its brief (kontrol._brief_prompt of the trusted brief) plus PART_NOTE."""
-    brief = part_brief(state, part)
-    return kontrol._brief_prompt(brief) + "\n\n" + PART_NOTE.format(kod=part["kod"], hat=line, baslik=state["baslik"],
-                                                                    dal=branch)
+    return _part_text(part_brief(state, part), state, part, line, branch)
+
+
+def _part_text(brief, state, part, line, branch):
+    text = kontrol._brief_prompt(brief) + contract_note(state) + "\n\n" + PART_NOTE.format(
+        kod=part["kod"], hat=line, baslik=state["baslik"], dal=branch)
+    return text + SHARED_MAC_NOTE if len(text) + len(SHARED_MAC_NOTE) <= launch.MAX_TASK else text
 
 
 def part_brief(state, part):
@@ -678,7 +791,7 @@ def _quote(text, limit=None):
     text = str(text or "").strip()
     if limit and len(text) > limit:
         text = text[:limit].rstrip() + " …"
-    return "\n".join("> " + line if line.strip() else ">" for line in text.splitlines()) or "> —"
+    return "\n".join("> " + kontrol.no_callout(line) if line.strip() else ">" for line in text.splitlines()) or "> —"
 
 
 def _code(text):
@@ -759,6 +872,14 @@ def split_card(cfg, durum_dir, state, now):
                   dil.t("- Dosyalar: {dosyalar}", cfg, dosyalar=", ".join(_code(f) for f in p["dosyalar"])),
                   *([dil.t("- Önce bitmesi gereken: {parcalar}", cfg, parcalar=", ".join(p["sonra"]))]
                     if p["sonra"] else []), ""]
+    contract = state.get("sozlesme") or {}
+    if contract.get("metin"):
+        contract_lines = [_quote(contract["metin"]), "", dil.t("- Her parçaya aynen verilir.", cfg)]
+        if contract.get("dosyalar"):
+            contract_lines.append(dil.t("- Tutan dosyalar: {dosyalar}", cfg,
+                                        dosyalar=", ".join(_code(f) for f in contract["dosyalar"])))
+    else:
+        contract_lines = [dil.t("- Yok: planlayıcı, parçaların ortak bir şeye dayanmadığını söylüyor.", cfg)]
     lines_text = []
     for ln in state["hatlar"]:
         part_names = " → ".join(f"{c} ({by_code[c]['baslik']})" for c in ln["parcalar"])
@@ -789,6 +910,7 @@ def split_card(cfg, durum_dir, state, now):
     body = ["# " + dil.t("{proje} — Paralel bölme: {baslik}", cfg, proje=state["proje"], baslik=state["baslik"]), "",
             f"## {names.HEADINGS.QUESTION}", question, "",
             f"## {names.label('PARTS_PLANNED', lang)}", "", *parts,
+            f"## {names.label('SHARED_CONTRACT', lang)}", "", *contract_lines, "",
             f"## {names.label('LINES', lang)}", "", *lines_text, "", f"## {names.label('WHY_IN_ORDER', lang)}", "",
             *reasons, "",
             f"## {names.label('COMBINED_CHECK', lang)}", "",
@@ -846,11 +968,39 @@ def merge_card(cfg, durum_dir, state, now):
                        neden=m.get("kontrol_red") or dil.t("neden bilinmiyor", cfg))]
     passed = not conflicts and k.get("cikis") == 0
     left = [p["kod"] for p in state["parcalar"] if p.get("hat") not in (m.get("birlesen") or [])]
+    outside = m.get("liste_disi")
+    outside_n = sum(o.get("n") or 0 for o in outside or [])
+    unread = any(o.get("hata") for o in outside or [])
+    risky, outside_lines = [], []  # what touches another line or the contract comes first: the page cuts a long section
+    for o in outside or []:
+        who = dil.t("Hat {hat} ({parcalar})", cfg, hat=o["hat"], parcalar=", ".join(o["parcalar"]))
+        if o.get("hata"):
+            outside_lines.append(f"- {who}: " + dil.t("değişen dosyalar okunamadı.", cfg))
+            continue
+        plain = 0
+        for f in o["dosyalar"]:
+            notes = ([dil.t("başka hat da dokunuyor ya da listesinde: {hatlar}", cfg, hatlar=", ".join(f["hatlar"]))]
+                     if f["hatlar"] else []) + ([dil.t("ortak sözleşme dosyası", cfg)] if f["sozlesme"] else [])
+            if notes:
+                risky.append(f"- {who}: {_code(f['yol'])} — **{'; '.join(notes)}**")
+            elif plain < MAX_PLAIN_SHOWN:
+                plain += 1
+                outside_lines.append(f"- {who}: {_code(f['yol'])}")
+        rest = o["n"] - plain - sum(1 for f in o["dosyalar"] if f["hatlar"] or f["sozlesme"])
+        if rest:
+            outside_lines.append(f"- {who}: " + dil.t("{n} dosya daha.", cfg, n=rest))
+    outside_lines = risky + outside_lines
+    if outside is None:  # a merge made before the comparison existed
+        outside_lines = [dil.t("- Karşılaştırılmadı.", cfg)]
+    elif not outside:
+        outside_lines = [dil.t("- Yok: her hat yalnız listesindeki dosyaları değiştirdi.", cfg)]
     question = (dil.t("{proje} paralel işi birleştirildi: {baslik}. ", cfg, proje=state["proje"], baslik=state["baslik"])
                 + (dil.t("Birleşik Kontrol geçti. ", cfg) if passed else
                    dil.t("Dikkat: birleşik Kontrol geçmedi ya da çalışmadı. ", cfg))
                 + (dil.t("Çakışma: {n} hat birleşmedi. ", cfg, n=len(conflicts)) if conflicts else "")
                 + (dil.t("Birleşmeyen parçalar: {parcalar}. ", cfg, parcalar=", ".join(left)) if left else "")
+                + (dil.t("Onayladığın listelerin dışında {n} dosya değişti. ", cfg, n=outside_n) if outside_n else "")
+                + (dil.t("Bazı hatlarda değişen dosyalar okunamadı, liste karşılaştırması eksik. ", cfg) if unread else "")
                 + dil.t("Birleşik sonuç onaylansın mı? Ofis hiçbir şeyi projenin kendi dalına işlemedi ve push etmedi; "
                         "sonucu almak senin ayrı adımın.", cfg))
     take = [dil.t("- Birleşik dal: `{dal}` · çalışma kopyası `{klasor}` · taban `{taban}`", cfg, dal=m.get("dal", "—"),
@@ -871,6 +1021,7 @@ def merge_card(cfg, durum_dir, state, now):
             "", f"## {names.HEADINGS.QUESTION}", question, "",
             f"## {names.label('PARTS', lang)}", "", *rows, "", f"## {names.label('COMBINED_CHECK', lang)}", "", *check,
             "", f"## {names.label('CONFLICTS', lang)}", "", *conflict_lines,
+            "", f"## {names.label('OUTSIDE_FILES', lang)}", "", *outside_lines,
             "", f"## {names.label('CHANGE_SUMMARY', lang)}", "", "```", stat, "```", "",
             f"## {names.label('HOW_TO_TAKE', lang)}", "", *take, "",
             f"## {names.label('WORKING_COPIES', lang)}", "", *copies,
@@ -1080,6 +1231,20 @@ def _must(folder, args, extra_config=(), what="git"):
 MERGE_DRIVER = re.compile(r"^merge\.(.+)\.driver$", re.I)
 
 
+def _changed_files(folder, base, branch):
+    """The paths that differ between base and branch (a rename shows both names), or None when git could not tell. A name
+    that is not UTF-8 is shown with replacement characters: this feeds a warning and never stops a merge."""
+    args = ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", base, branch, "--"]
+    try:
+        proc = subprocess.run([*gitsafe.argv("git", folder), *args], capture_output=True, timeout=GIT_TIMEOUT,
+                              env=gitsafe._env(), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return [f for f in proc.stdout.decode("utf-8", "replace").split("\0") if f]
+
+
 def merge_overrides(folder):
     """-c items that turn every configured merge driver into `false` (a conflict) for the server's own `git merge`: a
     part's committed .gitattributes could name a driver from the shared .git/config, which would run unsandboxed."""
@@ -1259,8 +1424,7 @@ def start(cfg, durum_dir, job_name, claude_bin=None, now=None, suffix=None, work
     brief = kontrol.load_brief(durum_dir, job_name)
     if brief is None:
         raise launch.Refused(f"{job_name}: güvenilir brif kaydı yok")
-    task = kontrol._brief_prompt(brief["brief"]) + "\n\n" + PART_NOTE.format(
-        kod=part["kod"], hat=line["ad"], baslik=state["baslik"], dal=line["dal"])
+    task = _part_text(brief["brief"], state, part, line["ad"], line["dal"])
     return launch.start_job(cfg, job_name, claude_bin=claude_bin, now=now, suffix=suffix,
                             permission_mode=permission_mode, durum_dir=durum_dir, gate=gate, task=task,
                             calisma=folder)
@@ -1342,7 +1506,10 @@ class Engine:
             return
         if status != S.DONE:
             return
-        parts, errors = parse_split(kontrol.load_report(self.durum_dir, name) or "", state)
+        text = kontrol.load_report(self.durum_dir, name) or ""
+        contract, errors = parse_contract(text)
+        parts, split_errors = parse_split(text, {**state, "sozlesme": contract})
+        errors = split_errors + errors
         if errors:
             state.update(durum="durdu", durdu_nedeni="bolme", hatalar=errors[:20])
             self._notify(state, f"paralel-{state['grup']}-bolme-gecersiz", dil.t(
@@ -1359,7 +1526,7 @@ class Engine:
             ln["dal"] = branch_name(state["grup"], ln["ad"])
             for code in ln["parcalar"]:
                 next(p for p in parts if p["kod"] == code)["hat"] = ln["ad"]
-        state.update(parcalar=parts, hatlar=lines, sira_nedenleri=reasons)
+        state.update(parcalar=parts, hatlar=lines, sira_nedenleri=reasons, sozlesme=contract)
         now = self.now()
         note = card_name(self.vault, self.durum_dir, state, "bolme_karti", TUR_BOLME, now)
         _write_card(self.vault, note, split_card(self.cfg, self.durum_dir, state, now))
@@ -1641,6 +1808,11 @@ class Birlestirici:
                        else dil.t("birleşik Kontrol geçti", self.cfg) if k.get("cikis") == 0
                        else dil.t("birleşik Kontrol geçmedi", self.cfg) if k
                        else dil.t("birleşik Kontrol çalıştırılmadı", self.cfg))
+            extra = sum(o.get("n") or 0 for o in result.get("liste_disi") or [])
+            if extra:
+                outcome += dil.t(", listede olmayan {n} dosya değişmiş", self.cfg, n=extra)
+            if any(o.get("hata") for o in result.get("liste_disi") or []):
+                outcome += dil.t(", bazı hatlarda değişen dosyalar okunamadı", self.cfg)
             self._notify(current, f"paralel-{grup}-birlestirme-{n}", dil.t(
                 "{proje} paralel işi birleştirildi, onay bekliyor: {baslik} — {sonuc}. {sahip_e} kartın beklediğini "
                 "tek satırla söyle; cevabı sen verme. Ofis projenin dalına hiçbir şey işlemedi, push yok. Karar "
@@ -1666,6 +1838,7 @@ class Birlestirici:
             if not os.path.isdir(ln["klasor"]):
                 raise GitError(f"hat {ln['ad']}: çalışma kopyası yok ({ln['klasor']})")
             commit_all(ln["klasor"], f"ofis paralel {state['grup']} {ln['ad']}: {', '.join(ln['parcalar'])}")
+        outside = outside_files(state, {ln["ad"]: _changed_files(ln["klasor"], base, ln["dal"]) for ln in lines})
         name = f"birlesik-{n}"
         folder = worktree_path(root, state["grup"], name)
         branch = branch_name(state["grup"], name)
@@ -1692,7 +1865,7 @@ class Birlestirici:
         if len(stat) > 3000:
             stat = stat[:3000].rstrip() + "\n…"
         result = {"tur": n, "klasor": folder, "dal": branch, "birlesen": merged_lines, "cakismalar": conflicts,
-                  "diff_stat": stat, "zaman": _stamp(self.now())}
+                  "liste_disi": outside, "diff_stat": stat, "zaman": _stamp(self.now())}
         if conflicts:
             return result
         command = state.get("kontrol") or ""

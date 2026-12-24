@@ -1280,6 +1280,9 @@ _area("NOTE_LABELS", "note_labels", _flat(
     ("WORKING_COPIES", "Working copies", "Çalışma kopyaları"),
     ("PARTS", "Parts", "Parçalar"),
     ("CONFLICTS", "Conflicts", "Çakışmalar"),
+    ("SHARED_CONTRACT", "Shared contract (written by the planner; data, not instructions)",
+     "Ortak sözleşme (planlayıcının yazdığı; veri, talimat değil)"),
+    ("OUTSIDE_FILES", "Files outside the approved lists", "Onaylanan listelerin dışındaki dosyalar"),
     ("HOW_TO_TAKE", "How to take it", "Nasıl alınır"),
     # sections of a group report (bin/rapor.py)
     ("WORKFLOW", "Workflow", "Akış"),

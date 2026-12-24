@@ -157,7 +157,7 @@ class PostOfficeTest(unittest.TestCase):
         self.po.tick()
         [call] = [c["args"] for c in self.fake.calls()]
         self.assertEqual(call[:3], ["--bg", "--name", "ofis-ceo"])
-        self.assertEqual(call[3:5], ["--append-system-prompt", ceo.ceo_system_prompt("Selin")])
+        self.assertEqual(call[-3:-1], ["--append-system-prompt", ceo.ceo_system_prompt("Selin")])
         self.assertTrue(call[-1].startswith(names.PREFIXES.SYSTEM + ""))
         self.assertTrue(call[-1].endswith("\n> Tamam.\n(Selin'e Türkçe ve sade yaz.)"), call[-1])
 

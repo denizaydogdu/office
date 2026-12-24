@@ -101,6 +101,80 @@ class SplitTest(unittest.TestCase):
         lines, _ = paralel.lines_of(parts)
         self.assertEqual(lines[0]["parcalar"], ["P2", "P1"])
 
+    def test_a_contract_is_optional_and_checked(self):
+        parts = [part("P1", ["a.py"]), part("P2", ["b.py"])]
+
+        def text(contract):
+            return "```ofis-parcalar\n" + json.dumps({"parcalar": parts, "sozlesme": contract}) + "\n```"
+        self.assertEqual(paralel.parse_contract(block(parts)), (None, []))
+        good = text({"metin": " tutar_kurus: int ", "dosyalar": ["./a.py"]})
+        self.assertEqual(paralel.parse_contract(good), ({"metin": "tutar_kurus: int", "dosyalar": ["a.py"]}, []))
+        self.assertEqual([p["kod"] for p in paralel.parse_split(good)[0]], ["P1", "P2"])
+        self.assertEqual(paralel.parse_contract(text({"metin": "x"}))[0]["dosyalar"], [])
+        for bad in ("x", {"metin": ""}, {"metin": "x" * 1501}, {"metin": "x", "dosyalar": ["../a"]},
+                    {"metin": "x", "dosyalar": "a.py"}, {"metin": "x", "komut": "y"}, {"dosyalar": ["a.py"]}):
+            with self.subTest(bad=str(bad)[:40]):
+                contract, errors = paralel.parse_contract(text(bad))
+                self.assertIsNone(contract)
+                self.assertTrue(errors)
+
+    def test_outside_files_are_compared_per_line(self):
+        state = {"parcalar": [part("P1", ["a.py", "pkg"]), part("P2", ["b.py"]), part("P3", ["c.py"])],
+                 "hatlar": [{"ad": "h1", "parcalar": ["P1"]}, {"ad": "h2", "parcalar": ["P2"]},
+                            {"ad": "h3", "parcalar": ["P3"]}],
+                 "sozlesme": {"metin": "x", "dosyalar": ["tur.py"]}}
+        got = paralel.outside_files(state, {"h1": ["a.py", "pkg/x.py", "b.py", "pkgx.py", "tur.py"], "h2": ["b.py"],
+                                            "h3": None})
+        self.assertEqual([o["hat"] for o in got], ["h1", "h3"])
+        self.assertEqual([(f["yol"], f["hatlar"], f["sozlesme"]) for f in got[0]["dosyalar"]],
+                         [("b.py", ["h2"], False), ("tur.py", [], True), ("pkgx.py", [], False)])
+        self.assertTrue(got[1]["hata"])
+        many = paralel.outside_files(state, {"h2": [f"n{i:02}.py" for i in range(40)] + ["zz/tur.py", "tur.py"]})
+        self.assertEqual((many[0]["n"], len(many[0]["dosyalar"]), many[0]["dosyalar"][0]["yol"]), (42, 30, "tur.py"))
+
+    def test_a_split_that_uses_the_whole_room_still_fits(self):
+        st = {"grup": "alistirma-1224-120000", "baslik": "Üç modül", "hedef": "h" * 700, "kontrol": "pytest -q",
+              "kisitlar": "k" * 300, "neden": "n"}
+        room = paralel.part_room(st)
+        self.assertIn(f"at most {room} characters together", paralel.plan_prompt(st))
+        contract = {"metin": "m" * (room // 2 - 10), "dosyalar": ["ortak.py"]}
+        p = dict(part("P1", ["a.py"], check="pytest -q a.py"), hedef="")
+        p["hedef"] = "g" * (room - len(contract["metin"]) - len("ortak.py" + "a.py" + p["kontrol"]))
+        size = len(paralel.part_prompt({**st, "sozlesme": contract}, p, "h1", f"{paralel.BRANCH_ROOT}/{st['grup']}/h1"))
+        self.assertLessEqual(size, launch.MAX_TASK)
+        self.assertGreater(size, launch.MAX_TASK - 400)  # the number is not needlessly small
+
+    def test_parts_are_told_that_other_tests_run_at_the_same_time(self):
+        st = {"grup": "g", "baslik": "b", "hedef": "h", "kontrol": "pytest -q"}
+        self.assertIn("no fixed port", paralel.plan_prompt(st))
+        p, branch = part("P1", ["a.py"]), f"{paralel.BRANCH_ROOT}/g/h1"
+        text = paralel.part_prompt(st, p, "h1", branch)
+        self.assertIn(paralel.SHARED_MAC_NOTE, text)
+        # a split approved before the note existed: the note is dropped, the prompt still fits
+        full = dict(p, hedef=p["hedef"] + "g" * (launch.MAX_TASK - len(text) + 10))
+        text = paralel.part_prompt(st, full, "h1", branch)
+        self.assertNotIn(paralel.SHARED_MAC_NOTE, text)
+        self.assertLessEqual(len(text), launch.MAX_TASK)
+
+    def test_the_merge_card_puts_the_risky_files_first_in_both_languages(self):
+        def row(path, lines=()):
+            return {"yol": path, "hatlar": list(lines), "sozlesme": False}
+        st = {"grup": "g", "proje": "blog", "baslik": "b", "kontrol": "pytest -q", "parcalar": [], "hatlar": [],
+              "birlestirme": {"liste_disi": [
+                  {"hat": "h1", "parcalar": ["P1"], "n": 45, "dosyalar": [row(f"n{i}") for i in range(30)]},
+                  {"hat": "h2", "parcalar": ["P2"], "n": 1, "dosyalar": [row("a.py", ["h1"])]},
+                  {"hat": "h3", "parcalar": ["P3"], "hata": True}]}}
+        for lang, first, more, unread in (("tr", "başka hat da", "35 dosya daha", "liste karşılaştırması eksik"),
+                                          ("en", "another line also", "35 more files", "comparison is incomplete")):
+            cfg = names.canon_config({"vault_ofis": "/nonexistent", "dil": lang, "projects": {}})
+            text = paralel.merge_card(cfg, "/nonexistent", st, NOW)
+            self.assertLess(text.index("- Hat h2" if lang == "tr" else "- Line h2"), text.index("`n0`"))
+            for part_ in (first, more, unread):
+                self.assertIn(part_, text)
+        old = paralel.merge_card(names.canon_config({"vault_ofis": "/nonexistent", "projects": {}}), "/nonexistent",
+                                 {**st, "birlestirme": {}}, NOW)
+        self.assertIn("- Karşılaştırılmadı.", old)
+
     def test_config(self):
         self.assertEqual(paralel.ayarlar({}), {"acik": False, "projeler": [], "max_parca": 2})
         self.assertEqual(paralel.ayarlar({"paralel": {"acik": True, "projeler": ["a", "B!"], "max_parca": 9}}),
@@ -353,6 +427,7 @@ class FlowTest(Base):
         self.assertIn(f"{K.KIND}: {names.KIND.PARALLEL_MERGE}", text)
         self.assertIn("GEÇTİ", text)
         self.assertIn("Kontrol geçti (çıkış 0,", text)
+        self.assertIn("Yok: her hat yalnız listesindeki dosyaları değiştirdi.", text)
         cards = [d for d in office_state.pending_decisions(self.vault) if d["kind"] == names.KIND.PARALLEL_MERGE]
         self.assertTrue(any(e["title"] == "Değişiklik özeti" and "a.py" in e["text"] for e in cards[0]["evidence"]))
         self.assertIn(f"git merge --no-ff {paralel.BRANCH_ROOT}/{grup}/birlesik-1", text)
@@ -372,6 +447,39 @@ class FlowTest(Base):
         self.assertIn("— Üç modül (", report)
         self.assertIn(f"[[{jobs.stem(plan_job)}]]", report)
         self.assertEqual(sum(1 for t in self.ceo_queue() if f"Rapor: [[{grup}]]" in t), 1)
+
+    def test_the_contract_reaches_every_part_and_a_file_outside_the_list_is_on_the_merge_card(self):
+        out = self.request()
+        grup = out["grup"]
+        self.po.dispatch()
+        data = {"parcalar": [part("P1", ["a.py"]), part("P2", ["b.py"])],
+                "sozlesme": {"metin": "tutar_kurus: int, kuruş", "dosyalar": ["ortak.py"]}}
+        self.report(out["plan_isi"], "bitti", "```ofis-parcalar\n" + json.dumps(data) + "\n```")
+        self.po.dispatch()
+        split = self.card(self.state(grup)["bolme_karti"])
+        self.assertIn("> tutar_kurus: int, kuruş", split)
+        self.assertIn("Tutan dosyalar: `ortak.py`", split)
+        self.answer(self.state(grup)["bolme_karti"], "Onaylıyorum")
+        self.po.dispatch()
+        self.po.dispatch()
+        prompts = [c["args"][-1] for c in self.starts()[-2:]]
+        for text in prompts:
+            self.assertIn("tutar_kurus: int, kuruş", text)
+            self.assertIn("ortak.py", text)
+        job_of = {p["kod"]: p["is"] for p in self.state(grup)["parcalar"]}
+        self.finish(job_of["P1"], {"a.py": "P1\n", "ortak.py": "X = 2\n", "çok yeni.py": "1\n",
+                                    ".claude/tsc-cache/x/edited.log": "hook\n"})  # a hook's leftovers are not a change
+        self.finish(job_of["P2"], {"b.py": "P2\n"})
+        self.po.dispatch()
+        self.po.birlestirici.run_pending()
+        st = self.state(grup)
+        self.assertEqual(st["durum"], "birlestirme-karti")  # a warning, never a stop
+        self.assertEqual(st["birlestirme"]["cakismalar"], [])
+        self.assertEqual([f["yol"] for f in st["birlestirme"]["liste_disi"][0]["dosyalar"]], ["ortak.py", "çok yeni.py"])
+        merge = self.card(st["birlestirme_karti"])
+        self.assertIn("Onayladığın listelerin dışında 2 dosya değişti.", merge)
+        self.assertIn("- Hat h1 (P1): `ortak.py` — **ortak sözleşme dosyası**", merge)
+        self.assertTrue(any("listede olmayan 2 dosya değişmiş" in t for t in self.ceo_queue()))
 
     def test_a_conflict_is_recorded_and_the_kontrol_does_not_run(self):
         grup, _ = self.plan([part("P1", ["a.py"]), part("P2", ["b.py"])])

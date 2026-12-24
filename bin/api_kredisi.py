@@ -1165,6 +1165,7 @@ def ceo_baslat(cfg, durum_dir, n, cwd, oturum, mesaj, ek_sistem, oturum_kimligi=
     """Writes the CEO's request n and starts its detached runner. Returns the Popen. Raises Hata when the credit
     cannot take it (nothing started). The credit check and the reservation happen under the job lock (as a job run's
     start), so two starts never promise the same credit; the runner itself starts outside the lock."""
+    import launch  # imports this module
     s = ayarlar(cfg)
     if not isinstance(mesaj, str) or not mesaj.strip():
         raise Hata("boş mesaj")
@@ -1181,6 +1182,7 @@ def ceo_baslat(cfg, durum_dir, n, cwd, oturum, mesaj, ek_sistem, oturum_kimligi=
         cap = round(min(ceo_sinir(cfg), kalan(cfg, durum_dir, now)["kalan_tahmini_usd"]), 4)
         request = {"n": int(n), "tur": "ceo", "oturum": oturum, "cwd": cwd, "mesaj": mesaj,
                    "ek_sistem": ek_sistem, "oturum_kimligi": oturum_kimligi, "devam_kimligi": devam_kimligi,
+                   "hafif": True, "yasak_araclar": list(launch.CEO_DENY),
                    "azami_usd": cap, "olcum_once": before or 0.0, "usd_once": base_usd, "rezerv": rid,
                    "olusturuldu": f"{(now or datetime.now()):%Y-%m-%dT%H:%M:%S}"}
         if not _write_new_json(ceo_dosya(durum_dir, n, "istek.json"), request):

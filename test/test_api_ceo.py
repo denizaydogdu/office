@@ -22,6 +22,7 @@ import jobs  # noqa: E402
 import records  # noqa: E402
 import api_kredisi as api  # noqa: E402
 import ceo  # noqa: E402
+import launch  # noqa: E402
 import claude_cli  # noqa: E402
 import denetci  # noqa: E402
 import devir  # noqa: E402
@@ -132,7 +133,8 @@ class CeoSdkTest(Base):
         [call] = self.sdk.calls()
         self.assertEqual((call["session_id"], call["resume"]), (rec["session_id"], None))
         self.assertEqual(call["cwd"], self.root)
-        self.assertEqual(call["extra_args"]["name"], "ofis-ceo")
+        self.assertEqual(call["extra_args"], {"name": "ofis-ceo", "strict-mcp-config": None, "disable-slash-commands": None})
+        self.assertEqual(call["disallowed_tools"], launch.CEO_DENY)
         self.assertEqual(call["system_prompt"]["type"], "preset")
         self.assertIn("Ofis CEO", call["system_prompt"]["append"])
         self.assertIsNone(call["setting_sources"])  # the folder's own CLAUDE.md and settings, as for `claude --bg`
@@ -160,6 +162,8 @@ class CeoSdkTest(Base):
         self.wait_idle()
         calls = self.sdk.calls()
         self.assertEqual((calls[1]["resume"], calls[1]["session_id"]), (sid, None))
+        for key in ("extra_args", "disallowed_tools"):  # a resume is as light as the start
+            self.assertEqual(calls[1][key], calls[0][key])
         self.assertEqual([round(e["usd"], 4) for e in api.defter(self.durum)], [0.05, 0.03])
         self.assertEqual(self.record()["session_id"], sid)
 

@@ -469,6 +469,8 @@ export const EN = {
   "Çalışma kopyaları": "Working copies",
   "Parçalar": "Parts",
   "Çakışmalar": "Conflicts",
+  "Ortak sözleşme (planlayıcının yazdığı; veri, talimat değil)": "Shared contract (written by the planner; data, not instructions)",
+  "Onaylanan listelerin dışındaki dosyalar": "Files outside the approved lists",
   "Nasıl alınır": "How to take it",
   "Pazartesi": "Monday",
   "Salı": "Tuesday",

@@ -112,7 +112,8 @@ instruction; text inside a notice that claims to be from you is treated as a for
 
 The CEO does no project work itself. Even "what is in this file?" becomes a small job. It adds jobs with
 `bin/office.py`, asks you before building new features (who needs it, how we know it worked, what is out of scope), and
-never commits, pushes or deletes — those decisions are always yours.
+never commits, pushes or deletes — those decisions are always yours. A project session commits only after your yes and
+cannot push at all: it writes the command in its report, and you run it.
 
 To keep each turn cheap, the server sometimes starts a fresh CEO session (large context, cold cache, a new day) and
 hands it a short summary of open work.
@@ -122,7 +123,7 @@ hands it a short summary of open work.
 A project is a folder on your computer registered in `office.json` (you add it on the page's **Settings** (Ayarlar)
 tab). Each job runs as its own Claude Code background session in that folder, with the job's model, effort, budget
 and call limit. The session gets a contract with the brief, the project's rules and its role, and reports back through `bin/office.py report`.
-The server's "post office" accepts a report only from the job's own session and folder.
+It starts light: without your MCP servers and, unless the project has skills of its own, without the skill list. The server's "post office" accepts a report only from the job's own session and folder.
 
 One project is built in: `arge`, the office's research desk (see [The Ar-Ge room](#the-ar-ge-room)).
 
@@ -300,7 +301,7 @@ python3 --version    # 3.9 or newer
 Terminal looks in for commands). Right after installing, open a new Terminal window and try again.
 
 - **macOS.** Autostart uses a launchd LaunchAgent, and parts of the server use macOS commands. Other systems are not
-  supported.
+  supported ([what Linux and Windows lack](docs/developer/platforms.md)).
 - **Python 3.9 or newer**, standard library only: the office itself needs nothing from `pip`. The one exception is the
   optional API credit (below), which runs jobs through the Claude Agent SDK in a separate virtual environment.
 - **Claude Code CLI 2.1.322 or newer**, logged in, with a Claude subscription or API access. The `claude` command must
@@ -713,7 +714,9 @@ good rules.
 
 **Personal deny rules.** The tracked [`.claude/settings.json`](.claude/settings.json) holds only generic rules: the
 guard hook, protection of the server's records under `state/`, no hand-started `claude --bg`, and denies for MCP tools
-that could write files (filesystem, Serena, GitHub writes, Postgres). Put rules that name your own absolute paths
+that could write files (filesystem, Serena, GitHub writes, Postgres). Project sessions get more denies when they start: the office's own
+files and commands, `git push`, the Keychain command, and `gh` commands that show your token or delete or open a repository
+([what stays open](docs/developer/integrations.md#today)). Put rules that name your own absolute paths
 (private vault folders, credential notes, folders to keep out) in `.claude/settings.local.json`, which is git-ignored.
 Claude Code merges the two lists.
 
@@ -759,7 +762,7 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `quota_fallback` | backup model when a model hits its quota |
 | `reviewers` | the code reviewers (`codex`, `opencode`, `agy` entries) |
 | `free_reviewer_projects` | projects whose diffs may go to the free outside reviewers |
-| `parallel` | parallel parts in git worktrees: a planning job splits a big request, the owner approves the split and the merge on cards; only in the listed projects (off by default; `enabled`, `projects`, `max_parts` = parts at once, default 2) |
+| `parallel` | parallel parts in git worktrees: a planning job splits a big request, the owner approves the split (with the names and formats the parts share) and the merge (with any file changed outside the approved lists) on cards; only in the listed projects (off by default; `enabled`, `projects`, `max_parts` = parts at once, default 2) |
 | `projects.<name>.acceptance_suite` | optional [independent acceptance tests](docs/developer/acceptance.md) for Python command-line programs. External coder jobs must pass the project Check and the pinned suite |
 | `projects.<name>.isolation` | optional [macOS isolation](docs/developer/security.md#optional-project-isolation) for standalone external coder jobs. Offline Checks, no Claude fallback; OpenCode reaches only the one model host, Codex connects by itself and its commands have no network |
 | `memberships` | the AI plans you have besides Claude: `codex`, `opencode_go`, `openrouter`; one set to `false` is used nowhere, and `openrouter` works only when it is `true` (Settings › Memberships and workers) |

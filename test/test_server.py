@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "bin"))
 sys.path.insert(0, HERE)
 import fakes  # noqa: E402
 import ceo  # noqa: E402
+import launch  # noqa: E402
 import server  # noqa: E402
 import names  # noqa: E402
 
@@ -284,7 +285,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(resp.status, 202)
         self.assertEqual(json.loads(data), {"status": "delivered"})
         call = self.fake.calls()[0]
-        self.assertEqual(call["args"], ["--bg", "--name", "ofis-ceo", "--append-system-prompt",
+        self.assertEqual(call["args"], ["--bg", "--name", "ofis-ceo", *launch.ceo_light_flags(), "--append-system-prompt",
                                         ceo.ceo_system_prompt("Selin"),
                                         names.PREFIXES.CHAT + "merhaba\n(Selin'e Türkçe ve sade yaz.)"])
         self.assertEqual(os.path.realpath(call["cwd"]), self.root)

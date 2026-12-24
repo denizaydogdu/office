@@ -185,6 +185,19 @@ def _group_rest(sig):
                 os.kill(int(parts[0]), sig)
 
 
+def light_extra(req):
+    """The extra arguments of a light start (launch.light_options, the CEO's request); a request written before it runs
+    as before."""
+    if not req.get("hafif"):
+        return {}
+    extra = {"strict-mcp-config": None}
+    if req.get("mcp"):
+        extra["mcp-config"] = req["mcp"]
+    if not req.get("skiller"):
+        extra["disable-slash-commands"] = None
+    return extra
+
+
 def options_of(sdk, req, state, command):
     """ClaudeAgentOptions of the request: the same values a subscription session gets (launch.session_parts), plus the
     key command as apiKeyHelper (chosen by calistir BEFORE it cleans the environment of the test variables)."""
@@ -197,12 +210,7 @@ def options_of(sdk, req, state, command):
         extra["effort"] = req["effort"]
     if req.get("danisman"):
         extra["advisor"] = req["danisman"]
-    if req.get("hafif"):  # launch.light_options; a request written before it runs as before
-        extra["strict-mcp-config"] = None
-        if req.get("mcp"):
-            extra["mcp-config"] = req["mcp"]
-        if not req.get("skiller"):
-            extra["disable-slash-commands"] = None
+    extra.update(light_extra(req))
     kw = {"cwd": req["cwd"], "model": req.get("model") or None, "permission_mode": req.get("izin_modu") or None,
           "system_prompt": {"type": "preset", "preset": "claude_code", "append": req["ek_sistem"]},
           "disallowed_tools": list(req.get("yasak_araclar") or []),
@@ -457,7 +465,8 @@ def ceo_calistir(durum_dir, n, now=None):
               # the CEO's own folder settings load as for a background session (setting_sources None = all); the
               # key reaches the CLI only through apiKeyHelper
               "settings": helper_settings({}, command), "env": {"OFIS_OTURUMU": "1"},
-              "extra_args": {"name": req["oturum"]}, "can_use_tool": izin,
+              "disallowed_tools": list(req.get("yasak_araclar") or []),
+              "extra_args": {"name": req["oturum"], **light_extra(req)}, "can_use_tool": izin,
               "stderr": lambda line: state["stderr"].append(line),
               "max_budget_usd": float(req["azami_usd"])}
         if req.get("oturum_kimligi"):

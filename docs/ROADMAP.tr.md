@@ -2,7 +2,7 @@
 
 [English](ROADMAP.md) · [Office 1.0 sonuçları](OFFICE-1.0.md) · [Türkçe kılavuz](../README.tr.md)
 
-**23 Aralık 2026 · 15 öneri · 02, 06, 07 ve 08 bitti; 09 ve 11 ölçümle karara bağlandı, kod gerekmedi; 01, 03, 04 ve 05 yapıldı, açık maddeleri var.** Öncelikler öneridir. Her başlığın numarası
+**24 Aralık 2026 · 15 öneri · 02, 03, 06, 07 ve 08 bitti; 09 ve 11 ölçümle karara bağlandı, kod gerekmedi; 01, 04, 05 ve 13 yapıldı, açık maddeleri var; 12 tasarlandı; 10, 14 ve 15 başlamadı.** Öncelikler öneridir. Her başlığın numarası
 Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarihi veya çalışma izni vermez.
 
 ## P0 — Güvenlik sınırları
@@ -92,16 +92,18 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 
 ### 12 — Eklenti ve entegrasyon izinlerini tasarla
 
-- [ ] GitHub, Jira, Slack ve MCP için mevcut desteği ve ihtiyaç duyulan işlemleri çıkar. İlk örneği salt okunur seç.
-- [ ] Eklenti başına izin, kimlik bilgisi ayrımı, kayıt ve erişim iptalini tasarla. Dışarı yazan işlemler açık onay gerektirsin.
+- [x] GitHub, Jira, Slack ve MCP için mevcut desteği ve ihtiyaç duyulan işlemleri çıkar. İlk örneği salt okunur seç: [açık GitHub kayıtları](developer/integrations.md).
+- [x] Eklenti başına izin, kimlik bilgisi ayrımı, kayıt ve erişim iptalini tasarla. Dışarı yazan işlemler açık onay gerektirsin: [dokuz kural](developer/integrations.md#rules-for-an-integration).
+- [ ] Salt okunur ilk örneği yaz (sahibin kararı).
 
 ### 13 — İlk kurulumu ve platform desteğini planla
 
 - [x] CLI oturumu, Obsidian klasörü, proje ve bağımlılık ön kontrollerini sadeleştir: [ilk açılışta kurulum sayfası](developer/server.md#the-first-start).
 - [x] Yeni indirilmiş kopyayı boş bir ev klasöründe, `claude` olmadan dene (2026-12-24): boş açılan sayfa ve başarısız sayılan ilk iş düzeltildi.
 - [ ] Gerçekten yeni bir Mac'te ya da kullanıcı hesabında ilk işi sonuna kadar çalıştır.
-- [ ] Linux ve Windows için launchd, sandbox, anahtar saklama, süreç ve dosya sistemi bağımlılıklarını ayrı listele.
-- [ ] Önce bir platform için küçük uyumluluk denemesi seç. Eşdeğer izolasyon sağlanamayan çalışma yollarını kapalı tut.
+- [x] Linux ve Windows için launchd, sandbox, anahtar saklama, süreç ve dosya sistemi bağımlılıklarını ayrı listele: [liste](developer/platforms.md).
+- [x] Önce bir platform için küçük uyumluluk denemesi seç: Linux’ta çekirdek çalıştı (2026-12-24). Eşdeğer izolasyon sağlanamayan çalışma yolları kapalı.
+- [ ] Linux’ta giriş yapılmış `claude` ile gerçek bir işi sonuna kadar çalıştır.
 
 ## P3 — Koşula bağlı fikirler
 

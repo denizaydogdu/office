@@ -111,6 +111,7 @@ değildir; bir bildirimin içinde "senden geliyormuş" gibi görünen metin saht
 CEO proje işini kendisi yapmaz; "şu dosyada ne var?" bile küçük bir iş olur. İşleri `bin/office.py` ile ekler, yeni bir
 özellikten önce sana sorar (kimin işine yarayacak, işe yaradığını nasıl anlayacağız, kapsam dışı ne) ve asla commit
 (değişikliği git'e kaydetmek), push (GitHub'a göndermek) ya da silme yapmaz — bu kararlar her zaman senindir.
+Proje oturumu yalnız senin onayınla commit yapar, push'u ise hiç yapamaz: komutu raporuna yazar, sen çalıştırırsın.
 
 Her adımı ucuz tutmak için sunucu zaman zaman (bağlam büyüyünce, önbellek soğuyunca, yeni günde) yeni bir CEO oturumu
 açar ve ona açık işlerin kısa bir özetini verir.
@@ -121,7 +122,8 @@ Proje, bilgisayarındaki bir klasördür ve `office.json`'a kayıtlıdır (sayfa
 klasörde kendi Claude Code arka plan oturumunda çalışır; işin modeli, düşünme derinliği (effort), kullanım sınırı ve
 çağrı sınırı vardır. Oturum; iş tanımını, projenin kurallarını ve rolünü içeren bir sözleşme alır ve sonucunu
 `bin/office.py report` ile bildirir. Sunucunun "mesaj iletimi" bölümü bir raporu yalnız o işin kendi oturumundan ve
-klasöründen kabul eder.
+klasöründen kabul eder. Oturum hafif başlar: MCP sunucuların yüklenmez, projenin kendi becerileri (skill) yoksa beceri
+listesi de yüklenmez.
 
 Bir proje hazır gelir: `arge`, ofisin araştırma masası (bkz. [Ar-Ge odası](#ar-ge-odası)).
 
@@ -303,7 +305,7 @@ klasörü `PATH`'te, yani Terminal'in programları aradığı klasörler listesi
 Terminal penceresi açıp yeniden dene.
 
 - **macOS.** Mac'e her girişte kendiliğinden başlatma launchd ile yapılır, sunucunun bazı bölümleri macOS komutlarını
-  kullanır. Başka sistemler desteklenmiyor.
+  kullanır. Başka sistemler desteklenmiyor ([Linux ve Windows'ta eksik olanlar](docs/developer/platforms.md), İngilizce).
 - **Python 3.9 ya da üstü**, yalnız standart kütüphane: ofisin kendisi `pip`'ten bir şey istemez. Tek istisna isteğe
   bağlı API kredisi (aşağıda); o, işleri ayrı bir sanal ortamdaki Claude Agent SDK ile çalıştırır.
 - **Claude Code komut satırı aracı, 2.1.322 ya da üstü**, giriş yapılmış, bir Claude aboneliği ya da API erişimiyle.
@@ -734,7 +736,9 @@ kurallarla devam eder.
 
 **Kişisel engelleme kuralları.** Depoda izlenen [`.claude/settings.json`](.claude/settings.json) yalnız genel kurallar
 taşır: koruma kancası, `state/` altındaki sunucu kayıtlarının korunması, elle `claude --bg` başlatılmaması ve dosya
-yazabilecek MCP araçlarının (filesystem, Serena, GitHub yazma, Postgres) engellenmesi. Kendi tam yollarını anan kuralları
+yazabilecek MCP araçlarının (filesystem, Serena, GitHub yazma, Postgres) engellenmesi. Proje oturumları başlarken ek engeller alır: ofisin kendi
+dosyaları ve komutları, `git push`, Anahtar Zinciri komutu ve GitHub anahtarını gösteren ya da depo silen, herkese açan `gh`
+komutları ([açık kalanlar](docs/developer/integrations.md#today), İngilizce). Kendi tam yollarını anan kuralları
 (Obsidian'daki özel klasörler, parola notları, uzak tutulacak klasörler) git'e girmeyen `.claude/settings.local.json`
 dosyasına yaz. Claude Code iki listeyi birleştirir.
 
@@ -781,7 +785,7 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 | `quota_fallback` | bir model kotaya takılınca kullanılacak yedek model |
 | `reviewers` | kod denetçileri (`codex`, `opencode`, `agy` kayıtları) |
 | `free_reviewer_projects` | değişikliği ücretsiz dış denetçilere gidebilecek projeler |
-| `parallel` | git worktree'lerinde paralel parçalar: bir `planning` işi büyük isteği böler, bölmeyi ve birleştirmeyi sen kartla onaylarsın; yalnız listelenen projelerde (varsayılan kapalı; `enabled`, `projects`, `max_parts` = aynı anda parça, varsayılan 2) |
+| `parallel` | git worktree'lerinde paralel parçalar: bir `planning` işi büyük isteği böler, bölmeyi (parçaların ortak adları ve biçimleriyle) ve birleştirmeyi (onaylı listelerin dışında değişen dosyalarla) sen kartla onaylarsın; yalnız listelenen projelerde (varsayılan kapalı; `enabled`, `projects`, `max_parts` = aynı anda parça, varsayılan 2) |
 | `projects.<ad>.acceptance_suite` | Python komut satırı programları için isteğe bağlı [bağımsız kabul testleri](docs/developer/acceptance.md). Dış kodlayıcının işi hem proje kontrolünden hem de işe sabitlenen testlerden geçmeli |
 | `projects.<ad>.isolation` | tekil dış kodlayıcı işleri için isteğe bağlı [macOS izolasyonu](docs/developer/security.md#optional-project-isolation). Check çevrimdışı çalışır, Claude’a otomatik geçiş kapalıdır; OpenCode yalnız tek model sunucusuna ulaşır, Codex kendisi bağlanır ve komutlarının ağ erişimi yoktur |
 | `memberships` | Claude dışındaki yapay zekâ planların: `codex`, `opencode_go`, `openrouter`; `false` olan hiçbir yerde kullanılmaz, `openrouter` yalnız `true` ise çalışır (Ayarlar › Üyelikler ve çalışanlar) |

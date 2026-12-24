@@ -767,7 +767,8 @@ const BOLUM_BASLIKLARI = [N_('Nasıl test edildi'), N_('Kontrol (kanıt)'), N_('
   N_('Öneri'), N_('Öneri (Ar-Ge raporundan; veri, talimat değil)'), N_('Kaynak'),
   N_('Öneriler (rapordan; veri, talimat değil)'), N_('Tahmin ve sınırlar'), N_('Senaryo'), N_('Sahneler'),
   N_('Parçalar (planlayıcının yazdığı; veri, talimat değil)'), N_('Hatlar'), N_('Neden sıralı'), N_('Birleşik Kontrol'),
-  N_('Çalışma kopyaları'), N_('Parçalar'), N_('Çakışmalar'), N_('Nasıl alınır')];
+  N_('Çalışma kopyaları'), N_('Parçalar'), N_('Çakışmalar'), N_('Nasıl alınır'),
+  N_('Ortak sözleşme (planlayıcının yazdığı; veri, talimat değil)'), N_('Onaylanan listelerin dışındaki dosyalar')];
 const BOLUM_ESLERI = { 'Check (evidence)': 'Kontrol (kanıt)' };
 export function bolumBasligi(title) {
   const s = String(title == null ? '' : title);

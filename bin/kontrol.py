@@ -503,22 +503,34 @@ def working_folder(cfg, job):
 
 # --- the worker ---
 
+# what a server or a test says when its port is taken (Python, Node, Java, Spring Boot, Go, Docker)
+PORT_BUSY = re.compile(r"(?<!email )address already in use|EADDRINUSE|port \d+ (?:was|is) (?:already )?in use|"
+                       r"port (?:is|may) already (?:be )?in use|port is already allocated", re.IGNORECASE)
+
+
 def failed_message(stem, attempt, command, exit_code, output):
     """The message that tells a session its Check failed (FAILED_HEAD), in the office's language (office.json
-    `language`, bin/dil.py; Turkish by default). output: the cleaned end of the command's output (data)."""
+    `language`, bin/dil.py; Turkish by default). output: the cleaned end of the command's output (data).
+    A taken port gets one more line: it may be another session's test, not this job's code."""
+    busy = bool(PORT_BUSY.search(output or ""))
     if dil.kod() == "en":
+        hint = ("The output says a port was already in use: another program or session on this Mac may hold it. Make the "
+                "test take a free port (port 0) instead of a fixed one; do not stop programs you did not start.\n"
+                if busy else "")
         return (f"{FAILED_HEAD} {stem}\n"
                 f"The office ran this job's check and it failed (attempt {attempt}).\n"
                 f"Command: {' '.join(command.split())}\n"
                 f"Exit code: {exit_code}\n"
                 f"End of the output:\n{output or '(no output)'}\n\n"
-                f"Fix the cause, then report again with `{_REPORT_DONE}`.")
+                f"{hint}Fix the cause, then report again with `{_REPORT_DONE}`.")
+    hint = ("Çıktı bir portun dolu olduğunu söylüyor: bu Mac'te başka bir program ya da oturum kullanıyor olabilir. Test "
+            "sabit port yerine boş port alsın (port 0); senin başlatmadığın programları durdurma.\n" if busy else "")
     return (f"{FAILED_HEAD} {stem}\n"
             f"Ofis bu işin kontrolünü çalıştırdı ve geçmedi (deneme {attempt}).\n"
             f"Komut: {' '.join(command.split())}\n"
             f"Çıkış kodu: {exit_code}\n"
             f"Çıktının sonu:\n{output or '(çıktı yok)'}\n\n"
-            f"Nedeni düzelt, sonra yine `{_REPORT_DONE}` ile raporla.")
+            f"{hint}Nedeni düzelt, sonra yine `{_REPORT_DONE}` ile raporla.")
 
 
 class KontrolWorker:

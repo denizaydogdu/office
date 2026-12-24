@@ -54,6 +54,10 @@ told to say so in its reply. When the credit cannot take a message — or its ru
 session path above is used unchanged. An idle background CEO session is stopped first (as for a resume) so that the
 SDK run never runs beside it.
 
+Light start (2026-12-24): the CEO loads no skill list, none of the owner's MCP servers and none of launch.CEO_DENY, on
+every run on the credit and on a new session on the subscription. A resume on the subscription passes no options, as
+before: options there can make claude go on in a copy of the session (channel.py).
+
 Rate limit: a project session runs as the same OS user and could keep re-creating durum/ceo-yenile (or touching
 CLAUDE.md) to make the office start CEO sessions over and over. So neither forced reason is taken within
 ZORLA_ARALIK seconds of the last successful rotation with reason "elle" or "talimat"; the flag file is kept and a changed
@@ -72,6 +76,7 @@ import api_kredisi
 import claude_cli
 import devir
 import dil
+import launch
 import model_durum
 import names
 import sahip
@@ -180,6 +185,11 @@ def ceo_system_prompt(name, dil_kodu="tr"):
     )
 
 
+def start_args(name, language):
+    """The options of a new CEO session on the subscription: the light start, closed by the system text."""
+    return [*launch.ceo_light_flags(), "--append-system-prompt", ceo_system_prompt(name, language)]
+
+
 class CeoController(Channel):
     def __init__(self, cli, root, name, durum_dir, projects_dir, **kwargs):
         super().__init__(cli, root, name, durum_dir, projects_dir,
@@ -188,7 +198,7 @@ class CeoController(Channel):
                          unconfirmed_file=os.path.join(durum_dir, "ceo-unconfirmed.jsonl"),
                          sent_file=os.path.join(durum_dir, "ceo-sent.txt"),
                          allow_start=True, label="CEO", **kwargs)
-        self.start_args = ["--append-system-prompt", ceo_system_prompt(sahip.ad(), dil.kod())]  # refreshed at every start
+        self.start_args = start_args(sahip.ad(), dil.kod())  # refreshed at every start
         self.yenile_dosyasi = os.path.join(durum_dir, YENILE_DOSYASI)
         self.ayarlar = None     # callable -> ofis.json as it is now (App.current_config); None = no rotation
         self.devir_notu = None  # callable(neden, kuyruk, kimlik) -> the handoff block (bin/devir.py); None = no rotation
@@ -495,7 +505,7 @@ class CeoController(Channel):
         return super()._start(text)
 
     def _start(self, text):
-        self.start_args = ["--append-system-prompt", ceo_system_prompt(self.sahip_adi(), self.dil())]
+        self.start_args = start_args(self.sahip_adi(), self.dil())
         before = self._read_record()
         ozet = talimat_ozeti(self.root)  # read before the start: the new session reads this CLAUDE.md (or a newer one)
         try:

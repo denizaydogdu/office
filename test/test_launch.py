@@ -1,6 +1,7 @@
 """Tests for bin/launch.py. The real `claude` is never called; a fake script records its arguments."""
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -308,7 +309,7 @@ class LaunchTest(unittest.TestCase):
         files = [launch.OFIS_PY] + [f for f in launch.CMD_FILES if f != launch.OFIS_PY]
         full = expected[:4] + [f"Bash(python3 {f} {c}:*)" for f in files for c in launch.DENIED_COMMANDS] + \
             expected[-5:]
-        self.assertEqual(rules, full + launch.LIGHT_DENY + ["Skill"])
+        self.assertEqual(rules, full + launch.ACCOUNT_DENY + launch.PUSH_DENY + launch.LIGHT_DENY + ["Skill"])
         for rule in expected:
             self.assertIn(rule, rules)
         self.assertTrue(argv[i + 1 + len(rules)].startswith("--"), "the variadic list is closed by another option")
@@ -809,6 +810,41 @@ class EnglishNamesTest(LaunchTest):
         meta = {**launch.jobs.load(self.vault_ofis, job.name).meta, K.SESSION: "office-blog-1110-163005-ab12"}
         flags = launch.resume_flags(launch.jobs.load(self.vault_ofis, job.name)._replace(meta=meta), self.vault_ofis)
         self.assertIn("office-blog-1110-163005-ab12", flags[flags.index("--append-system-prompt") + 1])
+
+    def refused(self, command):
+        """Claude Code's matching of Bash rules: `x:*` is the prefix x as whole words, `*` stands for any text."""
+        for rule in launch.deny_rules(self.vault_ofis):
+            if not rule.startswith("Bash("):
+                continue
+            body = rule[5:-1]
+            if body.endswith(":*"):
+                if command == body[:-2] or command.startswith(body[:-2] + " "):
+                    return True
+            elif re.fullmatch(".*".join(re.escape(p) for p in body.split("*")), command, re.DOTALL):
+                return True
+        return False
+
+    def test_no_job_reaches_the_owners_github_account(self):
+        for command in ("gh auth token", "gh auth token --hostname github.com", "gh auth -h github.com token",
+                        "gh auth git-credential get", "gh auth status --show-token", "gh auth status -t",
+                        "gh auth status --hostname x -t", "gh repo create x --public --source . --push",
+                        "gh repo delete o/r --yes", "gh -R o/r repo delete", "gh repo edit --visibility public",
+                        "gh secret set X", "gh -R o/r secret set X", "gh ssh-key add k.pub"):
+            self.assertTrue(self.refused(command), command)
+        for command in ("gh api repos/o/r/issues", "gh issue list", "gh -R o/r issue list", "gh pr view 3",
+                        "gh auth status", "gh auth status --hostname my-team.ghe.com", "gh repo view"):
+            self.assertFalse(self.refused(command), command)
+
+    def test_no_job_pushes_not_even_after_a_yes(self):
+        for command in ("git push", "git push origin main", "git -C /x push", "git -C /x push origin main",
+                        "git -c a=b push", "git -C /x -c a=b push origin main", "git --git-dir=/x/.git push origin main",
+                        "git --git-dir=/x/.git push", "git --no-pager push", "git -P push origin main",
+                        "/usr/bin/git push origin main", "/usr/bin/git -C /x push", "git subtree push --prefix=a o b",
+                        "git send-pack o"):
+            self.assertTrue(self.refused(command), command)
+        for command in ("git status --short", "git log --oneline", "git --no-pager log", "git -C /x log", "git stash push",
+                        "git add a.py", "git commit -m 'Fix the push button'", "git diff", "git pull"):
+            self.assertFalse(self.refused(command), command)
 
     def test_the_deny_list_covers_both_command_files_and_every_spelling(self):
         import names

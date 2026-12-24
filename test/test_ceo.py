@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "bin"))
 sys.path.insert(0, HERE)
 import ceo  # noqa: E402
+import launch  # noqa: E402
 import claude_cli  # noqa: E402
 import fakes  # noqa: E402
 import names  # noqa: E402
@@ -55,12 +56,17 @@ class CeoTest(unittest.TestCase):
     def test_start_when_absent_records_full_id(self):
         self.assertEqual(self.ctl.deliver("[Sahip · ofis sayfası]\nmerhaba"), "delivered")
         calls = self.fake.calls()
-        self.assertEqual(calls[0]["args"], ["--bg", "--name", "ofis-ceo", "--append-system-prompt",
+        self.assertEqual(calls[0]["args"], ["--bg", "--name", "ofis-ceo", *launch.ceo_light_flags(), "--append-system-prompt",
                                             ceo.ceo_system_prompt("Selin"), R("[Sahip · ofis sayfası]\nmerhaba")])
         self.assertIn("Türkçe", ceo.ceo_system_prompt("Selin"))
         self.assertIn("Sen Selin'in Ofis CEO'susun", ceo.ceo_system_prompt("Selin"))  # the owner's name (sahip_adi)
         self.assertEqual(os.path.realpath(calls[0]["cwd"]), self.root)
         self.assertEqual(self.ctl.session_id(), NEW_SID)
+
+    def test_the_light_start_names_what_the_ceo_does_without(self):
+        self.assertEqual(launch.ceo_light_flags(), [
+            "--strict-mcp-config", "--disable-slash-commands", "--disallowedTools", "Workflow", "ScheduleWakeup",
+            "AskUserQuestion", "ListAgents", "ReportFindings", "Skill", "Agent"])
 
     def test_start_keeps_short_id_until_session_is_listed(self):
         self.fake.flag("no-agent-on-start")

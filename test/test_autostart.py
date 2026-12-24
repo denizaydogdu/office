@@ -80,6 +80,13 @@ class AutostartTest(unittest.TestCase):
         with open(self.plist, "rb") as f:
             return plistlib.load(f)
 
+    def test_install_writes_nothing_without_launchctl(self):
+        os.unlink(self.launchctl)
+        code, _out, err = self.run_main("install")
+        self.assertEqual(code, 1)
+        self.assertIn("nothing was written", err)
+        self.assertFalse(os.path.exists(self.agents) or os.path.exists(self.logs))
+
     def test_install_writes_the_plist_and_bootstraps_it(self):
         code, out, err = self.run_main("install")
         self.assertEqual(code, 0, err)
