@@ -127,7 +127,7 @@ def start_values():
             "sinirlar": ayarlar.sinirlar_ozet(example),
             "gizlilik": {field: list(privacy.get(key) or []) for field, key in ayarlar.GIZLILIK.items()},
             "ad_regex": ayarlar.AD.pattern, "ayrilmis": [*ayarlar.AYRILMIS, "arge"],
-            "macos": sys.platform == "darwin"}
+            "giriste": autostart.available()}
 
 
 # --- the answers ---

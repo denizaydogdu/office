@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start the office server at login (phase 6): a macOS LaunchAgent.
+"""Start the office server at login (phase 6): a macOS LaunchAgent, on Linux a systemd user service.
 
     python3 bin/autostart.py install [--dry-run]     # write ~/Library/LaunchAgents/local.office.server.plist, load it
     python3 bin/autostart.py uninstall [--dry-run]   # unload it and remove only our plist (the log stays)
@@ -25,6 +25,8 @@ Access (System Settings > Privacy & Security), see CLAUDE.md.
 Every message is English (a developer-facing terminal tool, whatever the office language). The server's start and
 vault error lines became English too (`office: starting`, `office: ERROR Obsidian`); a log written by an older server
 still reads (START_MARKERS, VAULT_ERRORS, PORT_LINE).
+On Linux the same commands write a systemd user service instead (bin/autostart_systemd.py), its log in
+~/.local/state/office.
 Standard library only (plistlib); every path and the launchctl binary can be overridden for tests.
 """
 import argparse
@@ -38,6 +40,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # also when run as `python3 -I` from elsewhere
+import autostart_systemd as systemd  # noqa: E402
 import names  # noqa: E402 — standard library only (bin/names.py)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,8 +50,11 @@ MARKER = names.AUTOSTART_MARKER  # in EnvironmentVariables: our own plist
 MARKERS = names.spellings(names.AUTOSTART, MARKER)  # either generation's marker counts as ours
 THROTTLE = 30  # seconds between restarts after a crash
 AGENTS_DIR = os.path.expanduser("~/Library/LaunchAgents")
-LOG_DIR = os.path.expanduser(names.AUTOSTART_LOG_DIR)
-LOG_DIRS = tuple(os.path.expanduser(d) for d in names.spellings(names.AUTOSTART, names.AUTOSTART_LOG_DIR))
+LINUX = sys.platform.startswith("linux")
+LAUNCHCTL = "/bin/launchctl"
+LOG_DIR = os.path.expanduser("~/.local/state/office" if LINUX else names.AUTOSTART_LOG_DIR)
+LOG_DIRS = (LOG_DIR,) if LINUX else \
+    tuple(os.path.expanduser(d) for d in names.spellings(names.AUTOSTART, names.AUTOSTART_LOG_DIR))
 LOG_NAME = "server.log"
 SYSTEM_PATH = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 START_MARKER = "office: starting"  # server.main prints it first: the log lines after the last one are the latest start
@@ -123,6 +129,19 @@ def is_ours(path, label=None):
     env = (data or {}).get("EnvironmentVariables")
     return bool(data) and data.get("Label") == (label or LABEL) and isinstance(env, dict) and \
         any(env.get(m) == "1" for m in MARKERS)
+
+
+def available():
+    """True when `install` can work here (the setup page offers the start at login only then)."""
+    return systemd.answers() if LINUX else os.path.exists(LAUNCHCTL)
+
+
+def installed(agents_dir=None):
+    """(True when our own entry is there, its file name): a file read, no command."""
+    if LINUX and agents_dir is None:
+        return systemd.installed(systemd.UNIT_DIR), systemd.UNIT
+    path = plist_path(agents_dir or AGENTS_DIR)
+    return os.path.lexists(path) and is_ours(path), os.path.basename(path)
 
 
 def _write_plist(path, data):
@@ -280,6 +299,11 @@ def status(paths, ctl, out):
         else:
             out.write(f"{prefix}Autostart: {target} belongs to another program.\n")
         _launchd_line(info, prefix, out)
+    return _log_status(paths, out)
+
+
+def _log_status(paths, out):
+    """What the log says about the latest start."""
     log_file = _log_file(paths)
     lines = latest_start(log_file)
     if lines is None:
@@ -320,16 +344,43 @@ def _launchd_line(info, prefix, out):
         out.write(f"{prefix}launchd: loaded, " + ", ".join(parts) + ".\n")
 
 
-def main(argv, agents_dir=None, log_dir=None, launchctl="/bin/launchctl", uid=None, which=shutil.which,
-         current_path=None, out=None, err=None, sleep=time.sleep):
+def _main_systemd(command, dry_run, systemctl, folder, logs, which, current_path, out, sleep):
+    if command == "status":
+        systemd.status(systemctl, folder, out)
+        return _log_status({"logs": logs}, out)
+    if command == "uninstall":
+        if systemd.uninstall(systemctl, folder, dry_run, out, Refused):
+            out.write(f"The running server was stopped; the log stays: {os.path.join(logs, LOG_NAME)}\n")
+        return 0
+    path_env, claude, codex = build_path(which, sys.executable, current_path)
+    log_file = os.path.join(logs, LOG_NAME)
+    env = {"PATH": path_env, "LANG": os.environ.get("LANG") or "C.UTF-8", MARKER: "1"}
+    try:
+        text = systemd.build_unit(sys.executable, os.path.join(ROOT, "bin", "server.py"), ROOT, log_file, env, THROTTLE)
+    except ValueError as e:
+        raise Refused(f"{e}; nothing was written") from e
+    systemd.install(systemctl, folder, text, logs, dry_run, out, Refused, sleep)
+    if not dry_run:
+        out.write(f"claude: {claude}\ncodex: {codex or 'none'}\nLog: {log_file}\nThe server starts by itself at login. "
+                  "To check: python3 bin/autostart.py status\n")
+    return 0
+
+
+def main(argv, agents_dir=None, log_dir=None, launchctl=LAUNCHCTL, uid=None, which=shutil.which,
+         current_path=None, out=None, err=None, sleep=time.sleep, systemctl=None, unit_dir=None):
     out, err = out or sys.stdout, err or sys.stderr
-    p = argparse.ArgumentParser(prog="autostart.py", description="Start the office server at login (macOS).")
+    p = argparse.ArgumentParser(prog="autostart.py", description="Start the office server at login (macOS, Linux).")
     p.add_argument("komut", choices=("install", "uninstall", "status"))
     p.add_argument("--dry-run", action="store_true", help="print what would be done; change nothing")
     args = p.parse_args(argv[1:])
     paths = {"agents": agents_dir or AGENTS_DIR, "logs": log_dir or LOG_DIR}
     ctl = Launchctl(launchctl, os.getuid() if uid is None else uid)
+    if systemctl is None and LINUX and launchctl == LAUNCHCTL:
+        systemctl = systemd.SYSTEMCTL  # also when it is missing: each command then says so, never launchd's words
     try:
+        if systemctl:
+            return _main_systemd(args.komut, args.dry_run, systemctl, unit_dir or systemd.UNIT_DIR, paths["logs"], which,
+                                 current_path, out, sleep)
         if args.komut == "install":
             return install(paths, ctl, which, sys.executable, current_path, args.dry_run, out, sleep)
         if args.komut == "uninstall":

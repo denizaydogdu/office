@@ -70,7 +70,7 @@ class SettingsTest(unittest.TestCase):
         self.assertIn(SESSION, command)
         self.assertIn("sinir_kancasi.py", command)
         self.assertTrue(command.endswith("|| true"))
-        self.assertEqual(json.loads(launch.bg_settings("bozuk ad")), {"worktree": {"bgIsolation": "none"}})
+        self.assertEqual(json.loads(launch.bg_settings("bozuk ad")), {"worktree": {"bgIsolation": "none"}, "enableArtifact": False})
 
     def test_the_hook_command_runs_in_a_shell(self):
         durum = tempfile.mkdtemp()

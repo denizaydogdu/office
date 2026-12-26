@@ -1073,6 +1073,29 @@ class RunTest(Base):
         self.assertTrue(any(c["args"][:3] == ["--bg", "--name", records.load(self.durum, name)[names.RECORD_KEYS.SESSION]]
                             for c in self.fake.calls()))
 
+    def test_a_removed_project_stops_the_job_without_asking_for_claude(self):
+        self.flag("golimit")
+        name = self.start()
+        self.wait(name)
+        project = records.load(self.durum, name)[names.RECORD_KEYS.PROJECT]
+        entry = self.po.cfg[names.CONFIG.PROJECTS].pop(project)
+        logged = []
+        self.po.log = logged.append
+        self.po.check_dis_kodlayici()
+        self.po.check_dis_kodlayici()
+        job = jobs.load(self.vault, name)
+        self.assertEqual(job.meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
+        self.assertIn("is not in the office.json registry", job.body)
+        self.assertNotIn("Claude ile sürer", job.body)  # no question whose yes could not be carried out
+        self.assertEqual(len([line for line in logged if "Claude takeover not possible" in line]), 1)
+        self.assertFalse([line for line in logged if "failed" in line])
+        self.assertFalse([c for c in self.fake.calls() if c["args"][:1] == ["--bg"]])
+        self.po.cfg[names.CONFIG.PROJECTS][project] = entry  # added again: the owner's resume works
+        self.cli("devam", name)
+        self.po.check_dis_kodlayici()
+        self.assertEqual(jobs.load(self.vault, name).meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
+        self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.EXTERNAL_STATE], dis.SORULDU)
+
     def test_go_limit_waits_for_the_owner_then_goes_to_claude_under_the_same_session(self):
         self.flag("golimit")
         name = self.start()

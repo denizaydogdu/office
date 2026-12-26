@@ -655,6 +655,13 @@ class LaunchTest(unittest.TestCase):
         self.launch("blog", "x")  # the real start carries them too, before the prompt
         self.assertLess(self.argv().index("--strict-mcp-config"), self.argv().index("--append-system-prompt"))
 
+    def test_a_job_session_cannot_publish_a_page(self):
+        flags = launch.session_flags("blog", "ofis-blog-x")
+        self.assertIs(json.loads(flags[flags.index("--settings") + 1])["enableArtifact"], False)
+        for tool in ("Artifact", "mcp__claude-artifacts", "RemoteTrigger"):
+            self.assertIn(tool, flags)
+            self.assertIn(tool, launch.CEO_DENY)
+
     def test_a_projects_own_skills_keep_the_list(self):
         durum = os.path.join(self.tmp.name, "durum")
         for own in (True, False):  # the start and the resume decide from the same registered folder

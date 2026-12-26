@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "bin"))
@@ -105,7 +106,8 @@ class Clock:
 
 
 def make(run=None, clock=None, which=which_all, **kw):
-    return sistem.Sistem(run=run or FakeRun(), now=clock or Clock(), which=which, own_pid=OWN_PID, **kw)
+    return sistem.Sistem(**{"run": run or FakeRun(), "now": clock or Clock(), "which": which, "own_pid": OWN_PID,
+                            "linux": False, **kw})
 
 
 class ParseTest(unittest.TestCase):
@@ -315,6 +317,37 @@ class StatusTest(unittest.TestCase):
         gate.set()
         t.join(5)
         self.assertFalse(t.is_alive())
+
+
+class LinuxTest(unittest.TestCase):
+    FILES = {"/proc/loadavg": "0.85 0.60 0.29 1/263 127\n", "/proc/uptime": "5646.00 21836.63\n",
+             "/proc/meminfo": "MemTotal:        8113628 kB\nMemFree:         5213880 kB\nMemAvailable:    6084221 kB\n"}
+
+    def test_the_numbers_come_from_proc_without_a_macos_command(self):
+        run, clock = FakeRun(), Clock()
+        with mock.patch.object(sistem, "linux_pil", return_value=None), mock.patch.object(sistem.os, "cpu_count", return_value=4):
+            out = make(run, clock, linux=True, read=lambda p: self.FILES.get(p, "")).durum()
+        self.assertEqual(out["cpu"], {"cekirdek": 4, "yuk": [0.85, 0.60, 0.29], "yuk_orani": 0.21})
+        self.assertEqual(out["bellek"], {"toplam_gb": 7.7, "kullanilan_gb": 1.9, "yuzde": 25, "baski": None, "bos_yuzde": 75})
+        self.assertEqual((out["acik_kalma_sn"], out["seviye"], out["pil"]), (5646, "yesil", None))
+        self.assertTrue(out["disk"] and out["gruplar"])
+        self.assertLessEqual({os.path.basename(c[0][0]) for c in run.calls}, {"df", "ps", "docker"})
+
+    def test_unreadable_files_leave_their_part_empty(self):
+        out = make(linux=True, read=lambda p: "").durum()
+        self.assertIsNone(out["cpu"]["yuk"])
+        self.assertIsNone(out["bellek"]["toplam_gb"])
+        self.assertIsNone(out["acik_kalma_sn"])
+
+    def test_the_battery(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(sistem.linux_pil(folder=d))
+            for name, files in {"AC": {"online": "0"}, "BAT1": {"capacity": "81\n", "status": "Discharging\n"}}.items():
+                os.mkdir(os.path.join(d, name))
+                for f, text in files.items():
+                    with open(os.path.join(d, name, f), "w") as out:
+                        out.write(text)
+            self.assertEqual(sistem.linux_pil(folder=d), {"yuzde": 81, "durum": "pilde", "kaynak": "pil"})
 
 
 class SuggestionTest(unittest.TestCase):

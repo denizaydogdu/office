@@ -7,8 +7,8 @@ design (2026-12-24): only the parts under "Today" exist.
 
 | Who | Outside access |
 |---|---|
-| The CEO | None of the owner's MCP servers (`launch.CEO_DENY`, `--strict-mcp-config`) |
-| A job session | None of the owner's MCP servers. Bash still reaches the network with the owner's own logins (`gh`, `git`, `curl`) |
+| The CEO | None of the owner's MCP servers, no claude.ai pages or cloud agents (`launch.CEO_DENY`, `--strict-mcp-config`) |
+| A job session | None of the owner's MCP servers, no claude.ai pages or cloud agents (`launch.LIGHT_DENY`). Bash still reaches the network with the owner's own logins (`gh`, `git`, `curl`) |
 | The research project | The same, plus the owner's `fetch` page reader when it needs no key or argument |
 | An external coder | `gh`, `git push` and network commands refused, credential folders hidden ([security](security.md)) |
 | Outside reviewers, the referee and the managers | Read-only tools, no MCP servers, no plugins |

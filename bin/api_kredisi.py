@@ -557,7 +557,7 @@ def _sinyal(pid, sig):
 
 def _is_runner(pid):
     try:
-        out = subprocess.run(["ps", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
+        out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
                              timeout=10).stdout
     except (OSError, subprocess.SubprocessError, ValueError):
         return True  # cannot tell: a live process keeps its reservation
@@ -685,17 +685,24 @@ def _alive(pid):
     return True
 
 
+def _names_job(command, job_name):
+    """True when the command line is a runner's of exactly this job: jobs added in the same second are called X and X-2,
+    so a part of the name is not enough."""
+    return re.search(rf"sdk_kosucu\.py calistir .* {re.escape(jobs.stem(job_name))}(?:\.md)? \d+$",
+                     command.strip()) is not None
+
+
 def runner_alive(pid, job_name):
     """The run's runner is still going (its pid alive and its command line names this job: a reused pid never
     counts)."""
     if not _alive(pid):
         return False
     try:
-        out = subprocess.run(["ps", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
+        out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
                              timeout=10).stdout
     except (OSError, subprocess.SubprocessError, ValueError):
         return True  # cannot tell: never treat a live process as gone
-    return "sdk_kosucu.py" in out and jobs.stem(job_name) in out
+    return _names_job(out, job_name)
 
 
 def calisiyor_mu(durum_dir, job_name):
@@ -862,7 +869,7 @@ def geri_al(proc, wait=5):
 def _ps_rows():
     """[(pid, pgid, command)] of every process, or None when ps cannot be read."""
     try:
-        out = subprocess.run(["ps", "-axo", "pid=,pgid=,command="], capture_output=True, text=True,
+        out = subprocess.run(["ps", "-ww", "-axo", "pid=,pgid=,command="], capture_output=True, text=True,
                              timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return None
@@ -877,9 +884,7 @@ def _ps_rows():
 def kosucular(job_name):
     """The pids of the live runners whose command line names this job (whatever the record says). [] when ps cannot
     be read (the record's own check stays)."""
-    stem = jobs.stem(job_name)
-    return [pid for pid, _, cmd in _ps_rows() or []
-            if "sdk_kosucu.py" in cmd and " calistir " in cmd and f" {stem}" in cmd and pid != os.getpid()]
+    return [pid for pid, _, cmd in _ps_rows() or [] if _names_job(cmd, job_name) and pid != os.getpid()]
 
 
 def yetimleri_durdur(pid):
@@ -1207,7 +1212,7 @@ def ceo_runner_alive(pid, n):
     if not _alive(pid):
         return False
     try:
-        out = subprocess.run(["ps", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
+        out = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
                              timeout=10).stdout
     except (OSError, subprocess.SubprocessError, ValueError):
         return True  # cannot tell: never treat a live process as gone

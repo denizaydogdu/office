@@ -1916,7 +1916,7 @@ export const EN = {
   "Önerilen değerler hazır; emin değilsen olduğu gibi bırak.": "The suggested values are filled in; leave them if you are not sure.",
   "Hazır": "Ready",
   "Seçtiklerin bunlar. Başlat deyince ayarlar kaydedilir ve ofis açılır.": "These are your choices. Starting saves them and opens the office.",
-  "Mac'i her açtığımda ofis kendiliğinden başlasın": "Start the office by itself whenever I log in to this Mac",
+  "Bilgisayarı her açtığımda ofis kendiliğinden başlasın": "Start the office by itself whenever I log in to this computer",
   "Geri": "Back",
   "Arka plandaki oturumlar izin sorusunu cevaplayamaz; gözetimsiz çalışma için README'deki izin adımına da bak.": "Background sessions cannot answer a permission question; for unattended work also see the permission step in the README.",
 };

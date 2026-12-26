@@ -45,7 +45,7 @@ function ilkDegerler() {
     notlar: bas.notlar, arge: bas.arge,
     projeler: bas.adaylar.map((p) => ({ ...p, sec: false, dis: false, ucretsiz: false })),
     sinirlar: Object.fromEntries(Object.entries(bas.sinirlar).map(([k, x]) => [k, x.deger])),
-    gizlilik: bas.gizlilik, otomatik: !!bas.macos };
+    gizlilik: bas.gizlilik, otomatik: !!bas.giriste };
 }
 
 // What the server gets: only its own fields, only the ticked projects.
@@ -178,7 +178,7 @@ function goster(odak) {
   $('k-ilerleme').value = adim + 1;
   $('k-geri').hidden = adim === 0;
   $('k-devam').textContent = ad === 'ozet' ? T('Kaydet ve ofisi başlat') : T('Devam');
-  $('k-otomatik-kap').hidden = !bas.macos;
+  $('k-otomatik-kap').hidden = !bas.giriste;
   for (const b of document.querySelectorAll('[data-dil]')) b.setAttribute('aria-pressed', String(b.dataset.dil === aktifDil()));
   hatalar([]);
   CIZ[ad]();

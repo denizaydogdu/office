@@ -1,6 +1,7 @@
 """The Sunucu odası: this computer's status (GET /api/sistem) and the live check of the projects' own domains.
 
-Computer status — read-only, the standard library and macOS's own commands only (`sysctl`, `vm_stat`,
+Computer status — read-only, the standard library and the system's own commands only (on Linux /proc and /sys in place
+of the macOS ones; `sysctl`, `vm_stat`,
 `memory_pressure` when present, `ps -axo pid,pcpu,rss,comm`, `df -k /`, `pmset -g batt`; Docker only when `docker` is
 on PATH and its daemon answers `docker stats --no-stream` with numbers). Every call has a timeout of at most
 TIMEOUT_SN and no shell; a sample is cached for CACHE_SN.
@@ -173,6 +174,55 @@ def parse_pmset(text):
     return {"yuzde": int(m.group(1)), "durum": durum, "kaynak": kaynak}
 
 
+# --- Linux: the same numbers from /proc and /sys ---
+
+LINUX = sys.platform.startswith("linux")
+PIL_KLASORU = "/sys/class/power_supply"
+
+
+def oku(path):
+    """A /proc or /sys file's text, "" when it cannot be read."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read(65536)
+    except OSError:
+        return ""
+
+
+def linux_cekirdek(loadavg, uptime, now, cores):
+    """/proc/loadavg and /proc/uptime → parse_sysctl's shape without the memory (Linux has no pressure level)."""
+    yuk = [x for x in (_num(p) for p in (loadavg or "").split()[:3]) if x is not None]
+    up = _num(((uptime or "").split() or [None])[0])
+    return {"cekirdek": cores, "yuk": yuk if len(yuk) == 3 else None,
+            "acilis": int(now - up) if up is not None else None, "baski": None}
+
+
+def linux_bellek(meminfo):
+    """/proc/meminfo → (total bytes, used bytes, free percentage); used = total − available, as `free` counts it."""
+    kb = {m.group(1): int(m.group(2)) for m in re.finditer(r"^(\w+):\s+(\d+) kB$", meminfo or "", re.M)}
+    total, avail = kb.get("MemTotal"), kb.get("MemAvailable")
+    if not total or avail is None:
+        return (total * 1024 if total else None), None, None
+    return total * 1024, (total - avail) * 1024, round(100 * avail / total)
+
+
+def linux_pil(read=oku, folder=PIL_KLASORU):
+    """The first battery under /sys/class/power_supply → parse_pmset's shape, or None."""
+    try:
+        entries = sorted(e for e in os.listdir(folder) if e.startswith("BAT"))
+    except OSError:
+        return None
+    for e in entries:
+        yuzde = _num(read(os.path.join(folder, e, "capacity")).strip(), int)
+        if yuzde is None:
+            continue
+        durum = {"charging": "şarj oluyor", "discharging": "pilde", "full": "dolu", "not charging": "adaptörde"}.get(
+            read(os.path.join(folder, e, "status")).strip().lower(), "bilinmiyor")
+        return {"yuzde": yuzde, "durum": durum,
+                "kaynak": None if durum == "bilinmiyor" else "pil" if durum == "pilde" else "adaptör"}
+    return None
+
+
 UNITS = {"b": 1 / 1048576, "kib": 1 / 1024, "kb": 1 / 1024, "mib": 1, "mb": 1, "gib": 1024, "gb": 1024,
          "tib": 1048576, "tb": 1048576}
 
@@ -312,7 +362,7 @@ def oneriler(s, gecmis, sayfa_acik, dil_kodu="tr"):
                                               yuzde=disk["dolu_yuzde"], gb=gb(disk["bos_gb"] * 1024))})
     b = s.get("bellek") or {}
     if b.get("baski") in ("uyari", "kritik") or (b.get("bos_yuzde") is not None and b["bos_yuzde"] < BELLEK_BOS_ESIK):
-        out.append({"tur": "bellek", "metin": dil.t("Bellek sıkışık (macOS bellek baskısı {baski}). En çok bellek tutan "
+        out.append({"tur": "bellek", "metin": dil.t("Bellek sıkışık (bellek baskısı {baski}). En çok bellek tutan "
                                                 "grubu kapatmak bilgisayarı rahatlatır (karar {sahip}).", dil_kodu, sahip=karar,
                                                 baski=dil.t("kritik" if b.get("baski") == "kritik" else "yüksek", dil_kodu))})
     if len(gecmis) >= GECMIS:
@@ -333,7 +383,9 @@ class Sistem:
     """Samples the computer (cached CACHE_SN), keeps the last GECMIS group CPU maps for the sustained-CPU rule.
     `durum()` is the /api/sistem body, `ozet()` the scene's small summary from the cache (never a command)."""
 
-    def __init__(self, run=calistir, now=time.time, which=shutil.which, own_pid=None, durum_dir=None, cfg=None):
+    def __init__(self, run=calistir, now=time.time, which=shutil.which, own_pid=None, durum_dir=None, cfg=None,
+                 linux=LINUX, read=oku):
+        self.linux, self.read = linux, read
         self.run_cmd = run
         self.now = now
         self.which = which
@@ -355,13 +407,20 @@ class Sistem:
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
 
-    def _ornek(self):
+    def _bilgisayar(self):
+        """(parse_sysctl's numbers, total and used memory in bytes, free memory percentage, battery)."""
+        if self.linux:
+            sc = linux_cekirdek(self.read("/proc/loadavg"), self.read("/proc/uptime"), self.now(), os.cpu_count())
+            return (sc, *linux_bellek(self.read("/proc/meminfo")), linux_pil(self.read))
         sc = parse_sysctl(self._cmd(["sysctl", "hw.ncpu", "hw.memsize", "vm.loadavg", "kern.boottime",
                                      "kern.memorystatus_vm_pressure_level"]) or "")
-        vm = parse_vm_stat(self._cmd(["vm_stat"]) or "")
-        bos = parse_memory_pressure(self._cmd(["memory_pressure"]) or "")
+        return (sc, sc["bellek_bayt"], parse_vm_stat(self._cmd(["vm_stat"]) or "")["kullanilan_bayt"],
+                parse_memory_pressure(self._cmd(["memory_pressure"]) or ""),
+                parse_pmset(self._cmd(["pmset", "-g", "batt"]) or ""))
+
+    def _ornek(self):
+        sc, toplam, kul, bos, pil = self._bilgisayar()
         df = parse_df(self._cmd(["df", "-k", "/"]) or "")
-        pil = parse_pmset(self._cmd(["pmset", "-g", "batt"]) or "")
         ps = parse_ps(self._cmd(["ps", "-axo", "pid,pcpu,rss,comm"]) or "")
         docker = None
         out = self._cmd(["docker", "stats", "--no-stream", "--format", "{{.CPUPerc}}\t{{.MemUsage}}"])
@@ -372,8 +431,6 @@ class Sistem:
         yuk = sc["yuk"]
         cpu = {"cekirdek": cores, "yuk": yuk,
                "yuk_orani": round(yuk[0] / cores, 2) if yuk and cores else None}
-        toplam = sc["bellek_bayt"]
-        kul = vm["kullanilan_bayt"]
         bellek = {"toplam_gb": round(toplam / 1073741824, 1) if toplam else None,
                   "kullanilan_gb": round(kul / 1073741824, 1) if kul is not None else None,
                   "yuzde": round(100 * kul / toplam) if kul is not None and toplam else None,

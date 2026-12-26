@@ -447,7 +447,7 @@ The first context of a session is paid for again on every call. On 2026-12-24 th
 the skills, the owner's MCP servers and six built-in tools, the 51 jobs had used one skill and one page reader (twice).
 
 So a job session starts without them (`launch.light_options`, `LIGHT_DENY`), on the subscription and on the API credit, at the
-start, on every resume and at a takeover: `--strict-mcp-config`, `--disable-slash-commands` and six denied tools. In an empty
+start, on every resume and at a takeover: `--strict-mcp-config`, `--disable-slash-commands` and the denied tools. In an empty
 folder this took the second call from 45,000 to 23,000 tokens (one Haiku run each). This also leaves out a server set up for
 one project only. Three exceptions, decided by the office:
 
@@ -455,6 +455,14 @@ one project only. Three exceptions, decided by the office:
 - The prompt audit keeps the skill list: its brief uses a skill.
 - The research project keeps the owner's `fetch` server when it is a plain local command. One with an environment, headers,
   arguments or an address is left out: they could hold a secret, and a command line is readable by every process.
+
+`--strict-mcp-config` does not cover Claude Code's own artifact server: a background session on the subscription still got its
+tools and a text that asks for publishing pages on claude.ai unasked (seen 2026-12-24 in a parallel part: 43,500 tokens at the
+first call, 38,200 in its twin on the API credit). Since 2026-12-26 `enableArtifact: false` in the session's settings and
+`LIGHT_DENY` close it, with the tools for cloud agents, phone notices and other projects; 188 job and CEO sessions had used
+none of them. Measured on 2026-12-26 with one background job in the same
+project, tier and model: the server is gone and the first call was 38,494 tokens (43,528 before; about 1,000 of the difference is
+its shorter brief). `claude -p` never gets that server.
 
 The CEO starts the same way (`launch.CEO_DENY`), and also without the `Agent` tool: 110 CEO sessions had used only Bash, Write,
 Edit and Read. With the CEO's own rules, copied to an empty folder, the second call went from 72,800 to 45,000 tokens. On the API
@@ -937,7 +945,8 @@ It is stored on the server record (`selftest: yes`, never read from the note; an
 Scorecard row says Deneme = yes; `Scorecard-Summary.md`, the Kalite numbers (`quality()`: `deneme_sayisi`, `deneme_isler`), the model
 selection's evidence and pilots, and the group-report totals leave it out — Scorecard-Summary lists it by name under "Deneme
 işleri (sayılmadı)", a group report marks it "(deneme)" in its jobs table and says what it cost. Use it for every
-test of the office itself, never for real work. `python3 bin/office.py mark-selftest <job>...` marked the finished jobs
+test of the office itself, never for real work. A server error that names only self-tests stays in the end-of-day note's list of
+server errors, but is no bad case there (`gunsonu._self_test_only`). `python3 bin/office.py mark-selftest <job>...` marked the finished jobs
 from before the flag (one-time, idempotent; only finished jobs, never a model-pilot job — its pilot is measured from
 all its own rows; project sessions are denied it). A record without the key is a real job: the note never decides. Do not edit `Records-*.md`, `Scorecard-Summary.md`, `Corrections-*.md`, `Reviewers.md`, `Reports/`, `Projects/` or `Summaries/` (all server-generated; you only read them).
 
@@ -1059,7 +1068,8 @@ The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Setting
   model, effort and contract, the original task from `1.istek.json` and a "Dış kodlayıcıdan devralma" section (the
   reason; `git status` first when it had worked; the message of a run that failed at its start, quoted — never one
   it already got). Under the job lock the record becomes
-  `external_state claude` before the launch (never two sessions), the note gets the fallback line. A refused takeover → the
+  `external_state claude` before the launch (never two sessions), the note gets the fallback line. A project no longer in
+  office.json is known beforehand (`launch.takeover_refusal`): the job stops with that reason, without the question. A refused takeover → the
   job `stuck` with one notice "… işi takıldı: … Dış kodlayıcı başlayamadı; iş Claude ile de başlatılamadı: …"; an
   unconfirmed launch stays running (its short id is resolved later as for any unconfirmed start). From then on the
   job is a Claude job (metering, limits, silent check, Scorecard). Every job that went to Claude gets

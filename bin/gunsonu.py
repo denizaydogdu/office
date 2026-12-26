@@ -21,7 +21,8 @@ The window's end may be "24:00" (midnight); a run that starts at 23:59 belongs t
    (denetci.list_rounds: serious findings, those the hakem confirmed and rejected), the managers' records
    (mudur.donem: answered, the ones the owner answered again himself, the ones handed back to the owner), the server's error
    record (olaylar.Olaylar.donem: the rows seen in the period) and the spending ($ · tokens of the jobs finished in
-   it). Office self-test jobs (`deneme`) are counted apart and never make a bad case.
+   it). Office self-test jobs (`deneme`) are counted apart and never make a bad case, nor does a server error that names
+   only such jobs (2026-12-26).
 2. Bad cases: a job stuck or failed (tikandi / basarisiz), a Kontrol that failed twice, an escalation, a budget or
    call-limit stop, a manager's answer the owner replaced, a server error (kinds hata / çöküş). With at least one, the
    server adds ONE normal job through the path of `ekle` (ofis.add_job): project `arge` (the office's read-only
@@ -94,6 +95,8 @@ RETRY_DK = 10  # minutes between two tries to add a refused review job
 AKTIF_DK = 10  # minutes the team sits at its desks after a measurement (the page; real event: the measurement time)
 SAAT = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+JOB_STEM = re.compile(r"(?<![\w-])\d{4}-\d{2}-\d{2}-\d{6}-[\w-]+")  # the whole word: a longer name is another job
+ILETI_MAX = 200  # characters of a server error kept
 SYSTEM_PREFIX = names.PREFIXES.SYSTEM
 HATA_TURLERI = ("hata", "çöküş")  # the error record's kinds that make a bad case
 HATA_ADI = {"hata": dil.N_("hata"), "çöküş": dil.N_("çöküş")}  # their words in a note (record codes, phase 3)
@@ -416,12 +419,22 @@ def olc(cfg, durum_dir, vault, bas, son, olaylar=None):
     for h in hatalar:
         # a server error about a job already listed as a bad case (e.g. "… failed to launch; slot freed") is the same
         # case: not counted twice (2026-11-15)
-        if h["tur"] in HATA_TURLERI and not any(re.search(rf"\b{re.escape(st)}(?:\.md)?\b", str(h["ileti"]))
+        if h["tur"] in HATA_TURLERI and not _self_test_only(durum_dir, h["ileti"]) and not any(re.search(rf"\b{re.escape(st)}(?:\.md)?\b", str(h["ileti"]))
                                                  for st in listed):
             kotu.append({"tur": "sunucu-hatasi", "baslik": h["ileti"], "proje": "", "sayi": h["sayi"]})
     for k in kotu:  # a project name the office does not know is shown as data, never trusted
         k["bilinen_proje"] = k.get("proje") in projects
     return {"isler": isler, "sayilar": sayilar, "denetci": den, "mudur": mud, "hatalar": hatalar, "kotu": kotu}
+
+
+def _self_test_only(durum_dir, text):
+    """True when the line names jobs and every one is an office self-test: it stays in the list of server errors, but is no
+    bad case. The jobs are looked up in the server's records, as an old one is not among the period's jobs."""
+    found = list(JOB_STEM.finditer(str(text)))
+    if found and found[-1].end() >= ILETI_MAX:  # maybe cut: the start of a name can be another job's
+        return False
+    stems = {m.group() for m in found}
+    return bool(stems) and all(karne.is_trial(records.load(durum_dir, s + ".md") or {}) for s in stems)
 
 
 def _denetci(durum_dir, bas, son):
@@ -479,7 +492,7 @@ def _hatalar(olaylar, bas, son):
         rows = olaylar.donem(bas[:16], son[:16])
     except Exception:  # noqa: BLE001 — the error record is never a reason to fail the review
         return []
-    return [{"tur": str(r.get("tur") or "")[:20], "ileti": str(r.get("ileti") or "")[:200], "sayi": _int(r.get("sayi")),
+    return [{"tur": str(r.get("tur") or "")[:20], "ileti": str(r.get("ileti") or "")[:ILETI_MAX], "sayi": _int(r.get("sayi")),
              "son": str(r.get("son") or "")[:16]} for r in rows if isinstance(r, dict)][:40]
 
 

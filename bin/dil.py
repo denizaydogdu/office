@@ -607,9 +607,9 @@ EN = {
          "{n} Claude sessions are idle ({gb} of memory). You could close sessions whose work is done ({sahip} call)."),
     "Disk %{yuzde} dolu ({gb} boş). Gereksiz büyük dosyaları temizlemeyi düşünebilirsin (karar {sahip}).":
         "The disk is {yuzde}% full ({gb} free). You could clean up large files you don't need ({sahip} call).",
-    "Bellek sıkışık (macOS bellek baskısı {baski}). En çok bellek tutan grubu kapatmak bilgisayarı rahatlatır "
+    "Bellek sıkışık (bellek baskısı {baski}). En çok bellek tutan grubu kapatmak bilgisayarı rahatlatır "
     "(karar {sahip}).":
-        "Memory is tight (macOS memory pressure {baski}). Closing the group that holds the most memory helps "
+        "Memory is tight (memory pressure {baski}). Closing the group that holds the most memory helps "
         "({sahip} call).",
     "kritik": "critical",
     "yüksek": "high",

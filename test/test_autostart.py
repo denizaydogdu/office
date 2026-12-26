@@ -8,6 +8,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "bin"))
@@ -213,6 +214,217 @@ class AutostartTest(unittest.TestCase):
         self.assertEqual((autostart.START_MARKER, autostart.VAULT_ERROR), ("office: starting", "office: ERROR Obsidian"))
         self.assertIn("ofis: başlatılıyor", autostart.START_MARKERS)
         self.assertIn("ofis: HATA Obsidian", autostart.VAULT_ERRORS)
+
+
+FAKE_SYSTEMCTL = r'''#!{python} -I
+import json, os, sys
+d = os.path.dirname(os.path.abspath(__file__))
+args = sys.argv[1:]
+with open(os.path.join(d, "calls.jsonl"), "a") as f:
+    f.write(json.dumps(args) + "\n")
+print("Warning: a word on stderr", file=sys.stderr)
+link = os.path.join(d, "user", "default.target.wants", "office.service")
+if args[1] == "enable" and not os.path.lexists(link):  # a failing one leaves its link too
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    os.symlink(os.path.join(d, "user", "office.service"), link)
+if os.path.exists(os.path.join(d, "fail-" + args[1])):
+    print("Failed to connect to bus", file=sys.stderr)
+    sys.exit(1)
+if args[1] == "disable" and os.path.lexists(link):
+    os.unlink(link)
+if "Version" in args:
+    sys.stdout.buffer.write(b"255 \xff\xfe\n")  # not UTF-8
+elif "--value" in args and "ActiveState" in args:
+    print("activating" if os.path.exists(os.path.join(d, "dies")) else "active")
+elif "FragmentPath" in args:
+    other = os.path.join(d, "other-unit")
+    print(open(other).read() if os.path.exists(other) else "")
+elif args[1] == "show":
+    print("ActiveState=active\nMainPID=321\nExecMainStatus=0")
+'''
+
+
+class SystemdTest(unittest.TestCase):
+    """The same commands on Linux: a systemd user service (bin/autostart_systemd.py), with a fake systemctl."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = os.path.realpath(self.tmp.name)
+        self.units, self.logs = os.path.join(self.base, "user"), os.path.join(self.base, "log 100%")
+        self.unit = os.path.join(self.units, "office.service")
+        self.link = os.path.join(self.units, "default.target.wants", "office.service")
+        self.systemctl = os.path.join(self.base, "systemctl")
+        with open(self.systemctl, "w") as f:
+            f.write(FAKE_SYSTEMCTL.replace("{python}", sys.executable))
+        os.chmod(self.systemctl, 0o755)
+
+    def run_main(self, *argv, path="/usr/bin:/bin"):
+        out, err = io.StringIO(), io.StringIO()
+        code = autostart.main(["autostart.py", *argv], log_dir=self.logs, which={"claude": "/home/x/.local/bin/claude"}.get,
+                              current_path=path, out=out, err=err, systemctl=self.systemctl, unit_dir=self.units,
+                              sleep=lambda s: None)
+        return code, out.getvalue(), err.getvalue()
+
+    def calls(self):
+        path = os.path.join(self.base, "calls.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line)[1:] for line in f]
+
+    def break_command(self, command):  # never named fail: that is unittest's own
+        open(os.path.join(self.base, f"fail-{command}"), "w").close()
+
+    def test_install_writes_the_unit_and_starts_it(self):
+        code, _out, err = self.run_main("install", path='/usr/bin:/opt/a "b" 5%')
+        self.assertEqual(code, 0, err)
+        with open(self.unit) as f:
+            text = f.read()
+        lines = text.splitlines()
+        self.assertIn(f'ExecStart="{sys.executable}" "{os.path.join(autostart.ROOT, "bin", "server.py")}"', lines)
+        self.assertIn("KillMode=process", lines)  # a restart must not kill the job sessions the server started
+        self.assertIn("Restart=on-failure", lines)
+        self.assertIn(f"StandardOutput=append:{self.logs}/server.log".replace("%", "%%"), lines)
+        self.assertIn('/opt/a \\"b\\" 5%%', text)
+        self.assertEqual(self.calls(), [["show", "-p", "Version", "--value"],
+                                        ["show", "office.service", "-p", "FragmentPath", "--value"],
+                                        ["daemon-reload"], ["enable", "office.service"],
+                                        ["restart", "office.service"],
+                                        ["show", "office.service", "-p", "ActiveState", "--value"]])
+        self.assertIn("Type=exec", lines)
+        self.assertEqual(self.run_main("install")[0], 0)  # its own unit is replaced
+
+    def test_nothing_is_written_without_systemd_or_on_a_dry_run(self):
+        self.assertIn("(dry run)", self.run_main("install", "--dry-run")[1])
+        self.assertEqual(self.calls(), [])
+        self.break_command("show")
+        code, _out, err = self.run_main("install")
+        self.assertEqual(code, 1)
+        self.assertIn("nothing was written", err)
+        self.assertIn("nothing was written", self.run_main("install", path="/usr/bin:/a\nExecStart=/x")[2])
+        self.assertFalse(os.path.exists(self.units) or os.path.exists(self.logs))
+
+    def test_a_foreign_unit_is_never_touched(self):
+        os.makedirs(self.units)
+        with open(self.unit, "w") as f:
+            f.write("[Unit]\n")
+        for command in ("install", "uninstall"):
+            self.assertEqual(self.run_main(command)[0], 1)
+        with open(self.unit) as f:
+            self.assertEqual(f.read(), "[Unit]\n")
+        self.assertEqual(self.calls(), [])
+
+    def test_uninstall_keeps_the_unit_when_the_service_does_not_stop(self):
+        self.run_main("install")
+        self.break_command("stop")
+        self.assertEqual(self.run_main("uninstall")[0], 1)
+        self.assertTrue(autostart.systemd.installed(self.units))  # still starts at login, as it says
+        os.unlink(os.path.join(self.base, "fail-stop"))
+        self.assertEqual(self.run_main("uninstall")[0], 0)
+        self.assertFalse(os.path.exists(self.unit))
+        self.assertIn("not installed", self.run_main("uninstall")[1])
+
+    def test_a_unit_of_that_name_elsewhere_is_never_hidden(self):
+        with open(os.path.join(self.base, "other-unit"), "w") as f:
+            f.write("/usr/lib/systemd/user/office.service")
+        code, _out, err = self.run_main("install")
+        self.assertEqual(code, 1)
+        self.assertIn("/usr/lib/systemd/user/office.service", err)
+        self.assertFalse(os.path.exists(self.units))
+        self.assertNotIn(["restart", "office.service"], self.calls())
+
+    def test_uninstall_never_stops_a_unit_loaded_from_elsewhere(self):
+        self.run_main("install")
+        with open(os.path.join(self.base, "other-unit"), "w") as f:
+            f.write("/run/systemd/user/office.service")
+        code, _out, err = self.run_main("uninstall")
+        self.assertEqual(code, 1)
+        self.assertIn("/run/systemd/user/office.service", err)
+        self.assertTrue(os.path.exists(self.unit))
+        self.assertFalse([c for c in self.calls() if c[0] == "disable"])
+
+    def test_a_server_that_stops_at_once_is_not_a_success(self):
+        open(os.path.join(self.base, "dies"), "w").close()
+        code, out, err = self.run_main("install")
+        self.assertEqual(code, 1)
+        self.assertNotIn("Autostart installed", out)
+        self.assertIn("the server is not running (systemd: activating)", err)
+
+    def test_the_users_variables_are_never_asked_for(self):
+        for command in ("install", "status", "uninstall"):
+            self.run_main(command)
+        self.assertNotIn(["show-environment"], self.calls())
+
+    def test_a_unit_that_could_not_be_enabled_does_not_stay(self):
+        for command in ("daemon-reload", "enable"):
+            self.break_command(command)
+            self.assertEqual(self.run_main("install")[0], 1)
+            self.assertFalse(os.path.exists(self.unit))
+            self.assertFalse(os.path.lexists(self.link))
+            os.unlink(os.path.join(self.base, f"fail-{command}"))
+        self.break_command("enable")
+        self.break_command("disable")  # the link goes also when systemd cannot take it back
+        self.assertEqual(self.run_main("install")[0], 1)
+        self.assertFalse(os.path.lexists(self.link))
+        for command in ("enable", "disable"):
+            os.unlink(os.path.join(self.base, f"fail-{command}"))
+        self.run_main("install")
+        with open(self.unit) as f:
+            before = f.read()
+        self.break_command("enable")
+        self.assertEqual(self.run_main("install", path="/other")[0], 1)
+        with open(self.unit) as f:
+            self.assertEqual(f.read(), before)  # the working one is back
+        self.assertTrue(autostart.systemd.installed(self.units))
+
+    def test_a_unit_without_its_link_is_not_installed(self):
+        self.run_main("install")
+        self.assertTrue(autostart.systemd.installed(self.units))
+        os.unlink(self.link)
+        self.assertFalse(autostart.systemd.installed(self.units))
+        self.assertIn("not enabled", self.run_main("status")[1])
+
+    def test_uninstall_tells_a_failed_reload(self):
+        self.run_main("install")
+        self.break_command("daemon-reload")
+        code, out, _err = self.run_main("uninstall")
+        self.assertEqual(code, 0)
+        self.assertFalse(os.path.exists(self.unit))
+        self.assertIn("Warning: systemd could not reload", out)
+
+    def test_it_is_offered_only_when_the_users_systemd_answers(self):
+        self.assertTrue(autostart.systemd.answers(self.systemctl))
+        self.break_command("show")  # the program is there, the user's manager is not
+        self.assertFalse(autostart.systemd.answers(self.systemctl))
+        self.assertFalse(autostart.systemd.answers(os.path.join(self.base, "missing")))
+
+    def test_linux_without_systemctl_never_speaks_of_launchd(self):
+        self.systemctl = None
+        with mock.patch.object(autostart, "LINUX", True), \
+                mock.patch.object(autostart.systemd, "SYSTEMCTL", os.path.join(self.base, "missing")):
+            status, dry, install = self.run_main("status")[1], self.run_main("install", "--dry-run")[1], self.run_main("install")
+        self.assertIn("systemd: no answer", status)
+        self.assertIn("[Service]", dry)
+        self.assertEqual(install[0], 1)
+        self.assertNotIn("launch", status + dry + install[2])
+        self.assertFalse(os.path.exists(self.units))
+
+    def test_the_unit_folder_follows_xdg_config_home(self):
+        home = os.path.expanduser("~/.config/systemd/user")
+        self.assertEqual(autostart.systemd.unit_dir({"XDG_CONFIG_HOME": "/x/conf"}), "/x/conf/systemd/user")
+        for env in ({}, {"XDG_CONFIG_HOME": ""}, {"XDG_CONFIG_HOME": "relative"}):
+            self.assertEqual(autostart.systemd.unit_dir(env), home)
+
+    def test_status(self):
+        self.assertIn("not installed", self.run_main("status")[1])
+        self.run_main("install")
+        with open(os.path.join(self.logs, "server.log"), "w") as f:
+            f.write("office: starting (pid 321)\nOffice: http://127.0.0.1:8803\n")
+        out = self.run_main("status")[1]
+        self.assertIn("installed (", out)
+        self.assertIn("active, pid 321", out)
+        self.assertIn("8803", out)
 
 
 class EnglishNamesTest(unittest.TestCase):

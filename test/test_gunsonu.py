@@ -304,6 +304,19 @@ class MeasurementTest(Base):
         self.assertEqual([k["baslik"] for k in o["kotu"] if k["tur"] == "sunucu-hatasi"], ["kontrol failed: OSError"])
         self.assertIn("— neden: Workspace not trusted. Run claude once.", gunsonu._kotu_satiri(bad[0]))
 
+    def test_a_server_error_about_self_tests_only_is_no_bad_case(self):
+        trial, real = "2026-11-10-154148-saglayici-deneme-2.md", "2026-11-10-154149-blog.md"  # older than the period
+        records.update(self.durum, trial, {"proje": "blog", "deneme": "evet"})
+        records.update(self.durum, real, {"proje": "blog"})
+        lines = [f"ofis post office: {trial}: Claude takeover failed: x", f"{real}: Claude takeover failed: x",
+                 f"{trial} and {real} failed", "2026-11-10-154150-yok.md failed", "kontrol failed: OSError",
+                 f"{trial[:-3]}_extra.md failed", f"{trial[:-3]}-3 failed", f"{trial[:-3]}ş failed",  # other names
+                 f"{trial} and {trial[:-3]}_extra failed", ("failed: " + "x" * 200)[:200 - len(trial[:-3]) - 1] + " " + trial[:-3]]
+        self.olaylar.rows = [{"tur": "hata", "ileti": t, "sayi": 1, "son": "2026-11-13 12:00"} for t in lines]
+        o = self.measure()
+        self.assertEqual([k["baslik"] for k in o["kotu"]], lines[1:])
+        self.assertEqual([h["ileti"] for h in o["hatalar"]], lines)  # still in the list of server errors
+
     def test_background_lines_are_errors_only_when_they_say_so(self):
         self.assertEqual(olaylar.kind_of_background_line("ofis: gün sonu ölçümü 2026-11-15: 16 iş, 8 kötü durum"),
                          "bilgi")

@@ -66,7 +66,8 @@ class CeoTest(unittest.TestCase):
     def test_the_light_start_names_what_the_ceo_does_without(self):
         self.assertEqual(launch.ceo_light_flags(), [
             "--strict-mcp-config", "--disable-slash-commands", "--disallowedTools", "Workflow", "ScheduleWakeup",
-            "AskUserQuestion", "ListAgents", "ReportFindings", "Skill", "Agent"])
+            "AskUserQuestion", "ListAgents", "ReportFindings", "Artifact", "mcp__claude-artifacts", "RemoteTrigger",
+            "PushNotification", "SendToProject", "SendToProjectContext", "Skill", "Agent"])
 
     def test_start_keeps_short_id_until_session_is_listed(self):
         self.fake.flag("no-agent-on-start")

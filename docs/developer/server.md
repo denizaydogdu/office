@@ -170,6 +170,9 @@ office's port and under the same one-server lock.
   `python3 bin/autostart.py status`: installed or not, loaded, pid, the page's port and any Obsidian access error of
   the latest start. **Turn it off**: `python3 bin/autostart.py uninstall` (`launchctl bootout` + removes only our
   plist; the running server stops, the log stays); afterwards start the server by hand again.
+  On Linux the same commands write `~/.config/systemd/user/office.service` (`bin/autostart_systemd.py`); the log is
+  `~/.local/state/office/server.log`. A user service runs from the first login to the last logout, and a restart ends the server
+  alone, not the job sessions.
   macOS privacy: a python started by launchd may be refused the Obsidian vault under `~/Documents` ("Operation not
   permitted"). The server then logs one line starting with `office: ERROR Obsidian` (an older server's log: `ofis: HATA Obsidian`, still recognised) and keeps running (but cannot read
   jobs or decisions); `status` shows it. Fix: System Settings > Privacy & Security > Full Disk Access (Tam Disk

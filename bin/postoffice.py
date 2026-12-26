@@ -1026,7 +1026,8 @@ class PostOffice:
                     self._api_died(note, rec)
                 elif state == api_kredisi.GERI_DONUS and status in (names.STATUS.STARTING, names.STATUS.RUNNING):
                     worked = api_kredisi.arac_kullandi(self.durum_dir, note.name)
-                    if yurutucu.handover(yurutucu.SDK, worked) == yurutucu.AUTO:
+                    if launch.takeover_refusal(self.cfg, rec, note) or \
+                            yurutucu.handover(yurutucu.SDK, worked) == yurutucu.AUTO:
                         self._dis_takeover(note, api=True)
                     else:
                         self._api_ask_owner(note, rec)
@@ -1158,10 +1159,12 @@ class PostOffice:
                         self.log(f"external coder run of {note.name} settled")
                 elif rec.get(names.RECORD_KEYS.EXTERNAL_STATE) == dis_kodlayici.GERI_DONUS and status in (names.STATUS.STARTING, names.STATUS.RUNNING):
                     worked = dis_kodlayici.arac_kullandi(self.durum_dir, note.name)
-                    # with isolation or pinned acceptance no answer could hand it over: it stops with that reason
-                    if not worked and self._dis_back_to_queue(note, rec):
+                    # with isolation, pinned acceptance or a removed project no answer could hand it over: it stops with
+                    # that reason
+                    refusal = launch.takeover_refusal(self.cfg, rec, note)
+                    if not refusal and not worked and self._dis_back_to_queue(note, rec):
                         continue
-                    if launch.takeover_refusal(self.cfg, rec, note) or \
+                    if refusal or \
                             yurutucu.handover(yurutucu.DIS, worked, chosen=self._dis_second()) == yurutucu.AUTO:
                         self._dis_takeover(note)
                     else:
@@ -1257,7 +1260,9 @@ class PostOffice:
             if str(e).startswith("launch unconfirmed") or "changed meanwhile" in str(e):
                 self.log(f"{note.name}: Claude takeover not done: {e}")
                 return
-            self.log(f"{note.name}: Claude takeover failed: {e}")
+            # a rule known beforehand is no server error (olaylar reads "failed" as one)
+            known = str(e) == launch.takeover_refusal(self.cfg, records.load(self.durum_dir, note.name) or {}, note)
+            self.log(f"{note.name}: Claude takeover {'not possible' if known else 'failed'}: {e}")
             text, shown = self._iki_dilde(dil.N_("API kredisi yetmedi; iş abonelikle de başlatılamadı: {hata}") if api else
                                           dil.N_("Dış kodlayıcı başlayamadı; iş Claude ile de başlatılamadı: {hata}"),
                                           hata=e)

@@ -552,7 +552,7 @@ rotated when a leak is suspected (`billing_url`, the Console's API keys page).
   without the owner's MCP servers ([what a job session loads](jobs.md#what-a-job-session-loads-at-its-start)), so a job
   has no tool for the owner's GitHub, Jira or Figma accounts through them, with the `gh` account operations and `git push` denied
   (`launch.ACCOUNT_DENY`, `launch.PUSH_DENY`; [what stays open](integrations.md#today)), and
-  with `--settings '{"worktree": {"bgIsolation": "none"}}'` (the owner's decision, 2026-11-12: Claude Code's background
+  with `--settings '{"worktree": {"bgIsolation": "none"}, "enableArtifact": false}'` (no pages on claude.ai; the isolation is the owner's decision, 2026-11-12: Claude Code's background
   worktree isolation otherwise refuses Edit/Write in the job's own folder; office sessions only); the post office accepts a report only from the job's own session name and working folder
   as recorded in the server record. Limits of that: every session runs as the same OS user, and
   deny rules cover tool calls, not every shell route — a project session could still write `state/` or run

@@ -462,6 +462,19 @@ class RunTest(Base):
         self.assertEqual(records.load(self.durum, name)[names.RECORD_KEYS.SDK_STATE], api.DONDU)
         self.assertTrue(any(c["args"][:1] == ["--bg"] for c in self.fake.calls()))
 
+    def test_credit_out_in_a_removed_project_stops_without_asking(self):
+        self.sdk.flag("kredi")
+        self.sdk.flag("arac")
+        name, _ = self.start()
+        self.wait(name)
+        self.po.cfg[names.CONFIG.PROJECTS].pop(records.load(self.durum, name)[names.RECORD_KEYS.PROJECT])
+        self.po.check_api_kredisi()
+        job = jobs.load(self.vault, name)
+        self.assertEqual(job.meta[names.FM_KEYS.STATUS], names.STATUS.STUCK)
+        self.assertIn("is not in the office.json registry", job.body)
+        self.assertNotEqual(records.load(self.durum, name)[names.RECORD_KEYS.SDK_STATE], api.SORULDU)
+        self.assertFalse(any(c["args"][:1] == ["--bg"] for c in self.fake.calls()))
+
     def test_a_denied_permission_gives_one_notice(self):
         self.sdk.flag("izin")
         name, _ = self.start()
@@ -719,6 +732,36 @@ class ReviewFixTest(Base):
             with self.assertRaises(api.Hata) as ctx:
                 api.baslat_calisma(self.cfg, self.durum, name, "x", now=NOW)
         self.assertEqual(str(ctx.exception), api.CALISIYOR)
+
+    def test_a_runner_of_the_twin_job_does_not_count(self):
+        # two jobs added in the same second are X and X-2 (parallel parts): X-2's runner sent X to the subscription
+        line = f"python3 -I {api.RUNNER} calistir {self.durum} 2026-12-24-151830-blog-2 1"
+        with mock.patch.object(api, "_ps_rows", lambda: [(4242, 4242, line)]):
+            self.assertEqual(api.kosucular("2026-12-24-151830-blog"), [])
+            self.assertEqual(api.kosucular("2026-12-24-151830-blog-2.md"), [4242])
+
+    def test_a_runner_with_a_long_command_line_is_still_seen(self):
+        # the run number is at the very end: a cut line would make a live runner look gone
+        folder, name = os.path.join(self.durum, "x" * 2000), "2026-12-24-151830-blog"
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "sdk_kosucu.py", "calistir",
+                                 folder, name, "1"])
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        with mock.patch.dict(os.environ, {"COLUMNS": "80"}):
+            self.assertTrue(api.runner_alive(proc.pid, name))
+            self.assertEqual(api.kosucular(name), [proc.pid])
+            self.assertFalse(api.runner_alive(proc.pid, name + "-2"))
+
+    def test_a_start_never_adds_a_second_executor(self):
+        for kind in (api.ariza.BUSY, api.ariza.CLOSED):  # its own runner goes; cancelled in between
+            name = self.add()[names.OUTPUT_KEYS.JOB]
+            with mock.patch.object(api, "baslat_calisma", mock.Mock(side_effect=api.Hata("x", kind))):
+                self.cli("baslat", name, ok=False)
+            self.assertEqual(self.fake.calls(), [])
+            rec = records.load(self.durum, name)
+            self.assertEqual(rec[names.RECORD_KEYS.BILLING], api.API)
+            self.assertFalse(rec.get(names.RECORD_KEYS.API_FALLBACK))
+            self.cli("iptal", name)
 
     def test_the_limit_stop_does_not_hold_the_lock_while_the_runner_books(self):
         self.sdk.flag("yavas")

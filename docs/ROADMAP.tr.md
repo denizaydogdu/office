@@ -104,6 +104,7 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [x] Linux ve Windows için launchd, sandbox, anahtar saklama, süreç ve dosya sistemi bağımlılıklarını ayrı listele: [liste](developer/platforms.md).
 - [x] Önce bir platform için küçük uyumluluk denemesi seç: Linux’ta çekirdek çalıştı (2026-12-24). Eşdeğer izolasyon sağlanamayan çalışma yolları kapalı.
 - [ ] Linux’ta giriş yapılmış `claude` ile gerçek bir işi sonuna kadar çalıştır.
+- [ ] Windows’u WSL2 üzerinden dene ([öneri](developer/platforms.md#if-windows-is-taken-up), başlanmadı).
 
 ## P3 — Koşula bağlı fikirler
 

@@ -132,7 +132,7 @@ Choose one compatibility trial and keep unsupported paths disabled.
 Done: [a setup page on the first start](developer/server.md#the-first-start) that finds the programs, their logins, the
 vaults and the projects, and writes the settings. Tried from a fresh clone with an empty home folder, Apple's Python 3.9
 and no `claude` (2026-12-24): the empty page and the failed first job it showed are fixed. The [Linux and Windows dependencies](developer/platforms.md) are listed: on Linux the core runs, the sandbox, key
-store and start at login are missing. Open: a first job to the end on a really new Mac or user account, and a real Claude job on Linux.
+store and start at login are missing. Open: a first job to the end on a really new Mac or user account, a real Claude job on Linux, and [Windows through WSL2](developer/platforms.md#if-windows-is-taken-up) (proposed, not started).
 
 ## P3 — Conditional proposals
 

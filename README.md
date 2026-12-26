@@ -19,7 +19,7 @@ the work, proves it and keeps the record.
 
 It is a local Python server (standard library only) plus a single web page with a 3D view of the office.
 
-**Needs:** macOS · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 or newer, logged in (a Max plan is the
+**Needs:** macOS ([Windows through WSL2](#trying-it-on-windows-wsl2) is there to try) · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 or newer, logged in (a Max plan is the
 realistic minimum) · a folder for the notes, ideally inside an Obsidian vault (the Obsidian app itself is optional).
 **Status: experimental** — one person's working tool, shared as it is.
 
@@ -56,6 +56,7 @@ the language, including the demo's projects, jobs, cards and chat.
 - [Connecting Claude: which way?](#connecting-claude-which-way)
 - [Setting up Obsidian](#setting-up-obsidian)
 - [Install and first run](#install-and-first-run)
+- [Trying it on Windows (WSL2)](#trying-it-on-windows-wsl2)
 - [Adding projects (the Settings tab)](#adding-projects-the-settings-tab)
 - [Daily use](#daily-use)
 - [Updating](#updating)
@@ -301,7 +302,7 @@ python3 --version    # 3.9 or newer
 Terminal looks in for commands). Right after installing, open a new Terminal window and try again.
 
 - **macOS.** Autostart uses a launchd LaunchAgent, and parts of the server use macOS commands. Other systems are not
-  supported ([what Linux and Windows lack](docs/developer/platforms.md)).
+  supported ([what Linux and Windows lack](docs/developer/platforms.md)); you can [try it on Windows](#trying-it-on-windows-wsl2).
 - **Python 3.9 or newer**, standard library only: the office itself needs nothing from `pip`. The one exception is the
   optional API credit (below), which runs jobs through the Claude Agent SDK in a separate virtual environment.
 - **Claude Code CLI 2.1.322 or newer**, logged in, with a Claude subscription or API access. The `claude` command must
@@ -334,7 +335,7 @@ your own login; it never reads, stores or forwards your Claude login or its toke
 - **Claude Code versions.** Ofis uses Claude Code background sessions (`claude --bg`, `claude agents`, `claude stop`).
   A Claude Code update can change them and break Ofis until it is adapted.
 
-**Status: experimental.** Ofis is one person's working tool, shared as it is. It runs on macOS only, issues may be
+**Status: experimental.** Ofis is one person's working tool, shared as it is. It is supported on macOS only, issues may be
 answered slowly or not at all, and there is no guarantee that it works on your machine.
 
 ## Connecting Claude: which way?
@@ -558,6 +559,61 @@ needs three things the repository cannot set up for you (the fourth is optional)
    [`docs/developer/budgets.md`](docs/developer/budgets.md).
 
 This path is newer and less tested than the subscription path; start with a small credit.
+
+## Trying it on Windows (WSL2)
+
+**Nobody has run a real job this way yet.** The office is supported on macOS only. On Linux its server, setup page and start
+at login were tried, a real job was not; Windows was not tried at all. If you want to be the first, use a project you can
+afford to break. What is known to be missing: [Linux and Windows](docs/developer/platforms.md).
+
+The office runs inside WSL2, the Linux that comes with Windows, and you open its page in your Windows browser. You need
+Windows 11, or Windows 10 version 2004 or newer.
+
+1. **Install WSL2.** Open PowerShell as administrator, run this, then restart the computer:
+
+   ```powershell
+   wsl --install
+   ```
+
+   Open **Ubuntu** from the Start menu and choose a user name and password. Type every command below in that Ubuntu window, not
+   in PowerShell.
+
+2. **Install the tools and Claude Code:**
+
+   ```sh
+   sudo apt update && sudo apt install -y git python3 curl
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+   Close the window, open Ubuntu again and run `claude` to log in. If the browser does not open, press `c` to copy the
+   address and open it in Windows; if the page then shows a code, paste it into the Ubuntu window. Leave with `/exit`.
+
+3. **Start the office:**
+
+   ```sh
+   git clone https://github.com/denizaydogdu/office.git ~/office
+   cd ~/office && bash install.sh
+   ```
+
+   It warns that this is not macOS; that is expected. Open the `http://127.0.0.1:…` address it prints in your Windows browser.
+   If that does not open, write `localhost` in place of `127.0.0.1`.
+
+4. **On the setup page:**
+   - Choose Claude alone. The [external coder](#who-does-the-work) and the [API credit](#optional-the-api-credit) do not work on
+     Linux yet.
+   - Type the notes folder yourself, e.g. `/home/<you>/Notes/Office`: the page does not find Obsidian folders on Linux.
+   - Keep projects and notes in the Linux folders (`/home/<you>/…`), not under `/mnt/c`. Windows File Explorer shows them at
+     `\\wsl$`.
+   - Leave the start at login off for the first try.
+
+5. **Finish** with [After the setup page](#after-the-setup-page): trust the folders and let the sessions work unattended. Then
+   ask the CEO for one small job.
+
+**Keep the Ubuntu window open while the office works.** Windows stops WSL2 when nothing uses it, and the start at login does not
+prevent that.
+
+It worked, or it did not? [Open an issue](https://github.com/denizaydogdu/office/issues) with your Windows version, the step
+you reached and what the Ubuntu window printed. Remove names, paths and addresses you do not want to publish.
 
 ## Adding projects (the Settings tab)
 

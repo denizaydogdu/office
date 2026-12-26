@@ -19,7 +19,7 @@ tutar.
 
 Teknik olarak: yerel bir Python sunucusu (yalnız standart kütüphane) ve ofisi 3B olarak gösteren tek bir web sayfası.
 
-**Gerekenler:** macOS · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 ya da üstü, giriş yapılmış
+**Gerekenler:** macOS ([Windows'ta WSL2 ile](#windowsta-denemek-wsl2) denenebilir) · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 ya da üstü, giriş yapılmış
 (gerçekçi alt sınır Max planı) · notların için bir klasör, tercihen bir Obsidian klasörünün içinde (Obsidian uygulaması
 isteğe bağlı). **Durum: deneysel** — tek kişinin iş aracı, olduğu gibi paylaşılıyor.
 
@@ -54,6 +54,7 @@ işleri, kartları ve sohbeti de değişir.
 - [Claude'u bağlamak: hangi yol?](#claudeu-bağlamak-hangi-yol)
 - [Obsidian kurulumu](#obsidian-kurulumu)
 - [Kurulum ve ilk çalıştırma](#kurulum-ve-ilk-çalıştırma)
+- [Windows'ta denemek (WSL2)](#windowsta-denemek-wsl2)
 - [Proje eklemek (Ayarlar sekmesi)](#proje-eklemek-ayarlar-sekmesi)
 - [Günlük kullanım](#günlük-kullanım)
 - [Güncelleme](#güncelleme)
@@ -305,7 +306,8 @@ klasörü `PATH`'te, yani Terminal'in programları aradığı klasörler listesi
 Terminal penceresi açıp yeniden dene.
 
 - **macOS.** Mac'e her girişte kendiliğinden başlatma launchd ile yapılır, sunucunun bazı bölümleri macOS komutlarını
-  kullanır. Başka sistemler desteklenmiyor ([Linux ve Windows'ta eksik olanlar](docs/developer/platforms.md), İngilizce).
+  kullanır. Başka sistemler desteklenmiyor ([Linux ve Windows'ta eksik olanlar](docs/developer/platforms.md), İngilizce);
+  istersen [Windows'ta deneyebilirsin](#windowsta-denemek-wsl2).
 - **Python 3.9 ya da üstü**, yalnız standart kütüphane: ofisin kendisi `pip`'ten bir şey istemez. Tek istisna isteğe
   bağlı API kredisi (aşağıda); o, işleri ayrı bir sanal ortamdaki Claude Agent SDK ile çalıştırır.
 - **Claude Code komut satırı aracı, 2.1.322 ya da üstü**, giriş yapılmış, bir Claude aboneliği ya da API erişimiyle.
@@ -338,7 +340,7 @@ girişinle başlatır; Claude giriş bilgilerini ya da giriş anahtarlarını hi
 - **Claude Code sürümleri.** Ofis, Claude Code'un arka plan oturumlarını (`claude --bg`, `claude agents`,
   `claude stop`) kullanır. Bir Claude Code güncellemesi bunları değiştirip Ofis'i uyarlanana kadar bozabilir.
 
-**Durum: deneysel.** Ofis tek bir kişinin her gün kullandığı araç, olduğu gibi paylaşılıyor. Yalnız macOS'ta çalışır,
+**Durum: deneysel.** Ofis tek bir kişinin her gün kullandığı araç, olduğu gibi paylaşılıyor. Yalnız macOS'ta destekleniyor,
 issue'lara geç cevap verilebilir ya da hiç verilmeyebilir, senin makinende çalışacağının garantisi yok.
 
 ## Claude'u bağlamak: hangi yol?
@@ -578,6 +580,59 @@ Deponun senin yerine kuramayacağı üç şey gerekir (dördüncüsü isteğe ba
    [`docs/developer/budgets.md`](docs/developer/budgets.md).
 
 Bu yol abonelik yolundan daha yeni ve daha az denenmiş; küçük bir krediyle başla.
+
+## Windows'ta denemek (WSL2)
+
+**Bu yolla henüz kimse gerçek bir iş çalıştırmadı.** Ofis yalnız macOS'ta destekleniyor. Linux'ta sunucu, kurulum sayfası ve
+girişte başlama denendi, gerçek bir iş denenmedi; Windows'ta ise hiç deneme yapılmadı. İlk deneyen olmak istersen bozulması
+sorun olmayacak bir proje kullan. Eksik olduğu bilinenler: [Linux ve Windows](docs/developer/platforms.md) (İngilizce).
+
+Ofis, Windows'la gelen Linux'un (WSL2) içinde çalışır; sayfasını Windows'taki tarayıcından açarsın. Windows 11 ya da Windows
+10'un 2004 veya daha yeni bir sürümü gerekir.
+
+1. **WSL2'yi kur.** PowerShell'i yönetici olarak aç, şunu çalıştır, sonra bilgisayarı yeniden başlat:
+
+   ```powershell
+   wsl --install
+   ```
+
+   Başlat menüsünden **Ubuntu**'yu aç, bir kullanıcı adı ve parola seç. Aşağıdaki bütün komutları PowerShell'e değil, bu Ubuntu
+   penceresine yaz.
+
+2. **Araçları ve Claude Code'u kur:**
+
+   ```sh
+   sudo apt update && sudo apt install -y git python3 curl
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+   Pencereyi kapat, Ubuntu'yu yeniden aç ve giriş yapmak için `claude` yaz. Tarayıcı açılmazsa `c` tuşuyla adresi kopyalayıp
+   Windows'ta aç; sayfa bir kod gösterirse kodu Ubuntu penceresine yapıştır. `/exit` ile çık.
+
+3. **Ofisi başlat:**
+
+   ```sh
+   git clone https://github.com/denizaydogdu/office.git ~/office
+   cd ~/office && bash install.sh
+   ```
+
+   Bilgisayarın macOS olmadığını söyleyen bir uyarı çıkar; bu beklenen bir şey. Yazdığı `http://127.0.0.1:…` adresini
+   Windows'taki tarayıcında aç. Açılmazsa `127.0.0.1` yerine `localhost` yaz.
+
+4. **Kurulum sayfasında:**
+   - Yalnız Claude'u seç. [Dış kodlayıcı](#işi-kim-yapar) ve [API kredisi](#api-kredisi-isteğe-bağlı) Linux'ta henüz çalışmıyor.
+   - Notlar klasörünü elle yaz, ör. `/home/<sen>/Notlar/Office`: sayfa Linux'ta Obsidian klasörlerini bulamıyor.
+   - Projeleri ve notları `/mnt/c` altında değil, Linux klasörlerinde (`/home/<sen>/…`) tut. Windows Dosya Gezgini bunları
+     `\\wsl$` adresinde gösterir.
+   - İlk denemede girişte başlamayı kapalı bırak.
+
+5. **[Kurulum sayfasından sonra](#kurulum-sayfasından-sonra) bölümünü tamamla:** klasörlere güven ver ve oturumların sen
+   başında değilken çalışabilmesini sağla. Sonra CEO'dan küçük bir iş iste.
+
+**Ofis çalışırken Ubuntu penceresini açık tut.** Windows, kullanılmayan WSL2'yi kapatır; girişte başlama bunu önlemez.
+
+Çalıştı mı, çalışmadı mı? Windows sürümünü, hangi adıma geldiğini ve Ubuntu penceresinde yazanı ekleyerek
+[bir kayıt aç](https://github.com/denizaydogdu/office/issues). Yayımlanmasını istemediğin adları, yolları ve adresleri çıkar.
 
 ## Proje eklemek (Ayarlar sekmesi)
 

@@ -339,14 +339,22 @@ def checked_host(cfg, project, record):
     return host
 
 
+def registered(cfg, project):
+    projects = (cfg or {}).get(names.CONFIG.PROJECTS)
+    entry = projects.get(project) if isinstance(projects, dict) else None
+    return isinstance(entry, dict) and bool(entry.get(names.CONFIG.PROJECTS.PATH))
+
+
+def unregistered(project):
+    return f"'{project}' is not in the {names.CONFIG_FILE} registry"
+
+
 def resolve_project(cfg, project):
     if not isinstance(project, str) or not PROJECT_NAME.fullmatch(project):
         raise Refused(f"invalid project name: {project!r}")
-    entry = cfg[names.CONFIG.PROJECTS].get(project)
-    path_key = names.CONFIG.PROJECTS.PATH
-    if not isinstance(entry, dict) or not entry.get(path_key):
-        raise Refused(f"'{project}' is not in the {names.CONFIG_FILE} registry")
-    path = os.path.realpath(os.path.expanduser(entry[path_key]))
+    if not registered(cfg, project):
+        raise Refused(unregistered(project))
+    path = os.path.realpath(os.path.expanduser(cfg[names.CONFIG.PROJECTS][project][names.CONFIG.PROJECTS.PATH]))
     if is_forbidden_path(path):
         raise Refused(f"'{project}' resolves to a forbidden path (a forbidden project is outside the office)")
     if not os.path.isdir(path):
@@ -606,7 +614,11 @@ PUSH_DENY = [rule for git in ("git", "/usr/bin/git") for rule in (
 
 # Tools no job session needs: nobody is at the screen, and the office itself plans, schedules and reviews. Their
 # definitions alone took about 10,000 tokens of every session (51 jobs measured, 2026-12-24: one Skill call in all).
-LIGHT_DENY = ["Workflow", "ScheduleWakeup", "AskUserQuestion", "ListAgents", "ReportFindings"]
+# The rest reach outside this Mac: pages published on claude.ai (a background session gets that server in spite of
+# --strict-mcp-config, with a text that asks for publishing unasked), cloud agents, the owner's phone, other projects. No
+# job had used one (188 sessions, 2026-12-26).
+LIGHT_DENY = ["Workflow", "ScheduleWakeup", "AskUserQuestion", "ListAgents", "ReportFindings", "Artifact",
+              "mcp__claude-artifacts", "RemoteTrigger", "PushNotification", "SendToProject", "SendToProjectContext"]
 # The CEO also starts no helper: project work is always a job. 110 CEO sessions used Bash, Write, Edit and Read only.
 CEO_DENY = LIGHT_DENY + ["Skill", "Agent"]
 OWN_SKILLS = (os.path.join(".claude", "skills"), os.path.join(".claude", "commands"))
@@ -651,7 +663,8 @@ def ceo_light_flags():
     return ["--strict-mcp-config", "--disable-slash-commands", "--disallowedTools", *CEO_DENY]
 
 
-BG_SETTINGS = '{"worktree": {"bgIsolation": "none"}}'
+# enableArtifact false: no other settings file can turn the pages on claude.ai back on for the session
+BG_SETTINGS = '{"worktree": {"bgIsolation": "none"}, "enableArtifact": false}'
 LIMIT_HOOK = os.path.join(ROOT, "bin", "sinir_kancasi.py")
 
 
@@ -1306,6 +1319,12 @@ def _start_sdk(cfg, job, durum_dir, project, name, path, task, model, now, workt
         except api.Belirsiz as e:  # a runner may still run: never a second executor (stays baslatiliyor)
             raise Refused(f"launch unconfirmed: {e}; {job.name} stays '{names.STATUS.STARTING}'") from e
         except (api.Hata, OSError) as e:
+            kind = getattr(e, "tur", ariza.ERROR)
+            if kind == ariza.CLOSED:  # cancelled while it was being started: nothing may start any more
+                raise Refused(str(e)) from e
+            if kind == ariza.BUSY:  # this job's own runner is going: never a second executor
+                raise Refused(f"launch unconfirmed: a run of {job.name} is already going; it stays "
+                              f"'{names.STATUS.STARTING}'") from e
             reason = str(e) or type(e).__name__
     if reason:
         _api_fallback(cfg, durum_dir, job.name, reason, model)
@@ -1321,13 +1340,17 @@ def _start_sdk(cfg, job, durum_dir, project, name, path, task, model, now, workt
 
 
 def takeover_refusal(cfg, rec, job):
-    """Why no Claude session may ever take this job over ("" when one may, by yurutucu.handover's rule)."""
+    """Why no Claude session may take this job over ("" when one may, by yurutucu.handover's rule). Known before anything
+    is tried, so the owner is never asked a question whose yes could not be carried out."""
     RK = names.RECORD_KEYS
     if rec.get(RK.ACCEPTANCE_PIN):
         return "acceptance forbids Claude takeover"
     if rec.get(RK.ISOLATION_HOST) or isolated(cfg, rec.get(RK.PROJECT)) or \
             isolated(cfg, job.meta.get(names.FM_KEYS.PROJECT)):
         return ISOLATION_REFUSAL
+    project = rec.get(RK.PROJECT) or job.meta.get(names.FM_KEYS.PROJECT)
+    if not registered(cfg, project):  # removed on the Settings tab while the job ran
+        return unregistered(project)
     return ""
 
 

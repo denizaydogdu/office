@@ -306,7 +306,7 @@ def _obsidian(problem):
 
 def idari(cfg, sunucu, vault_problem, agents_dir=None, log_dir=None, clock=None):
     """{sunucu, limitler, otomatik_baslatma, obsidian, gunluk}: the server start, the office limits of ofis.json, whether
-    the login autostart plist is installed (a file read; launchctl is never run here), the Obsidian access problem of
+    the login autostart entry is installed (a file read; no command is run here), the Obsidian access problem of
     this start (None = none), and the server log's size (bytes; None when there is no log). Base names only."""
     import time
     import autostart
@@ -314,14 +314,12 @@ def idari(cfg, sunucu, vault_problem, agents_dir=None, log_dir=None, clock=None)
     now = (clock or time.monotonic)()
     if _idari["data"] is not None and now - _idari["at"] < IDARI_TTL:
         return {**_idari["data"], "sunucu": sunucu, "obsidian": _obsidian(vault_problem)}
-    agents = agents_dir or autostart.AGENTS_DIR
     logs = log_dir or autostart.LOG_DIR
-    plist = autostart.plist_path(agents)
-    installed = os.path.lexists(plist) and autostart.is_ours(plist)
+    installed, entry = autostart.installed(agents_dir)
     run, per, queued = dispatcher.limits(cfg)
     data = {"limitler": {"max_running": run, "max_running_per_project": per, "max_queued_per_project": queued,
                          "max_bekleyen_onay": dispatcher.onay_siniri(cfg)},
-            "otomatik_baslatma": {"kurulu": bool(installed), "dosya": os.path.basename(plist)},
+            "otomatik_baslatma": {"kurulu": bool(installed), "dosya": entry},
             "gunluk": {"dosya": autostart.LOG_NAME, "boyut": _size(os.path.join(logs, autostart.LOG_NAME)),
                        "yedek_boyut": _size(os.path.join(logs, autostart.LOG_NAME + ".1"))}}
     _idari.update(at=now, data=data)
