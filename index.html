@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ofis · live demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Ofis, a local office for Claude Code: a demo with fake data.">
+<script>
+const d = new URLSearchParams(location.search).get('dil') === 'tr' ? 'tr' : 'en';
+location.replace('demo/?demo=1&dil=' + d);
+</script></head>
+<body><p><a href="demo/?demo=1&amp;dil=en">Open the demo</a> · <a href="demo/?demo=1&amp;dil=tr">Demoyu aç</a> · <a href="https://github.com/denizaydogdu/office">GitHub</a></p></body></html>

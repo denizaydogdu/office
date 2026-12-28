@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="ofis-token" content="%%OFIS_PAGE_NONCE%%">
+  <title>Office setup</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="setup.js"></script>
+</head>
+<!-- The first start's setup page (bin/first_run.py serves it while there is no office.json). One step at a time; nothing
+     is saved before the last one. The texts are Turkish keys, drawn in the chosen language (web/i18n.js). -->
+<body class="kurulum">
+  <main class="kurulum-kart card">
+    <header class="kurulum-bas">
+      <p class="kurulum-marka" data-t="Ofis kurulumu">Ofis kurulumu</p>
+      <div class="kurulum-dil" role="group" aria-label="Dil / Language">
+        <button type="button" class="btn btn-sm btn-ghost" data-dil="en" lang="en">English</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-dil="tr" lang="tr">Türkçe</button>
+      </div>
+    </header>
+    <div class="kurulum-ilerleme" id="k-ilerleme-kap">
+      <p class="kurulum-adim" id="k-adim" aria-live="polite"></p>
+      <progress id="k-ilerleme" max="7" value="1" aria-labelledby="k-adim"></progress>
+    </div>
+
+    <form id="k-form" autocomplete="off" novalidate>
+      <section data-adim="ad" hidden>
+        <h1 tabindex="-1" data-t="Hoş geldin">Hoş geldin</h1>
+        <p class="kurulum-giris" data-t="Birkaç adımda ofisini kuralım. Hiçbir şey son adımdan önce kaydedilmez; seçimlerini sonra Ayarlar'dan değiştirebilirsin.">Birkaç adımda ofisini kuralım. Hiçbir şey son adımdan önce kaydedilmez; seçimlerini sonra Ayarlar'dan değiştirebilirsin.</p>
+        <div class="ayar-alan">
+          <label class="ayar-etiket" for="k-sahip_adi" data-t="Senin adın">Senin adın</label>
+          <input class="input" id="k-sahip_adi" type="text" maxlength="40" aria-describedby="k-sahip_adi-ipucu k-sahip_adi-hata">
+          <p class="ayar-ipucu" id="k-sahip_adi-ipucu" data-t="CEO sana bu adla hitap eder.">CEO sana bu adla hitap eder.</p>
+          <p class="ayar-hata" id="k-sahip_adi-hata" hidden></p>
+        </div>
+        <div class="ayar-alan">
+          <label class="ayar-etiket" for="k-ofis_adi" data-t="Ofis adı">Ofis adı</label>
+          <input class="input" id="k-ofis_adi" type="text" maxlength="40" aria-describedby="k-ofis_adi-hata">
+          <p class="ayar-hata" id="k-ofis_adi-hata" hidden></p>
+        </div>
+      </section>
+
+      <section data-adim="uyelik" hidden>
+        <h1 tabindex="-1" data-t="Hangi üyeliklerin var?">Hangi üyeliklerin var?</h1>
+        <p class="kurulum-giris" data-t="Sende olanları işaretle. İşaretlemediğin hiçbir yerde kullanılmaz.">Sende olanları işaretle. İşaretlemediğin hiçbir yerde kullanılmaz.</p>
+        <div class="uyelikler" id="k-uyelikler"></div>
+        <button class="btn btn-soft btn-sm" id="k-yeniden-bak" type="button" data-t="Yeniden bak">Yeniden bak</button>
+      </section>
+
+      <section data-adim="secim" hidden>
+        <h1 tabindex="-1" data-t="İşleri kim yapsın?">İşleri kim yapsın?</h1>
+        <p class="kurulum-giris" data-t="1. seçenek işi alır; 2. seçenek, birincisi çalışamayınca devreye girer. İkisinden biri her zaman Claude'dur.">1. seçenek işi alır; 2. seçenek, birincisi çalışamayınca devreye girer. İkisinden biri her zaman Claude'dur.</p>
+        <div id="k-secim"></div>
+        <div id="k-model-kap" hidden></div>
+      </section>
+
+      <section data-adim="notlar" hidden>
+        <h1 tabindex="-1" data-t="Notlar nerede dursun?">Notlar nerede dursun?</h1>
+        <p class="kurulum-giris" data-t="Ofis her işi, sana sorduğu soruları, cevaplarını ve raporları not olarak bir klasöre yazar. CEO (Claude) eski kararları bu notları okuyarak hatırlar, sen de ne yapıldığını buradan okursun. Klasör iCloud gibi bir yere eşitleniyorsa notlar oraya da gider.">Ofis her işi, sana sorduğu soruları, cevaplarını ve raporları not olarak bir klasöre yazar. CEO (Claude) eski kararları bu notları okuyarak hatırlar, sen de ne yapıldığını buradan okursun. Klasör iCloud gibi bir yere eşitleniyorsa notlar oraya da gider.</p>
+        <div class="ayar-alan">
+          <label class="ayar-etiket" id="k-notlar-etiket" for="k-notlar" data-t="Ofisin not klasörü">Ofisin not klasörü</label>
+          <div class="kurulum-klasor">
+            <input class="input" id="k-notlar" type="text" maxlength="1024" spellcheck="false" list="k-obsidian" aria-describedby="k-notlar-ipucu k-notlar-secenek k-notlar-hata">
+            <button class="btn btn-soft" type="button" data-klasor="notlar" id="k-notlar-sec" aria-labelledby="k-notlar-sec k-notlar-etiket" data-t="Seç…" hidden>Seç…</button>
+          </div>
+          <datalist id="k-obsidian"></datalist>
+          <p class="ayar-ipucu" id="k-notlar-ipucu" data-t="Ofise ait ayrı bir klasör seç; yoksa ofis oluşturur. Bu yer sonradan sayfadan değiştirilemez.">Ofise ait ayrı bir klasör seç; yoksa ofis oluşturur. Bu yer sonradan sayfadan değiştirilemez.</p>
+          <ul class="kurulum-secenek ayar-ipucu" id="k-notlar-secenek">
+            <li><strong data-t="Obsidian kullanıyorsan:">Obsidian kullanıyorsan:</strong> <span data-t="Obsidian klasörünün içinde bir klasör, ör. ~/Documents/Obsidian Vault/Office. Notlar Obsidian'da görünür.">Obsidian klasörünün içinde bir klasör, ör. ~/Documents/Obsidian Vault/Office. Notlar Obsidian'da görünür.</span></li>
+            <li><strong data-t="Kullanmıyorsan:">Kullanmıyorsan:</strong> <span data-t="herhangi bir klasörün içi, ör. ~/Documents/Notes/Office. Notlar düz metin dosyasıdır, her metin düzenleyici açar.">herhangi bir klasörün içi, ör. ~/Documents/Notes/Office. Notlar düz metin dosyasıdır, her metin düzenleyici açar.</span></li>
+            <li><strong data-t="Evernote, Notion:">Evernote, Notion:</strong> <span data-t="yine burada bir klasör seç. Ofis kurulduktan sonra Ayarlar'dan raporların ve kararların bir kopyasını Notion'a gönderebilirsin; Evernote'a yazmaz.">yine burada bir klasör seç. Ofis kurulduktan sonra Ayarlar'dan raporların ve kararların bir kopyasını Notion'a gönderebilirsin; Evernote'a yazmaz.</span></li>
+          </ul>
+          <p class="ayar-hata" id="k-notlar-hata" hidden></p>
+        </div>
+        <div class="ayar-alan">
+          <label class="ayar-etiket" id="k-arge-etiket" for="k-arge" data-t="Araştırma klasörü">Araştırma klasörü</label>
+          <div class="kurulum-klasor">
+            <input class="input" id="k-arge" type="text" maxlength="1024" spellcheck="false" aria-describedby="k-arge-ipucu k-arge-hata">
+            <button class="btn btn-soft" type="button" data-klasor="arge" id="k-arge-sec" aria-labelledby="k-arge-sec k-arge-etiket" data-t="Seç…" hidden>Seç…</button>
+          </div>
+          <p class="ayar-ipucu" id="k-arge-ipucu" data-t="Ofis senin için araştırma yaparken (ör. yeni araçlar, bir bağlantıyı inceleme) burada çalışır; projelerinin dosyalarına karışmasın diye ayrı, boş bir klasör. Yoksa ofis oluşturur.">Ofis senin için araştırma yaparken (ör. yeni araçlar, bir bağlantıyı inceleme) burada çalışır; projelerinin dosyalarına karışmasın diye ayrı, boş bir klasör. Yoksa ofis oluşturur.</p>
+          <p class="ayar-hata" id="k-arge-hata" hidden></p>
+        </div>
+      </section>
+
+      <section data-adim="projeler" hidden>
+        <h1 tabindex="-1" data-t="Hangi projeler ofise girsin?">Hangi projeler ofise girsin?</h1>
+        <div class="kurulum-not">
+          <p><strong data-t="Ofis tamamen bu bilgisayarda çalışır. Kendi sunucusu yoktur; bu listeyi hiçbir yere göndermez.">Ofis tamamen bu bilgisayarda çalışır. Kendi sunucusu yoktur; bu listeyi hiçbir yere göndermez.</strong></p>
+          <p id="k-projeler-gizlilik"></p>
+        </div>
+        <p class="kurulum-giris" id="k-projeler-giris"></p>
+        <div class="kurulum-projeler" id="k-projeler"></div>
+        <button class="btn btn-soft btn-sm" id="k-proje-ekle" type="button" data-t="Başka bir klasör ekle">Başka bir klasör ekle</button>
+      </section>
+
+      <section data-adim="sinirlar" hidden>
+        <h1 tabindex="-1" data-t="Sınırlar ve gizlilik">Sınırlar ve gizlilik</h1>
+        <p class="kurulum-giris" data-t="Bu sayılar ofisin ne hızda çalışacağını, listeler de nerelere giremeyeceğini belirler. Önerilen değerler hazır; emin değilsen olduğu gibi bırak. Hepsini sonra Ayarlar'dan değiştirebilirsin.">Bu sayılar ofisin ne hızda çalışacağını, listeler de nerelere giremeyeceğini belirler. Önerilen değerler hazır; emin değilsen olduğu gibi bırak. Hepsini sonra Ayarlar'dan değiştirebilirsin.</p>
+        <div class="sinirlar" id="k-sinirlar"></div>
+        <div class="gizlilik" id="k-gizlilik"></div>
+      </section>
+
+      <section data-adim="ozet" hidden>
+        <h1 tabindex="-1" data-t="Hazır">Hazır</h1>
+        <p class="kurulum-giris" data-t="Seçtiklerin bunlar. Başlat deyince ayarlar kaydedilir ve ofis açılır.">Seçtiklerin bunlar. Başlat deyince ayarlar kaydedilir ve ofis açılır.</p>
+        <div class="kurulum-ozet" id="k-ozet"></div>
+        <label class="ayar-etiket ayar-secim" for="k-otomatik" id="k-otomatik-kap"><input type="checkbox" id="k-otomatik"> <span data-t="Bilgisayarı her açtığımda ofis kendiliğinden başlasın">Bilgisayarı her açtığımda ofis kendiliğinden başlasın</span></label>
+      </section>
+
+      <ul class="ayar-hatalar" id="k-hatalar" role="alert" hidden></ul>
+      <div class="kurulum-eylem">
+        <button class="btn btn-soft" type="button" id="k-geri" data-t="Geri">Geri</button>
+        <button class="btn btn-primary" type="submit" id="k-devam"></button>
+      </div>
+    </form>
+
+    <section id="k-son" hidden>
+      <div class="son-bas">
+        <span class="son-tik" aria-hidden="true">✓</span>
+        <div><h1 tabindex="-1" id="k-son-baslik"></h1><p class="kurulum-giris" id="k-son-giris"></p></div>
+      </div>
+      <h2 class="son-ara" id="k-son-ara" data-t="Şimdi yapılacaklar">Şimdi yapılacaklar</h2>
+      <div class="son-kartlar" id="k-son-kartlar"></div>
+      <p class="ayar-hata" id="k-izin" role="alert" hidden></p>
+      <div class="kurulum-eylem"><a class="btn btn-primary" id="k-ofise" href="/" aria-disabled="true"></a></div>
+    </section>
+    <dialog class="kurulum-uyari" id="k-uyari" aria-labelledby="k-uyari-baslik">
+      <h2 id="k-uyari-baslik" data-t="Devam etmeden önce düzelt">Devam etmeden önce düzelt</h2>
+      <ul id="k-uyari-liste"></ul>
+      <div class="kurulum-uyari-alt"><button class="btn btn-soft" type="button" id="k-uyari-kapat" data-t="Kapat">Kapat</button></div>
+    </dialog>
+    <dialog class="kurulum-uyari" id="k-kur" aria-labelledby="k-kur-baslik" aria-describedby="k-kur-metin">
+      <h2 id="k-kur-baslik" data-t="Ofis şimdi kurulsun mu?">Ofis şimdi kurulsun mu?</h2>
+      <p id="k-kur-metin" data-t="Ayarların kaydedilir ve ofis çalışmaya başlar. Not klasörü dışındaki her şeyi sonra Ayarlar'dan değiştirebilirsin.">Ayarların kaydedilir ve ofis çalışmaya başlar. Not klasörü dışındaki her şeyi sonra Ayarlar'dan değiştirebilirsin.</p>
+      <div class="kurulum-uyari-alt">
+        <button class="btn btn-soft" type="button" id="k-kur-hayir" data-t="Henüz değil">Henüz değil</button>
+        <button class="btn btn-primary" type="button" id="k-kur-evet" data-t="Evet, kur">Evet, kur</button>
+      </div>
+    </dialog>
+    <noscript>This page needs JavaScript. / Bu sayfa JavaScript ister.</noscript>
+  </main>
+</body>
+</html>
