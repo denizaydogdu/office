@@ -479,10 +479,10 @@ EN = {
     "Sorumlu · {ad}": "Lead · {ad}",
     "cloudflare true ya da false olmalı.": "cloudflare must be true or false.",
     "islem şunlardan biri olmalı: {liste}": "islem must be one of: {liste}",
-    "ofis.json bir JSON nesnesi değil; ayarlar yazılmadı": "ofis.json is not a JSON object; settings were not written",
+    "office.json bir JSON nesnesi değil; ayarlar yazılmadı": "office.json is not a JSON object; settings were not written",
     "Ayarlarda bir koruma iki ayrı yazımla duruyor ve birleştirilemiyor; ayarlar yazılmadı":
         "A protection is in the settings in two spellings that cannot be merged; settings were not written",
-    "ofis.json'da projects bölümü yok; ayarlar yazılmadı.": "ofis.json has no projects section; settings were not written.",
+    "office.json'da projects bölümü yok; ayarlar yazılmadı.": "office.json has no projects section; settings were not written.",
     "proje bir nesne olmalı (ad, path, description, …).": "proje must be an object (ad, path, description, …).",
     "{ad} bir liste olmalı.": "{ad} must be a list.",
     "{ad} en çok {sayi} satır olabilir.": "{ad} can have at most {sayi} lines.",
@@ -708,8 +708,8 @@ EN = {
         "The {proje} video could not be made ({asama}). Real money spent {usd}. Note: [[{not_}]].",
     "{sahip_e} bildir ve nasıl devam edileceğini sor; yeniden denemek yeni bir istek ister. Neden:":
         "Tell {sahip_e} and ask how to go on; trying again needs a new request. Reason:",
-    "{sahip_e} bildir; sınırı değiştirmek {sahip_in} kararı (ofis.json studyo), sen değiştirmezsin. Neden:":
-        "Tell {sahip_e}; changing the cap is {sahip_in} decision (ofis.json studyo), never yours. Reason:",
+    "{sahip_e} bildir; sınırı değiştirmek {sahip_in} kararı (office.json studio), sen değiştirmezsin. Neden:":
+        "Tell {sahip_e}; changing the cap is {sahip_in} decision (office.json studio), never yours. Reason:",
     "{sahip_e} iki cümleyle söyle; video ofis sayfasının Stüdyo panelinde izlenir. YouTube'a yükleme yok (v2). Başlık:":
         "Tell {sahip_e} in two sentences; the video plays in the page's Studio panel. No YouTube upload (v2). Title:",
     "{sahip_e} kartın beklediğini tek satırla söyle. Üretim yalnızca {sahip_in} kartta onayıyla başlar; onu sen veremezsin. Başlık:":
@@ -723,7 +723,7 @@ EN = {
     "İçerik türü iki kez yazılmış: {ad}":
         "Content type listed twice: {ad}",
     "İçerik türünün biçimi shorts ya da uzun olmalı: {ad}":
-        "A content type's format must be shorts or uzun: {ad}",
+        "A content type's format must be shorts or long: {ad}",
 
     # bin/paralel.py — a parallel job's parts in worktrees (the split card, the merge card)
     "{proje} paralel iş bölmesi hazır: {baslik}. {n} parça, {h} hat (aynı anda en çok {sinir} parça). {sahip_e} "
@@ -1304,8 +1304,8 @@ EN = {
         " The deep review could not be completed ({neden}): look at the change carefully yourself.",
     " Hızlı inceleme: tek denetçi. Kontrol ve bu onay yine zorunlu.":
         " Quick review: one reviewer. The Check and this approval are still required.",
-    "Güvenlik denetçisi bu incelemede çalışmadı (risk {seviye}; yüksek riskte ya da ofis.json "
-    "`guvenlik_denetcisi.her_zaman` açıkken çalışır).":
+    "Güvenlik denetçisi bu incelemede çalışmadı (risk {seviye}; yüksek riskte ya da office.json "
+    "`security_reviewer.always` açıkken çalışır).":
         "The security reviewer did not run in this review (risk {seviye}; it runs at high risk or while office.json "
         "`security_reviewer.always` is on).",
     "Güvenlik denetçisi sonuç vermedi ({neden}): güvenlik incelemesi eksik.":
@@ -2278,7 +2278,7 @@ EN = {
     "Bu dosyayı Ofis sunucusu yazar: her biten iş bir satır. Elle düzenleme; özet için [[{ozet}]] notuna bak.":
         "The Office server writes this file: one row per finished job. Do not edit it by hand; see [[{ozet}]] for the "
         "summary.",
-    "Katman eşlemesindeki (`ofis.json` → `tiers`, projeye özel `projects.<proje>.tiers`) her değişiklik buraya bir satır olarak eklenir: tarih, eski → yeni, gerekçe (pilotun ve karnenin kanıtı) ve karar notunun linki. Değişikliği {sahip} onaylar; onayından sonra satırı Ofis sunucusu ekler (eski satırlar hiç değiştirilmez).":
+    "Katman eşlemesindeki (`office.json` → `tiers`, projeye özel `projects.<proje>.tiers`) her değişiklik buraya bir satır olarak eklenir: tarih, eski → yeni, gerekçe (pilotun ve karnenin kanıtı) ve karar notunun linki. Değişikliği {sahip} onaylar; onayından sonra satırı Ofis sunucusu ekler (eski satırlar hiç değiştirilmez).":
         "Every change to the tier mapping (`office.json` → `tiers`, per project `projects.<project>.tiers`) is added "
         "here as one row: the date, old → new, the reason (the pilot's and the scorecard's evidence) and the decision "
         "note's link. {sahip} approves the change; after the approval the Office server adds the row (old rows are "

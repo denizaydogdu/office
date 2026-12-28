@@ -1812,8 +1812,8 @@ def _security_section(data, level, cfg="tr"):
         if level == names.RISK.HIGH:
             return (dil.t("Güvenlik denetçisi bu incelemede çalışmadı (son inceleme turu dış denetçi heyetiyle "
                           "yapılmadı): güvenlik incelemesi eksik.", cfg), False)
-        return (dil.t("Güvenlik denetçisi bu incelemede çalışmadı (risk {seviye}; yüksek riskte ya da ofis.json "
-                      "`guvenlik_denetcisi.her_zaman` açıkken çalışır).", cfg, seviye=risk.label(level, cfg)), False)
+        return (dil.t("Güvenlik denetçisi bu incelemede çalışmadı (risk {seviye}; yüksek riskte ya da office.json "
+                      "`security_reviewer.always` açıkken çalışır).", cfg, seviye=risk.label(level, cfg)), False)
     if security.get("durum") != "karar":
         reason = security.get("hata") or denetci.status_label(security.get("durum"), cfg)
         return dil.t("Güvenlik denetçisi sonuç vermedi ({neden}): güvenlik incelemesi eksik.", cfg, neden=reason), False

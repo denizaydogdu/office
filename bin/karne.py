@@ -805,7 +805,7 @@ def ensure_changes_file(vault, cfg="tr"):
     if os.path.lexists(path):
         return
     _write(path, f"---\ntags: [{_tags()}]\n---\n\n# " + dil.t("Karne — katman değişiklikleri", cfg) + "\n\n"
-           + dil.t("Katman eşlemesindeki (`ofis.json` → `tiers`, projeye özel `projects.<proje>.tiers`) her değişiklik "
+           + dil.t("Katman eşlemesindeki (`office.json` → `tiers`, projeye özel `projects.<proje>.tiers`) her değişiklik "
                    "buraya bir satır olarak eklenir: tarih, eski → yeni, gerekçe (pilotun ve karnenin kanıtı) ve karar "
                    "notunun linki. Değişikliği {sahip} onaylar; onayından sonra satırı Ofis sunucusu ekler (eski "
                    "satırlar hiç değiştirilmez).", cfg, sahip=sahip.ad()) + "\n\n"

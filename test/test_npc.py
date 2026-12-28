@@ -1339,7 +1339,7 @@ class DegerlendirmeEkibiTest(unittest.TestCase):
         self.assertEqual(rows["Değerlendirme işi"], "çalışıyor")
         self.assertEqual(rows["Atlanan günler"], "10 Kasım")
         self.assertEqual(k["eylemler"], [{"tur": "is", "note": "2026-11-12-201000-arge.md", "metin": "Değerlendirme işini aç"}])
-        self.assertIn(["Pencere", "kapalı (ofis.json gun_sonu)"], out["kapali"])
+        self.assertIn(["Pencere", "kapalı (office.json end_of_day)"], out["kapali"])
         self.assertIn(["Son değerlendirme", "henüz yok"], out["kapali"])
 
 

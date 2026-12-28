@@ -117,7 +117,7 @@ class BacklogAndPillTest(unittest.TestCase):
     def test_one_pill_says_who_works_and_the_limit_only_at_the_limit(self):
         idle = run_js("t.canliPill({running: 0, max_running: 3}, 0)")
         self.assertEqual((idle["metin"], idle["ton"]), ("Herkes dinleniyor", ""))
-        self.assertIn("Aynı anda en çok 3 iş çalışır (ofis.json max_running)", idle["baslik"])
+        self.assertIn("Aynı anda en çok 3 iş çalışır (office.json max_running)", idle["baslik"])
         self.assertEqual(run_js("t.canliPill({running: 2, max_running: 3}, 2).metin"), "2 ajan çalışıyor")
         full = run_js("t.canliPill({running: 3, max_running: 3}, 4)")
         self.assertEqual((full["metin"], full["ton"]), ("3/3 · sınırda, yeni işler sırada", "sinirda"))

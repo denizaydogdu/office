@@ -178,7 +178,7 @@ def yaz(config_path, degistir):
             raw = f.read()
         data = json.loads(raw)
         if not isinstance(data, dict):
-            raise Hata(409, [M("ofis.json bir JSON nesnesi değil; ayarlar yazılmadı")])
+            raise Hata(409, [M("office.json bir JSON nesnesi değil; ayarlar yazılmadı")])
         # every spelling of every key is read; the file is written back in the write form (key order and unknown keys
         # kept). A key found in two spellings: the write form's value is the one every reader uses
         # (names.canon_config), so the other spelling is dropped — the file never keeps two spellings that disagree.
@@ -963,7 +963,7 @@ def islem(config_path, durum_dir, govde):
     def ekle_ya_da_guncelle(data):
         projects = data.get(C.PROJECTS)
         if not isinstance(projects, dict):
-            raise Hata(409, [M("ofis.json'da projects bölümü yok; ayarlar yazılmadı.")])
+            raise Hata(409, [M("office.json'da projects bölümü yok; ayarlar yazılmadı.")])
         if kind == "proje-guncelle":
             if not isinstance(ad, str) or ad not in projects or not isinstance(projects[ad], dict):
                 raise Hata(404, [M("'{ad}' adında bir proje yok.", ad=ad)])

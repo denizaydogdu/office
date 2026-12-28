@@ -599,7 +599,7 @@ PINNED = {
         "karne.summary_text": "0ba8c9a8fc40b108",
         "karne.summary_text.empty": "c44bdfa5af99db81",
         "karne.corrections": "d7ba42469e1e407c",
-        "karne.changes": "a22ecfb6731d791b",
+        "karne.changes": "e29682c6ff5781df",
         "denetci.note_text": "26d92b616db38936",
         "denetci.note_text.empty": "0e8c61b5d6683965",
     },

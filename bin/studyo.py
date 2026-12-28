@@ -842,7 +842,7 @@ def bildirim_sinir(cfg, durum_dir, item, now):
     ek = _ek(cfg)
     head = dil.t("{proje} video isteği sınır yüzünden reddedildi; üretim yapılmadı. Not: [[{not_}]].", cfg,
                  proje=item["proje"], not_=item["not_adi"])
-    tail = dil.t("{sahip_e} bildir; sınırı değiştirmek {sahip_in} kararı (ofis.json studyo), sen değiştirmezsin. Neden:",
+    tail = dil.t("{sahip_e} bildir; sınırı değiştirmek {sahip_in} kararı (office.json studio), sen değiştirmezsin. Neden:",
                  cfg, sahip_e=ek["e"], sahip_in=ek["in"])
     return f"{SYSTEM_PREFIX}{head}\n{tail}\n> {ozet._veri(item.get('neden') or '—', 400)}"
 
