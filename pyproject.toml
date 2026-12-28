@@ -2,7 +2,7 @@
 # No [build-system] on purpose; nothing in the repository reads this file.
 [project]
 name = "ofis"
-version = "0.1.0"
+version = "1.0.0"
 description = "A local AI office: a CEO Claude Code session turns requests into verified jobs run by Claude Code sessions, with reviews and Obsidian notes."
 readme = "README.md"
 requires-python = ">=3.9"

@@ -46,7 +46,7 @@ realistic minimum, because several sessions run at once) · a folder for the not
 uses only the standard library, plus one web page.
 
 **Install:** three commands, then a setup page in your browser asks for the rest. Afterwards you approve the folders for
-Claude Code and choose its permission mode: [Install and first run](#install-and-first-run).
+Claude Code and check its permission mode: [Install and first run](#install-and-first-run).
 
 ```sh
 git clone https://github.com/denizaydogdu/office.git
@@ -287,7 +287,7 @@ The built-in `arge` project ("Ar-Ge" is Turkish for R&D; the **R&D room** on the
   source link.
 - **Capture** (Yakala): write `capture: <url>` in the chat (`yakala: <url>` in Turkish), or use the Capture box on the
   Command desk for a link or a small `.txt` / `.md` / `.pdf` file, and one research job reads it and recommends
-  *kullan* (use), *fikir al* (take the idea) or *geç* (skip).
+  *use*, *borrow ideas* or *skip* (in Turkish *kullan*, *fikir al*, *geç*).
 
 ### The Video Studio
 
@@ -445,7 +445,7 @@ written before the last step.
 | 4. Notes | the office's notes folder (inside your Obsidian vault, or any other folder), and a workspace for the R&D room; on a Mac *Choose…* opens the folder window |
 | 5. Projects | the git projects found in your usual code folders (`~/Dev`, `~/Projects`, …), or a folder you type. Tick only what the office may work in; you can leave it empty |
 | 6. Limits and privacy | how many jobs run at once, folders the office never enters, words that close a file |
-| 7. Summary | everything once more, and whether the office starts at every login. **Save and start the office** writes `office.json` and creates the folders |
+| 7. Summary | everything once more, and whether the office starts at every login (ticked by default). **Save and start the office** writes `office.json` and creates the folders |
 
 Everything here can be changed later on the **Settings** tab, except the notes folder and the start at login
 (`python3 bin/autostart.py install` / `uninstall`). An existing `office.json` is
@@ -458,7 +458,8 @@ personal and never overwritten: with one, the server starts the office straight 
 1. **Trust the folders in Claude Code.** Claude Code refuses a background session in a folder you have not trusted: this
    repository (the CEO runs here), the R&D workspace and your projects. Enter the office, press the **Folders waiting for your
    approval** warning in the top bar, then **Open and approve** beside a folder. The Terminal opens with Claude's own question:
-   choose **Yes**, then type `/exit`. By hand it is the same thing:
+   choose **Yes**, then type `/exit`. If the button only says **Approve**, you already trust a folder above it: press it and
+   confirm on the page. Without the page:
 
    ```sh
    cd ~/Dev/blog && claude     # an example: your own project's folder
@@ -466,44 +467,46 @@ personal and never overwritten: with one, the server starts the office straight 
 
    A job for an untrusted folder is not lost: it stays queued and starts by itself once you accept the prompt.
 
-2. **Let the sessions work without you at the keyboard.** The CEO and the jobs are background sessions: nobody is there
-   to answer a permission prompt, so a session that hits one just waits (the page shows *waiting for permission*). The
-   office does not change Claude Code's permission mode: the CEO and every job use your own Claude Code permission
-   settings. The author uses **auto mode**: sessions work without asking you, and Claude Code's own safety check still
-   stops risky actions.
-
-   The simplest place for it is `~/.claude/settings.json`. Note that this file applies to **every** Claude Code session
-   on this Mac, not only the office's. If the file does not exist yet, this creates it (and changes nothing if it
-   exists):
+2. **Check Claude Code's permission mode; usually there is nothing to change.** The CEO and the jobs are background sessions:
+   nobody is there to answer a permission prompt, so a session that hits one just waits (the page shows *waiting for
+   permission*). The office sets no mode of its own; its sessions start in yours. In the Claude Code version it needs, that is
+   [**auto mode**](https://code.claude.com/docs/en/permission-modes) unless you chose another one: sessions work without asking
+   you, and Claude Code's own safety check still stops risky actions. The author uses it. To see whether you chose another mode:
 
    ```sh
-   test -f ~/.claude/settings.json || echo '{ "permissions": { "defaultMode": "auto" } }' > ~/.claude/settings.json
+   grep defaultMode ~/.claude/settings.json
    ```
 
-   If it already exists, open it (`open -a TextEdit ~/.claude/settings.json`) and add `"defaultMode": "auto"` inside
-   its `"permissions"` block (add that block if there is none; mind the commas between entries).
+   No output, `No such file` or `"auto"`: go on with the next step. Anything else: open the file
+   (`open -a TextEdit ~/.claude/settings.json`) and change the value to `"auto"`. The file applies to **every** Claude Code
+   session on this Mac, not only the office's. Claude Code reads `"auto"` only from this file: in a project's own
+   `.claude/settings.json` or `.claude/settings.local.json` it has no effect, while another mode written there does apply to that
+   project's jobs.
 
-   Narrower: put the same `{ "permissions": { "defaultMode": "auto" } }` into `.claude/settings.local.json` inside this
-   repository and inside each project folder; it then applies only there.
-
-   Without auto mode, the CEO needs at least these rules in this repository's `.claude/settings.local.json` (the paths
-   are the default vault; use yours; an `Edit` rule also covers writing new files):
+   **Without auto mode**, the CEO needs at least these rules in this repository's `.claude/settings.local.json`. Replace
+   `~/Documents/Notes` with the folder above your `Office/` (an `Edit` rule also covers writing new files):
 
    ```json
    { "permissions": { "allow": [
        "Bash(python3 bin/office.py:*)", "Bash(claude agents:*)", "Edit(./state/drafts/**)",
-       "Read(~/Documents/Obsidian Vault/**)", "Edit(~/Documents/Obsidian Vault/Office/**)",
-       "Edit(~/Documents/Obsidian Vault/log.md)", "Edit(~/Documents/Obsidian Vault/index.md)" ] } }
+       "Read(~/Documents/Notes/**)", "Edit(~/Documents/Notes/Office/**)",
+       "Edit(~/Documents/Notes/log.md)", "Edit(~/Documents/Notes/index.md)" ] } }
    ```
 
-   Each project folder then needs what its jobs do (e.g. its test command and editing its files). Auto mode is the
-   simpler way.
+   Each project folder then needs what its jobs do (e.g. its test command and editing its files).
 
    Either way, the office still gives every job session its own deny rules and runs its guard hook in this folder
    ([Privacy and safety](#privacy-and-safety)).
 
-3. **Start it again later.** The office runs in the Terminal window that started it (Ctrl-C stops it), or by itself at
-   every login if you chose that on the last step.
+3. **Say hello to the CEO** in the chat. The first message starts the CEO session. A good first request: *"In project
+   blog, list the TODO comments in src/ and tell me what they say."* The CEO adds a small read-only job; you see it on
+   the **Jobs** tab, and its result comes back in the chat. A request for a new feature first gets three short questions:
+   who needs it, how we will know it worked, and what is out of scope.
+
+4. **Start it again later.** If you left the start at login ticked, the office already runs in the background and comes
+   back at every login; the Terminal window is free. If your notes are under `~/Documents`, on the Desktop or in iCloud, macOS may
+   block it until you allow it: [Troubleshooting](#troubleshooting) ("office: ERROR Obsidian"). Without the tick the office runs
+   in the Terminal window that started it (Ctrl-C stops it).
 
    ```sh
    python3 bin/server.py                # in this terminal
@@ -515,11 +518,6 @@ personal and never overwritten: with one, the server starts the office straight 
    It prints `Office: http://127.0.0.1:8800` (or the next free port up to 8819). Only one server runs at a time. The
    autostarted server logs to `~/Library/Logs/office/server.log`. Run `install` again after `claude` or `codex` move or
    your `PATH` changes.
-
-4. **Say hello to the CEO** in the chat. The first message starts the CEO session. A good first request: *"In project
-   blog, list the TODO comments in src/ and tell me what they say."* The CEO adds a small read-only job; you see it on
-   the **Jobs** tab, and its result comes back in the chat. A request for a new feature first gets three short questions:
-   who needs it, how we will know it worked, and what is out of scope.
 
 **Without the setup page:** `cp office.example.json office.json`, then edit at least `vault_folder`, `owner_name`,
 `office_name` and `language`, create the vault's `Office` folder and `~/ofis-arge`, and start the server. Never point
@@ -594,10 +592,10 @@ needs three things the repository cannot set up for you (the fourth is optional)
    dedicated Console workspace with a low monthly spend limit is the safest choice.
 
 3. One key by hand in `office.json`: `api_credit.python` = the venv's python, `~/.venvs/claude-sdk/bin/python` (the
-   example's `~/EDIT-ME/…` placeholder does not work). Everything else is on **Settings › Payment**: the on/off
-   switch, the default for new jobs (subscription or API; a queued job can be switched on the page), the credit you
-   bought (`total_usd`) and when it expires — the page shows an **estimate** of what is left, since no API returns the
-   balance. A job whose credit cannot cover it starts on the subscription.
+   example's `~/EDIT-ME/…` placeholder does not work). The rest, except the two `per_…_cap_usd` keys, is on **Settings › Payment**: the on/off
+   switch, the default for new jobs (subscription or API; a queued job can be switched on the page), the balance
+   you see in the Console (**Remaining balance ($)**) and, if you like, its **End date**. From then on the page shows an
+   **estimate** of what is left, since no API returns the balance. A job whose credit cannot cover it starts on the subscription.
 
 4. Optional: daily, weekly and monthly limits, also on **Settings › Payment** (empty = no limit). At 80% the CEO tells
    you. When one is full, new API credit jobs wait and a card asks: wait, raise it for this period, or start the
@@ -651,9 +649,10 @@ Windows 11, or Windows 10 version 2004 or newer.
    - Type the notes folder yourself, e.g. `/home/<you>/Notes/Office`: the page does not find Obsidian folders on Linux.
    - Keep projects and notes in the Linux folders (`/home/<you>/…`), not under `/mnt/c`. Windows File Explorer shows them at
      `\\wsl$`.
-   - Leave the start at login off for the first try.
+   - Untick the start at login for the first try.
 
-5. **Finish** with [After the setup page](#after-the-setup-page): trust the folders and let the sessions work unattended. Then
+5. **Finish** with [After the setup page](#after-the-setup-page): trust the folders (here the page shows a command instead
+   of a button) and check the permission mode. Then
    ask the CEO for one small job.
 
 **Keep the Ubuntu window open while the office works.** Windows stops WSL2 when nothing uses it, and the start at login does not
@@ -699,8 +698,8 @@ while it has an open job or workflow, and it turns that project's free outside r
 its folder and its vault notes. Model tiers are not editable here; they change only through the scorecard's model
 cards.
 
-Each project card shows whether Claude Code trusts its folder and, if not, the exact `cd <folder> && claude` command to
-run.
+Each project card shows whether Claude Code trusts its folder and, if not, a button to approve it (outside macOS the
+`cd <folder> && claude` command to run).
 
 ## Daily use
 
@@ -767,7 +766,8 @@ your notes stay as they are, and the CEO picks up its new instructions by itself
 
 ## Uninstall
 
-The office keeps most of what it needs inside the clone. To remove everything, in this order:
+The office keeps most of what it needs inside the clone. To remove everything, in this order (if the copy to Notion is on, first turn it
+off under Settings › **Copy to Notion**: that deletes its key from the Keychain):
 
 1. Stop the server: `python3 bin/autostart.py uninstall` if it starts at login (this removes its file in
    `~/Library/LaunchAgents/`), otherwise Ctrl-C in its terminal.
@@ -837,10 +837,16 @@ With no `private_folders` set, nothing marks your vault as holding private notes
 not as a sandbox. Details: [`docs/developer/security.md`](docs/developer/security.md); what is tested and what is not:
 [threats and tests](docs/developer/threats.md).
 
-**Network.** The server binds `127.0.0.1` only, checks the `Host` and `Origin` headers, and every POST needs a token
-injected into the page. Besides Claude, Codex and an external coder you choose (the code of its jobs), only the free reviewers (the diff), the Ar-Ge research (web
-searches; project names and descriptions only, never code) and the domain checks reach outside services; the free
-reviewers run only for projects you list in `free_reviewer_projects`.
+**Network.** The server binds `127.0.0.1` only and checks the `Host` and `Origin` headers; every POST from the page needs a
+token injected into it. (A door for another app on the same Mac is off by default and needs its own key.) What leaves your
+computer:
+
+- Claude, Codex and an external coder send what they read to their own providers, as they do without the office.
+- The free reviewers get the diff, only for projects you list in `free_reviewer_projects`.
+- The Ar-Ge research searches the web with project names and descriptions, never code. Capture opens the link you gave it.
+- The server itself checks your domains, reads the public model lists (openrouter.ai, models.dev) and, if you turn it on, writes
+  the copy to Notion.
+- A job session can reach the network from its shell with your own logins (`curl`, `gh`).
 
 ## Configuration reference
 
@@ -886,12 +892,13 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `ceo_backup` | while Claude is on quota your messages to the CEO wait and Codex tells the office's status (off by default; Settings tab) |
 | `prompt_audit` | the prompt audit that runs when a tier's model changes |
 | `plan_limits` | the plan usage pill: `enabled`, warning thresholds `warn` (80, 95), optional `file` |
+| `notion` | the one-way copy to Notion (off by default; Settings › Copy to Notion) |
 | `privacy` | your privacy rules (see above; Settings › Privacy) |
 | `api_credit` | run sessions on prepaid API credit instead of the subscription (off; see [the API credit](#optional-the-api-credit)): `enabled`, `default`, `total_usd`, `expires`, `per_job_cap_usd`, `per_ceo_message_cap_usd`, `daily_limit_usd`, `weekly_limit_usd`, `monthly_limit_usd`, `python`, `billing_url` |
 
 Optional keys, not in the example: `check_timeout_s` (900), `morning_summary` (`"08:30"`), `max_pending_approvals` (2),
 `workflow_probation_runs` (3), `codex_timeout_s` (900), `codex_bin` / `opencode_bin` / `agy_bin` (else found on `PATH`),
-`orphan_session_hours` (3). The full list with every detail is in [`docs/DEVELOPER.md`](docs/DEVELOPER.md#officejson-keys).
+`orphan_session_hours` (3). More keys and details are in [`docs/DEVELOPER.md`](docs/DEVELOPER.md#officejson-keys).
 
 ## Running the tests
 

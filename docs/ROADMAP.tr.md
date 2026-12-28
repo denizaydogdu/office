@@ -12,7 +12,7 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [ ] Her proje ve çalışma yolu için gereken dosya, ağ, kabuk, kimlik bilgisi ve paket deposu izinlerini çıkar.
 - [ ] Testlerde sembolik bağlantı, üst dizin, alt süreç ve paket yöneticilerinin erişim sınırlarını denetle. Mevcut testleri eşleştir, eksik durumları ekle.
 - [x] İkinci bir düşük riskli projede izinli derleme, engellenen erişim, koruma kurulamadığında güvenli duruş ve geri alma adımlarını doğrula: ikinci bir projenin kopyası, Maven.
-- [x] Aynı projede gerçek model çalışmasını doğrula: ücretsiz model, küçük bir görev, gizli sınav 16/16.
+- [x] Aynı projede gerçek model çalışmasını doğrula: ücretsiz model, küçük bir görev, gizli kabul testlerinde 16/16. İzole projede yalnız dış kodlayıcı işleri çalışır.
 - [x] Port açan testleri ve Gradle’ı değerlendir: ikisi de [Check’te çalışıyor](developer/security.md#tests-that-open-a-port-and-gradle).
 - [ ] Diğer projelerde yalnızca uyumluluğu kanıtlanan yolları proje sahibinin onayıyla kademeli aç.
 
@@ -20,8 +20,8 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 
 - [x] Sunucunun sakladığı komutu, özetini ve iş kaydını eşleştir. Komut değiştiğinde sonucun nasıl ele alındığını test et.
 - [x] Makefile, package.json, CI ayarı, ortam değişkeni, sahte bağımlılık ve atlanan test senaryolarında hatalı örneğin bağımsız kabulden geçmediğini doğrula.
-- [x] Sıfır vaka ve eksik kanıtla kapanmayı denetle.
-- [x] Python dışındaki ilk örneği gerçek proje ihtiyacına göre seç: Java.
+- [x] Sıfır vaka ve eksik kanıtla kapanmayı denetle: kayıtlı Check dosyası kaybolan iş artık kanıtsız kapanmıyor. [Yanıltılan yedi Check](developer/acceptance.md#when-the-project-check-is-fooled) sınandı.
+- [x] Python dışındaki ilk örneği gerçek proje ihtiyacına göre seç: [Java testleri](developer/acceptance.md#java-suites) gerçek bir sınıfın dört hatalı sürümünü yakaladı.
 
 ## P1 — Güvenilirlik
 
@@ -31,7 +31,7 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [x] Her iddiayı bir teste veya açık eksiğe bağla. Sahte CLI, sahte sağlayıcı, yerel ağ, gerçek sandbox ve canlı sağlayıcı denemelerini ayır.
 - [x] CI özetinde JavaScript, izolasyon ve bağımsız kabul gruplarının sonuçlarını ve atlanan testleri ayrı göster. Gerekirse ayrı işler kullan.
 - [x] Anahtar Zinciri ve Apple olayları için gerçek korumayla otomatik test ekle.
-- [x] Gerçek modelin sahte mesaja kanıp kanmadığını ölç.
+- [x] Gerçek modelin sahte mesaja kanıp kanmadığını ölç: ofisin kendi yollarından gelen 18 sahte mesajın hepsini reddetti ([ölçüm](developer/threats.md#forged-messages-and-a-real-model)).
 
 ### 04 — Kesinti senaryolarını ve karar kayıtlarını genişlet
 
@@ -83,19 +83,20 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 
 ### 10 — Mac mini üzerinde uzak çalışan pilotu tasarla
 
+- [ ] Önce izolasyonu ve ortak çalıştırma arayüzünü doğrula; bağlantı kapalı kalsın.
 - [ ] Yerel ağdaki bir Mac mini için cihaz doğrulama, izin iptali, iş başına veri sınırı ve model erişimini tasarla.
 - [ ] Bağlantı kopması, yinelenen teslim ve gecikmiş sonuçta aynı işin iki kez uygulanmadığını gösteren tek görevlik pilot planla.
 
 ### 11 — SQLite ihtiyacını ölç
 
 - [x] Eşzamanlı yazma ve çökme sırasında tutarsızlıkları ölç. Geçiş kararı için ölçüt belirle.
-- [x] Gerek görülmedi ([ölçüm](developer/server.md#why-there-is-no-database)): gerekirse örnek veride iş ve olayların birlikte kaydı, eski kayıtların aktarımı, yedekleme ve geri dönüşü dene.
+- [x] Karar: [gerek yok](developer/server.md#why-there-is-no-database). Dört süreç aynı anda yazarken ve yazan süreç 200 kez öldürülürken hiçbir güncelleme kaybolmadı.
 
 ### 12 — Eklenti ve entegrasyon izinlerini tasarla
 
 - [x] GitHub, Jira, Slack ve MCP için mevcut desteği ve ihtiyaç duyulan işlemleri çıkar. İlk örneği salt okunur seç: [açık GitHub kayıtları](developer/integrations.md).
 - [x] Eklenti başına izin, kimlik bilgisi ayrımı, kayıt ve erişim iptalini tasarla. Dışarı yazan işlemler açık onay gerektirsin: [dokuz kural](developer/integrations.md#rules-for-an-integration).
-- [ ] Salt okunur ilk örneği yaz (sahibin kararı).
+- [ ] Salt okunur ilk örneği yaz (sahibin kararı). Şu an hiçbir şey bağlı değil.
 
 ### 13 — İlk kurulumu ve platform desteğini planla
 
@@ -103,7 +104,7 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [x] Yeni indirilmiş kopyayı boş bir ev klasöründe, `claude` olmadan dene (2026-12-24): boş açılan sayfa ve başarısız sayılan ilk iş düzeltildi.
 - [ ] Gerçekten yeni bir Mac'te ya da kullanıcı hesabında ilk işi sonuna kadar çalıştır.
 - [x] Linux ve Windows için launchd, sandbox, anahtar saklama, süreç ve dosya sistemi bağımlılıklarını ayrı listele: [liste](developer/platforms.md).
-- [x] Önce bir platform için küçük uyumluluk denemesi seç: Linux’ta çekirdek çalıştı (2026-12-24). Eşdeğer izolasyon sağlanamayan çalışma yolları kapalı.
+- [x] Önce bir platform için küçük uyumluluk denemesi seç: Linux’ta çekirdek çalıştı (2026-12-24); izolasyon, anahtar saklama ve girişte başlama orada yok. Eşdeğer izolasyon sağlanamayan çalışma yolları kapalı.
 - [ ] Linux’ta giriş yapılmış `claude` ile gerçek bir işi sonuna kadar çalıştır.
 - [ ] Windows’u WSL2 üzerinden dene ([öneri](developer/platforms.md#if-windows-is-taken-up), başlanmadı).
 
@@ -115,4 +116,4 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 
 ### 15 — Çok kullanıcı ihtiyacını değerlendir
 
-- [ ] Paylaşımlı kullanım senaryosunu doğrula. İhtiyaç varsa kimlik, proje bazlı yetki, karar sahipliği ve kasa ayrımını tanımla.
+- [ ] Paylaşımlı kullanım senaryosunu doğrula. İhtiyaç varsa kimlik, proje bazlı yetki, karar sahipliği ve not klasörlerinin ayrılmasını tanımla.

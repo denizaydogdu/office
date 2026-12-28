@@ -188,8 +188,12 @@ better answer without knowing which was which.
 - Backend again with the role text in both arms: 7 of 10, including 4 of 4 on a task that adds an endpoint to existing code. Two
   of the losses were a new API refusing callers that send no idempotency key; the line was changed.
 - The changed list: 5 wins, 3 ties, no loss in 8, and callers without a key are served.
+- One feature on a copy of a real Java/Spring project, once with and once without the list: 11 and 10 of 11 hidden tests (the
+  other answer returned a list without a limit), the project's own tests passed in both, and Codex, not knowing which was which,
+  chose the one with the list. A second pair was stopped before it finished.
+
 The backend answers were longer: 47% in the first round, 18% and 32% with the role text. The samples are small, one model judged
-its own kind of work, and nothing ran inside a real project; the other roles were not measured. Measure a new list the same way,
+its own kind of work in all but the last comparison, and the other roles were not measured. Measure a new list the same way,
 with the role text in both arms, before adding it.
 
 **Role profiles** — `roles/<specialty>.json` in this repository, trusted files like `workflows/` (the guard does not need

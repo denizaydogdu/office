@@ -13,7 +13,7 @@ describe any limits in the relevant guide. Preserve the original release evidenc
 
 - [`docs/DEVELOPER.md`](docs/DEVELOPER.md) — the developer reference: an index of the detailed documents in
   [`docs/developer/`](docs/developer) (jobs, the post office and dispatcher, workflows and the review panel, the
-  page, the 3D scene, server internals, security) and a table of what every file is for.
+  page, the 3D scene, server internals, security) and a table of what the files are for.
 - [`CLAUDE.md`](CLAUDE.md) — the CEO session's rule set. It is loaded on every CEO turn, so it stays short; the full
   behaviour lives in `docs/`.
 
