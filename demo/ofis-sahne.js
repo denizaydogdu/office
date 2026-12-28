@@ -1241,7 +1241,7 @@ export function degerlendirmeKarti(st, ms, a = {}) {
   const g = st && st.gun_sonu && typeof st.gun_sonu === 'object' ? st.gun_sonu : null;
   if (a.durum_metni) satirlar.push(satir(T('Şu an'), a.durum_metni));
   if (!g) { satirlar.push(satir(T('Gün sonu'), T('bilgi yok'))); return { satirlar, eylemler }; }
-  satirlar.push(satir(T('Pencere'), g.acik ? T('her akşam {pencere} (bir kez)', { pencere: g.pencere || '20:00–24:00' }) : T('kapalı (ofis.json gun_sonu)')));
+  satirlar.push(satir(T('Pencere'), g.acik ? T('her akşam {pencere} (bir kez)', { pencere: g.pencere || '20:00–24:00' }) : T('kapalı (office.json end_of_day)')));
   const son = g.son && typeof g.son === 'object' ? g.son : null;
   if (!son) satirlar.push(satir(T('Son değerlendirme'), T('henüz yok')));
   else {

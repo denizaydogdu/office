@@ -535,7 +535,7 @@ export function canliPill(summary, n) {
   if (known && running > max) metin = T('{n} çalışıyor · sınır {max} aşıldı', { n: running, max });  // never "5/4"
   else if (atLimit) metin = T('{n}/{max} · sınırda, yeni işler sırada', { n: running, max });
   if (onayBiriktiMetni(s)) metin += ` · ${T('onay bekleniyor')}`;
-  const baslik = known ? T('Aynı anda en çok {max} iş çalışır (ofis.json max_running) — şu an iş başında olanları göster', { max })
+  const baslik = known ? T('Aynı anda en çok {max} iş çalışır (office.json max_running) — şu an iş başında olanları göster', { max })
     : T('Şu an iş başında');
   return { metin, ton: atLimit ? 'sinirda' : '', baslik };
 }
