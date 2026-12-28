@@ -536,12 +536,14 @@ def _older_heads():
 
 def role_section(job, durum_dir=None, model=None):
     """The "Rolün" section of a job: its specialisation from the server record (the note's only for a job without a
-    record, e.g. from before records), its seniority from the model."""
+    record, e.g. from before records), its seniority from the model, then the specialisation's checklist when it has one
+    (uzmanlik.kontrol_listesi, by the tier from the same source)."""
     # with a durum_dir only the record counts (a missing key = no section): a session can edit its own note
-    key = (records.load(durum_dir, job.name) or {}).get(names.RECORD_KEYS.SPECIALTY, "") if durum_dir else \
-        job.meta.get(names.FM_KEYS.SPECIALTY, "")
+    rec = (records.load(durum_dir, job.name) or {}) if durum_dir else {}
+    key = rec.get(names.RECORD_KEYS.SPECIALTY, "") if durum_dir else job.meta.get(names.FM_KEYS.SPECIALTY, "")
+    tier = rec.get(names.RECORD_KEYS.TIER) if durum_dir else job.meta.get(names.FM_KEYS.TIER)
     role = uzmanlik.sozlesme_bolumu(key, model if model is not None else job.meta.get(names.FM_KEYS.MODEL))
-    return role and role + uzmanlik.kontrol_listesi(key, job.meta.get(names.FM_KEYS.TIER))
+    return role and role + uzmanlik.kontrol_listesi(key, tier)
 
 
 def has_files(job, durum_dir=None):

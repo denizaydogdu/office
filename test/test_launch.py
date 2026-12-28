@@ -484,6 +484,10 @@ class LaunchTest(unittest.TestCase):
         for text in (contract, resumed_text):  # the role's own checklist (roles/checklists/backend.md), no other one
             self.assertEqual(text.count("Checklist for this kind of work."), 1)
             self.assertIn("List endpoints are paginated", text)
+        # the tier comes from the server record: a session that edits its own note changes nothing
+        noted = launch.jobs.load(self.vault_ofis, job.name)
+        noted.meta[names.FM_KEYS.TIER] = "easy"
+        self.assertIn("Checklist for this kind of work.", launch.role_section(noted, durum, "opus"))
 
     def test_past_lessons_are_in_the_contract_at_start_and_resume(self):
         # plan "Sonraki iş (9)" step 3 (bin/hafiza.py): verified lessons of the specialisation, quoted as data

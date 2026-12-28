@@ -532,5 +532,12 @@ class PostOfficeTest(unittest.TestCase):
         self.assertEqual(len(notices), 1)
 
 
+class OfficeFilesTest(unittest.TestCase):
+    def test_the_role_checklists_are_audited_too(self):
+        paths = [os.path.relpath(p, td.ROOT) for p in td.ofis_dosyalari({})]
+        for want in ("CLAUDE.md", os.path.join("roles", "backend.json"), os.path.join("roles", "checklists", "backend.md")):
+            self.assertIn(want, paths)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -175,14 +175,22 @@ same model gets. A job shows "<kıdem> <uzmanlık>": "Kıdemli Backend", "Stajye
 **Role checklists** — `roles/checklists/<specialty>.md` (the owner, 2026-12-28): short lines a job of the tiers `code`,
 `review` and `planning` gets after its role, at the start and on every resume, also with an external coder
 (`uzmanlik.kontrol_listesi`, `launch.role_section`). Only `backend` has one, adapted from the MIT project
-addyosmani/agent-skills (`roles/checklists/SOURCES.txt` holds its licence); it adds about 200 tokens. The skill list of a
+addyosmani/agent-skills (`roles/checklists/SOURCES.txt` holds its licence); it adds about 300 tokens. The skill list of a
 session stays off. A file that is missing, a link, unreadable or over 1600 characters adds nothing; removing the file
 switches the list off.
-Why only one: on 2026-12-28 Opus wrote the same single-file task with and without the list and a second Opus call picked the
-better answer without knowing which was which. The list won 6 of 8 for backend (mostly safe retries of orders and transfers),
-3 of 5 for UI, 2 of 5 for database with one tie, and 0 of 5 for security, two of these before a harmful line was corrected. The
-answers were about 20 to 60% longer in most runs. The samples are small and no test ran inside a real project; the other roles
-were not measured. Measure a new list the same way before adding it.
+The tier and the specialisation come from the server record. In a workflow the code and plan steps of backend work get it; its
+review steps have other roles (`test`, `analysis`) and do not. The prompt audit reads the lists too.
+Why only one: on 2026-12-28 Opus wrote the same single-file task with and without a list and a second Opus call picked the
+better answer without knowing which was which.
+- Without the role text of a real contract: backend won 6 of 8, UI 3 of 5, database 2 of 5 with one tie, security 0 of 5 (two of
+  these before a harmful line was corrected). An earlier round on Sonnet, with a task that spelled out the retry problem, showed
+  no difference for backend.
+- Backend again with the role text in both arms: 7 of 10, including 4 of 4 on a task that adds an endpoint to existing code. Two
+  of the losses were a new API refusing callers that send no idempotency key; the line was changed.
+- The changed list: 5 wins, 3 ties, no loss in 8, and callers without a key are served.
+The backend answers were longer: 47% in the first round, 18% and 32% with the role text. The samples are small, one model judged
+its own kind of work, and nothing ran inside a real project; the other roles were not measured. Measure a new list the same way,
+with the role text in both arms, before adding it.
 
 **Role profiles** — `roles/<specialty>.json` in this repository, trusted files like `workflows/` (the guard does not need
 them; change them only on the owner's word): `backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`,
@@ -1360,7 +1368,7 @@ cannot run slash commands, so the office runs it as one read-only Ar-Ge job.
   `ofis.add_job`: project `arge`, the configured tier and budget, specialisation `analysis`, no Check; record
   `prompt_audit: <id>` (records.TALIMAT) — the post office keeps it out of the Ar-Ge report path and withholds its
   done notice. The brief (Turkish, fits `launch.MAX_TASK`; roles collapse to a glob when long) lists the mapping and, by
-  absolute path, this repo's CLAUDE.md, `roles/*.json`, the snapshots, docs/DEVELOPER.md (only if useful) and each
+  absolute path, this repo's CLAUDE.md, `roles/*.json`, `roles/checklists/*.md`, the snapshots, docs/DEVELOPER.md (only if useful) and each
   registered project's CLAUDE.md / REVIEW.md that is a plain file inside its real folder (`launch.resolve_project`:
   never a forbidden project; never under the vault's root; a link out of the folder is dropped). The method: `Skill("claude-api",
   "prompt-audit")` when available, else the same checks by hand. Report: `## Bulgular` (`BULGU: file:line | pattern |

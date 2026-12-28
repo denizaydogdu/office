@@ -352,10 +352,12 @@ def proje_dosyalari(cfg):
 
 
 def ofis_dosyalari(cfg):
-    """This repository's own instruction files: CLAUDE.md and roller/*.json (every spelling of the roles folder)."""
+    """This repository's own instruction files: CLAUDE.md, roller/*.json and roller/checklists/*.md (every spelling of the
+    roles folder)."""
     vault_root = _vault_root(cfg)
     paths = [os.path.join(ROOT, "CLAUDE.md")] + sorted(
-        p for d in names.dirs(names.REPO_DIRS.ROLES, "repo_dirs") for p in glob.glob(os.path.join(ROOT, d, "*.json")))
+        p for d in names.dirs(names.REPO_DIRS.ROLES, "repo_dirs") for g in ("*.json", "checklists/*.md")
+        for p in glob.glob(os.path.join(ROOT, d, g)))
     return [r for r in (_duz_dosya(p, ROOT, vault_root) for p in paths) if r]
 
 
