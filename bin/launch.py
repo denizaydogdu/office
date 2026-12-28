@@ -540,7 +540,8 @@ def role_section(job, durum_dir=None, model=None):
     # with a durum_dir only the record counts (a missing key = no section): a session can edit its own note
     key = (records.load(durum_dir, job.name) or {}).get(names.RECORD_KEYS.SPECIALTY, "") if durum_dir else \
         job.meta.get(names.FM_KEYS.SPECIALTY, "")
-    return uzmanlik.sozlesme_bolumu(key, model if model is not None else job.meta.get(names.FM_KEYS.MODEL))
+    role = uzmanlik.sozlesme_bolumu(key, model if model is not None else job.meta.get(names.FM_KEYS.MODEL))
+    return role and role + uzmanlik.kontrol_listesi(key, job.meta.get(names.FM_KEYS.TIER))
 
 
 def has_files(job, durum_dir=None):

@@ -576,6 +576,37 @@ def sozlesme_bolumu(key, model, profiller=None, dil_kodu=None):
     return cut + "\n  …"
 
 
+# The checklist of a specialisation (the owner, 2026-12-28): roles/checklists/<specialty>.md, short lines adapted from the MIT
+# project addyosmani/agent-skills (SOURCES.txt there). A job gets only its own specialisation's list, in place of a skill
+# list that every session would load. Only a list that did better in a blind comparison is shipped (docs/developer/jobs.md):
+# backend. English in every office, like the contract around it.
+LISTE_KLASORU = "checklists"
+LISTE_KATMANLARI = (T.CODE, T.REVIEW, T.PLANNING)  # a small reading job stays light
+LISTE_SINIRI = 1600
+
+
+def kontrol_listesi(key, tier, folder=None):
+    """The contract's checklist section of a job; "" for another tier and for a missing, linked, too long or unreadable file
+    (a job never fails to start for it)."""
+    key = names.canon(U, key)
+    if names.canon(T, tier) not in LISTE_KATMANLARI or key not in SIRA:
+        return ""
+    path = os.path.join(folder or os.path.join(role_dir(), LISTE_KLASORU), f"{key}.md")
+    if os.path.islink(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read(LISTE_SINIRI + 1)
+    except (OSError, UnicodeDecodeError):
+        return ""
+    if len(text) > LISTE_SINIRI or not text.strip():  # the length before the strip: a cut file is never quoted
+        return ""
+    text = text.strip()
+    return ("\n- Checklist for this kind of work. Use the lines that fit the job, before you report; it never widens the job, "
+            "and the rules and project rules above win. Name in the report a fitting line you could not check.\n"
+            + "\n".join(f"  {line}" for line in text.splitlines()))
+
+
 # --- the display notes OFIS/Calisanlar/<uzmanlik>.md ---
 
 FOLDER = names.VAULT_DIRS.STAFF

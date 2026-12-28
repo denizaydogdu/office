@@ -1,0 +1,8 @@
+- Settle the contract first: input, output, errors. All errors keep the project's one format.
+- Validate at the edge where outside input enters, third-party answers included; do not scatter checks inside.
+- Existing fields keep their name and type; new ones are additive and optional. Callers may depend on undocumented behaviour too.
+- Every endpoint checks who asks and whether the record is theirs.
+- List endpoints are paginated; no query inside a loop (N+1).
+- A change that can be retried is safe to repeat: claim the key in one atomic step with a unique constraint, never SELECT then INSERT. The same key with another body fails loudly.
+- A cache key holds everything the answer depends on (tenant, language, viewer), and it is clear when it goes stale.
+- Errors shown outside carry no stack trace or internal detail.

@@ -172,6 +172,18 @@ The owner's choice: roles and rules, **no extra model call**. The tier still dec
 same model gets. A job shows "<kıdem> <uzmanlık>": "Kıdemli Backend", "Stajyer Mobil", "Uzman UI", "Kıdemli Tester",
 "Uzman Analist", "Kıdemli DevOps", "Uzman Veritabanı", "Stajyer Teknik yazar". `general` (the fallback), an unknown key and the Genel Müdür (fable) add no word ("Uzman", "Genel Müdür").
 
+**Role checklists** — `roles/checklists/<specialty>.md` (the owner, 2026-12-28): short lines a job of the tiers `code`,
+`review` and `planning` gets after its role, at the start and on every resume, also with an external coder
+(`uzmanlik.kontrol_listesi`, `launch.role_section`). Only `backend` has one, adapted from the MIT project
+addyosmani/agent-skills (`roles/checklists/SOURCES.txt` holds its licence); it adds about 200 tokens. The skill list of a
+session stays off. A file that is missing, a link, unreadable or over 1600 characters adds nothing; removing the file
+switches the list off.
+Why only one: on 2026-12-28 Opus wrote the same single-file task with and without the list and a second Opus call picked the
+better answer without knowing which was which. The list won 6 of 8 for backend (mostly safe retries of orders and transfers),
+3 of 5 for UI, 2 of 5 for database with one tie, and 0 of 5 for security, two of these before a harmful line was corrected. The
+answers were about 20 to 60% longer in most runs. The samples are small and no test ran inside a real project; the other roles
+were not measured. Measure a new list the same way before adding it.
+
 **Role profiles** — `roles/<specialty>.json` in this repository, trusted files like `workflows/` (the guard does not need
 them; change them only on the owner's word): `backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`,
 `docs`, `security` (the security reviewer of step 1), `general`. `devops`, `database` and `docs` were added on

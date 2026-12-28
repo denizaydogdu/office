@@ -470,6 +470,46 @@ class ContractTest(unittest.TestCase):
         self.assertIn("Rolün: Uzman UI", text)
 
 
+class ChecklistTest(unittest.TestCase):
+    """roles/checklists/<specialty>.md (the owner, 2026-12-28): a job gets only its own specialisation's short list."""
+
+    def test_every_shipped_list_is_a_role_and_is_not_dropped(self):
+        folder = os.path.join(uzmanlik.role_dir(), uzmanlik.LISTE_KLASORU)
+        shipped = [n[:-3] for n in os.listdir(folder) if n.endswith(".md")]
+        self.assertIn("backend", shipped)
+        for key in shipped:
+            self.assertIn(key, uzmanlik.SIRA)
+            text = uzmanlik.kontrol_listesi(key, T.CODE)
+            self.assertTrue(text.startswith("\n- Checklist for this kind of work."), key)
+            self.assertGreaterEqual(text.count("\n  - "), 5, key)
+        self.assertTrue(os.path.exists(os.path.join(folder, "SOURCES.txt")))  # the MIT notice travels with them
+
+    def test_a_role_without_a_list_gets_none(self):
+        self.assertEqual(uzmanlik.kontrol_listesi("ui", T.CODE), "")
+
+    def test_small_reading_jobs_and_unknown_keys_get_none(self):
+        for tier in (T.EASY, T.GENERAL, "", None):
+            self.assertEqual(uzmanlik.kontrol_listesi("backend", tier), "", tier)
+        self.assertTrue(uzmanlik.kontrol_listesi("backend", "kod"))  # the old spelling of the tier
+        for key in ("", None, "uydurma", "../backend"):
+            self.assertEqual(uzmanlik.kontrol_listesi(key, T.CODE), "", key)
+
+    def test_a_missing_linked_long_or_broken_file_adds_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ui.md")
+            self.assertEqual(uzmanlik.kontrol_listesi("ui", T.CODE, folder=d), "")
+            for data in (b"", b"x" * (uzmanlik.LISTE_SINIRI + 1), b"\xff\xfe",
+                         b"\n" * 10 + b"x" * uzmanlik.LISTE_SINIRI, b"- one" + b" " * uzmanlik.LISTE_SINIRI + b"- two"):
+                with open(path, "wb") as f:
+                    f.write(data)
+                self.assertEqual(uzmanlik.kontrol_listesi("ui", T.CODE, folder=d), "")
+            os.symlink(path, os.path.join(d, "test.md"))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("- one\n")
+            self.assertTrue(uzmanlik.kontrol_listesi("ui", T.CODE, folder=d).endswith("\n  - one"))
+            self.assertEqual(uzmanlik.kontrol_listesi("test", T.CODE, folder=d), "")
+
+
 TURKISH_LETTERS = set("çğıöşüÇĞİÖŞÜ")
 MODELS = ("haiku", "sonnet", "opus", "fable")
 
@@ -625,7 +665,8 @@ class EnglishSpellingTest(unittest.TestCase):
     def test_old_turkish_role_files_read_like_the_english_ones(self):
         # the shipped files carry the English names since stage 2; a folder of the old files reads the same
         source = uzmanlik.role_dir()
-        self.assertEqual(sorted(os.listdir(source)), sorted(f"{s}.json" for s in names.SPECIALTY))
+        self.assertEqual(sorted(n for n in os.listdir(source) if n.endswith(".json")),
+                         sorted(f"{s}.json" for s in names.SPECIALTY))
         with tempfile.TemporaryDirectory() as tmp:
             for n in os.listdir(source):
                 if not n.endswith(".json"):

@@ -479,7 +479,11 @@ class LaunchTest(unittest.TestCase):
         self.assertIn("Proje kuralları", contract)    # the project's rules stay
         resumed = launch.resume_flags(launch.jobs.load(self.vault_ofis, job.name), self.vault_ofis,
                                       durum_dir=durum, cfg=self.cfg)
-        self.assertIn("Rolün: Kıdemli Backend", resumed[resumed.index("--append-system-prompt") + 1])
+        resumed_text = resumed[resumed.index("--append-system-prompt") + 1]
+        self.assertIn("Rolün: Kıdemli Backend", resumed_text)
+        for text in (contract, resumed_text):  # the role's own checklist (roles/checklists/backend.md), no other one
+            self.assertEqual(text.count("Checklist for this kind of work."), 1)
+            self.assertIn("List endpoints are paginated", text)
 
     def test_past_lessons_are_in_the_contract_at_start_and_resume(self):
         # plan "Sonraki iş (9)" step 3 (bin/hafiza.py): verified lessons of the specialisation, quoted as data

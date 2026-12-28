@@ -191,7 +191,9 @@ On the page the models appear as staff ranks: Intern (Haiku), Specialist (Sonnet
 Each job also gets a specialisation (`backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`, `docs`,
 `security`, `general`), chosen by deterministic rules from the brief; its role instructions live in [`roles/`](roles) (each file holds the
 Turkish lines and their English copy under `en`; a session gets the office language's). The server keeps verified lessons
-per specialisation and hands them to new jobs.
+per specialisation and hands them to new jobs. Backend code, review and planning jobs also get a short
+checklist ([`roles/checklists/`](roles/checklists)), adapted from the MIT project
+[agent-skills](https://github.com/addyosmani/agent-skills).
 
 Budgets are measured at API list prices from the session's own transcript; the server stops a job that goes over its
 budget or call limit and asks you through the CEO. When a model hits its quota, new jobs start on a backup model
@@ -962,4 +964,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). The developer reference is [`docs/DEVELO
 
 ## License
 
-[MIT](LICENSE). The vendored three.js in `web/vendor/three/` keeps its own MIT license.
+[MIT](LICENSE). The vendored three.js in `web/vendor/three/` keeps its own MIT license. The backend checklist is
+adapted from [agent-skills](https://github.com/addyosmani/agent-skills) (MIT, © Addy Osmani); see
+[`roles/checklists/SOURCES.txt`](roles/checklists/SOURCES.txt).

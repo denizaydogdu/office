@@ -192,7 +192,9 @@ Sayfada modeller ofis unvanlarıyla görünür: Stajyer (Haiku), Uzman (Sonnet),
 iş ayrıca bir uzmanlık alır (`backend`, `ui`, `mobile`, `database`, `devops`, `test`, `analysis`, `docs`,
 `security`, `general`); bu, iş tanımından sabit kurallarla seçilir ve rol talimatları [`roles/`](roles) klasöründedir (her dosyada Türkçe
 satırlar ve `en` altında İngilizceleri var; oturum ofisin dilindekini alır). Sunucu her uzmanlık için doğrulanmış dersleri
-saklar ve yeni işlere verir.
+saklar ve yeni işlere verir. Backend alanındaki kod, inceleme ve planlama işleri kısa bir kontrol listesi de alır
+([`roles/checklists/`](roles/checklists)); liste MIT lisanslı
+[agent-skills](https://github.com/addyosmani/agent-skills) projesinden uyarlandı.
 
 Kullanım, oturumun kendi kaydından API liste fiyatıyla ölçülür. Sınırını ya da çağrı sınırını aşan işi sunucu durdurur
 ve CEO aracılığıyla sana sorar. Bir model kotaya takılınca yeni işler yedek modelle başlar (`quota_fallback`); durmuş bir
@@ -987,4 +989,6 @@ biten ve açık işleri gösterir; tarih vermez.
 
 ## Lisans
 
-[MIT](LICENSE). `web/vendor/three/` altındaki three.js kendi MIT lisansını korur.
+[MIT](LICENSE). `web/vendor/three/` altındaki three.js kendi MIT lisansını korur. Backend kontrol listesi
+[agent-skills](https://github.com/addyosmani/agent-skills) projesinden uyarlandı (MIT, © Addy Osmani); bkz.
+[`roles/checklists/SOURCES.txt`](roles/checklists/SOURCES.txt).
