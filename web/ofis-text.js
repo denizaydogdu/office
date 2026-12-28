@@ -5,6 +5,7 @@
 import { sahip, sahipAyarla, sahipEk } from './ofis-davranis.js';
 // The display language (web/i18n.js): T() at draw time, N_() marks module constants that are translated where drawn.
 import { t as T, N_, aktifDil, yerel } from './i18n.js';
+import { sunucuSozu } from './sunucu-sozu.js'; // a notice keeps the language it was written in; its fixed words follow the page
 // The codes the page compares (job status, tier, step, kind, billing; web/names.js, generated from bin/names.py): the
 // constants are the write form; canon() turns any known spelling into it (values that do not pass app.js applyState).
 import {
@@ -105,7 +106,7 @@ const KART_TURU = {
   zamanlama: [N_('Zamanlama'), '◴', 'blocked'], kadro: [N_('Kadro önerisi'), '⚖', 'ask'], 'kadro-sonuc': [N_('Kadro denemesi'), '⚖', 'ask'],
   hatirlatma: [N_('Hatırlatma'), '◷', 'ask'], sunucu: [N_('Sunucu odası'), '⚙', 'info'], duyuru: [N_('Duyuru'), '✉', 'info'],
   yakala: [N_('Yakalanan'), '⚑', 'info'], mudur: [N_('Müdür kararı'), '✓', 'info'], gunsonu: [N_('Gün sonu'), '☾', 'info'], 'gunsonu-oneri': [N_('Gün sonu önerileri'), '☾', 'info'],
-  diger: [N_('Bildirim'), 'i', 'info'],
+  saglik: [N_('Hafıza sağlığı'), 'i', 'info'], diger: [N_('Bildirim'), 'i', 'info'],
 };
 
 const ilkCumle = (s) => (bolDerinlik(ceoKisminiGizle(s), true)[0] || '');
@@ -135,15 +136,15 @@ const KART_KALIPLARI = [
       if (x) {
         rows.push([T('Dün biten'), T('{n} iş', { n: x[1] })]);
         if (x[2] != null) rows.push([T('Kontrol geçen'), x[2]]);
-        if (x[3]) rows.push([T('Kullanım'), x[3]]);
+        if (x[3]) rows.push([T('Kullanım'), sunucuSozu(x[3])]);
         continue;
       }
       for (const [tr, en, name] of SABAH_SATIRLARI) {
         x = line.match(new RegExp(`^- (?:${tr}|${en}): (.+)$`));
-        if (x) rows.push([T(name), x[1]]);
+        if (x) rows.push([T(name), sunucuSozu(x[1])]);
       }
     }
-    return { baslik: T('Sabah özeti · {gun}', { gun: m[2] || m[1] }), satirlar: rows, not: m[1] };
+    return { baslik: T('Sabah özeti · {gun}', { gun: sunucuSozu(m[2] || m[1]) }), satirlar: rows, not: m[1] };
   }],
   ['arge', [re(`^Ar-Ge raporu geldi: ${WHAT}\\. Obsidian notu: \\[\\[([^\\]]+)\\]\\]\\.`),
     re(`^Ar-Ge report arrived: ${WHAT}\\. Obsidian note: \\[\\[([^\\]]+)\\]\\]\\.`)], (m) => {
@@ -219,8 +220,8 @@ const KART_KALIPLARI = [
   ['grup', [/^(\S+) grubu bitti: (.+?) \(([^()\s]+)\)\./, /^(\S+) group finished: (.+?) \(([^()\s]+)\)\./], (m) => {
     const get = (r) => { const x = m.input.match(r); return x ? x[1] : ''; };
     const rapor = get(/(?:Rapor|Report): \[\[([^\]]+)\]\]/);
-    const rows = [[T('İşler'), get(/(\d+ (?:iş|jobs?): [^.]+?)\.\s/)],
-      [T('Kullanım'), get(/(?:Toplam (?:kullanım|kayıtlı harcama):?|Total usage) ([^;]+);/)],
+    const rows = [[T('İşler'), sunucuSozu(get(/(\d+ (?:iş|jobs?): [^.]+?)\.\s/))],
+      [T('Kullanım'), sunucuSozu(get(/(?:Toplam (?:kullanım|kayıtlı harcama):?|Total usage) ([^;]+);/))],
       [T('Açık kalan'), get(/(?:açık kalan|open items) (\d+)/)], [T('Rapor'), rapor]].filter(([, v]) => v);
     return { baslik: T('{proje} grubu bitti: {grup}', { proje: m[1], grup: m[2] }), satirlar: rows, not: rapor };
   }],
@@ -278,9 +279,9 @@ const KART_KALIPLARI = [
     const rows = [];
     for (const line of c.satirlar) {
       const x = line.match(GUNSONU_SATIRI);
-      if (x) rows.push([T(GUNSONU_EN[x[1]] || x[1]), ceoKisminiGizle(x[2]).replace(/\[\[([^\]|]+)\]\]/g, '$1')]);
+      if (x) rows.push([T(GUNSONU_EN[x[1]] || x[1]), sunucuSozu(ceoKisminiGizle(x[2]).replace(/\[\[([^\]|]+)\]\]/g, '$1'))]);
     }
-    return { baslik: T('Gün sonu değerlendirmesi · {gun}', { gun: m[2] || m[1] }), satirlar: rows, not: m[1] };
+    return { baslik: T('Gün sonu değerlendirmesi · {gun}', { gun: sunucuSozu(m[2] || m[1]) }), satirlar: rows, not: m[1] };
   }],
   ['gunsonu-oneri', [/^Gün sonu önerileri eklendi: \[\[([^\]]+)\]\] — değerlendirme işi \[\[([^\]]+)\]\] bitti\./,
     /^End-of-day suggestions added: \[\[([^\]]+)\]\] — review job \[\[([^\]]+)\]\] finished\./], (m, c) => {
@@ -288,6 +289,13 @@ const KART_KALIPLARI = [
       || l.match(/^- Code fix: (\d+) · CLAUDE\.md line: (\d+) · REVIEW\.md line: (\d+)$/)).find(Boolean);
     return { baslik: T('Gün sonu önerileri eklendi'), not: m[1], is: m[2],
       satirlar: [[T('Not'), m[1]], ...(x ? [[T('Kod düzeltmesi'), x[1]], [T('Kural önerisi'), String(Number(x[2]) + Number(x[3]))]] : [])] };
+  }],
+  // the daily memory health check (bin/hafiza_saglik.py bildirim)
+  ['saglik', [/^Hafıza sağlık kontrolü: (\d+) sorun \((\d+) yeni\) · \[\[([^\]]+)\]\]/,
+    /^Memory health check: (\d+) problems? \((\d+) new\) · \[\[([^\]]+)\]\]/], (m, c) => {
+    const x = (c.satirlar[0] || '').match(/^- (.+? \d+(?:, .+? \d+)*)$/);
+    return { baslik: T('Hafıza sağlık kontrolü: {n} sorun ({yeni} yeni)', { n: m[1], yeni: m[2] }), not: m[3],
+      satirlar: [[T('Bulunan'), x ? sunucuSozu(x[1]) : ''], [T('Not'), m[3]]] };
   }],
   ['sunucu', [/^Sunucu odası \(([^)]+)\): (.+?)\.(?:\s|$)/, /^Server room \(([^)]+)\): (.+?)\.(?:\s|$)/], (m) => ({
     baslik: T('Sunucu odası: {proje}', { proje: m[1] }), satirlar: [[T('Proje'), m[1]], [T('Durum'), m[2]]] })],
@@ -1232,6 +1240,7 @@ export function disKodlayiciMetni(t) {
   const m = t && typeof t.dis_kodlayici === 'string' ? t.dis_kodlayici.trim() : '';
   return m ? T('Dış kodlayıcı ({model})', { model: m }) : '';
 }
+const SAGLAYICI = { opencode: 'OpenCode Go', 'opencode-go': 'OpenCode Go', openrouter: 'OpenRouter' }; // another one: its id
 // Its own usage, never mixed with Claude usage: "Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): 48 bin token ·
 // 3 dk", for Codex "(Codex)" (its plan or an API key); '' while nothing is recorded.
 export function disKullanimMetni(t) {
@@ -1241,9 +1250,9 @@ export function disKullanimMetni(t) {
   const dk = Number.isFinite(s) && s > 0 ? T('{n} dk', { n: Math.max(1, Math.round(s / 60)) }) : '';
   const parts = [tok, dk].filter(Boolean).join(' · ');
   if (!parts) return '';
-  return t.dis_kodlayici.trim().startsWith('codex/') ? T('Dış kodlayıcı kullanımı (Codex): {parca}', { parca: parts })
-    : t.dis_kodlayici.trim().startsWith('openrouter/') ? T('Dış kodlayıcı kullanımı (OpenRouter, gerçek para): {parca}', { parca: parts })
-    : T('Dış kodlayıcı kullanımı (OpenCode Go, gerçek para): {parca}', { parca: parts });
+  const saglayici = t.dis_kodlayici.trim().split('/')[0];
+  return saglayici === 'codex' ? T('Dış kodlayıcı kullanımı (Codex): {parca}', { parca: parts })
+    : T('Dış kodlayıcı kullanımı ({ad}, gerçek para): {parca}', { ad: SAGLAYICI[saglayici] || saglayici, parca: parts });
 }
 // A job that went to Claude instead (Go's limit, opencode could not start): one line for its card; '' else.
 export function disGeriDonusMetni(t) {
@@ -1360,8 +1369,16 @@ export function reportBlocks(text) {
   }
   const out = [];
   let open = null;  // the block that the next line of the same kind extends
+  let fence = '';  // inside a fenced code block (its opening marks): the lines stay as they are
   for (const raw of lines) {
     const line = raw.replace(/\s+$/, '');
+    const mark = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) { fence = ''; open = null; }
+      else open.text += `${open.text ? '\n' : ''}${line}`;
+      continue;
+    }
+    if (mark && !mark[2].includes('`')) { fence = mark[1]; open = { type: 'code', text: '' }; out.push(open); continue; }
     const head = line.match(/^(#{1,6})\s+(.*)$/);
     if (head) { out.push({ type: 'h', level: head[1].length, text: plainLinks(head[2]) }); open = null; continue; }
     if (!line.trim()) { open = null; continue; }

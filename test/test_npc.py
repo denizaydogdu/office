@@ -1335,7 +1335,7 @@ class DegerlendirmeEkibiTest(unittest.TestCase):
         self.assertEqual(rows["Son değerlendirme"], "12 Kasım · 20:05")
         self.assertEqual(rows["İşler"], "22 bitti · 1 takıldı · Kontrol ilk denemede 18/20")
         self.assertEqual(rows["Kötü giden"], "2 durum")
-        self.assertEqual(rows["Not"], "GunSonu-2026-11-12 (Obsidian)")
+        self.assertEqual(rows["Not"], "GunSonu-2026-11-12")
         self.assertEqual(rows["Değerlendirme işi"], "çalışıyor")
         self.assertEqual(rows["Atlanan günler"], "10 Kasım")
         self.assertEqual(k["eylemler"], [{"tur": "is", "note": "2026-11-12-201000-arge.md", "metin": "Değerlendirme işini aç"}])

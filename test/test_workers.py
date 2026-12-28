@@ -3,7 +3,9 @@ added, when a program cannot work and when Claude is on quota."""
 import io
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from datetime import timedelta
@@ -83,6 +85,71 @@ class ChoiceTest(unittest.TestCase):
                 errors = workers.check(self.cfg, body(ikinci=coder, uyelikler=have, model=model))
                 self.assertEqual([e.alan for e in errors], ["model"])
 
+    def test_another_provider_is_chosen_by_its_opencode_id(self):
+        self.cfg["projects"]["alistirma"].pop("isolation")
+        have = {"codex": True, "opencode_go": False, "openrouter": False, "deepseek": True}
+        sent = body(ikinci="deepseek", uyelikler=have, model="deepseek/deepseek-v4-pro")
+        self.assertEqual(workers.check(self.cfg, sent), [])
+        workers.apply(self.cfg, sent)
+        back = workers.choice(self.cfg)
+        self.assertEqual((back["ikinci"], back["model"], back["uyelikler"]), ("deepseek", "deepseek/deepseek-v4-pro", have))
+        self.assertEqual(workers.check(self.cfg, {k: v for k, v in sent.items() if k != "model"}), [])  # its model stays
+        self.assertEqual([e.alan for e in workers.check({"projects": {"alistirma": {}}}, {**sent, "model": ""})], ["model"])
+        self.assertEqual([e.alan for e in workers.check(self.cfg, {**sent, "model": "mistral/x"})], ["model"])
+        self.assertEqual([e.alan for e in workers.check(self.cfg, {**sent, "uyelikler": {**have, "deepseek": False}})], ["ikinci"])
+        for bad in ("opencode", "claude", "../x", "Deep Seek"):
+            self.assertEqual([e.alan for e in workers.check(self.cfg, body(uyelikler={**have, bad: True}))], ["uyelikler"], bad)
+        self.cfg["projects"]["alistirma"]["isolation"] = {"model_host": "opencode.ai"}
+        self.assertEqual([e.alan for e in workers.check(self.cfg, sent)], ["projeler"])
+
+    def test_another_provider_needs_a_yes_and_never_counts_as_a_plan(self):
+        self.assertFalse(workers.member({}, "deepseek"))
+        self.assertTrue(workers.member({"memberships": {"deepseek": True}}, "deepseek"))
+        self.assertTrue(workers.per_token("deepseek"))
+        self.assertFalse(workers.per_token("codex") or workers.per_token("opencode_go"))
+        for model, coder in (("deepseek/x", "deepseek"), ("opencode/x-free", "opencode_go"), ("opencode-go/k", "opencode_go"),
+                             ("fireworks-ai/accounts/fireworks/models/Qwen4", "fireworks-ai"), ("abc", "opencode_go")):
+            self.assertEqual(workers.coder_of(model), coder)
+        self.assertTrue(names.CODER_MODEL.fullmatch("fireworks-ai/accounts/fireworks/models/Qwen4"))
+        for model in ("cloudflare-workers-ai/@cf/meta/llama-4", "synthetic/hf:zai-org/GLM-5.3", "wafer.ai/x"):
+            self.assertTrue(names.CODER_MODEL.fullmatch(model), model)
+        for model in ("a/../b", "a/b/../c", "a//b", "a/-x", "a/b c"):
+            self.assertFalse(names.CODER_MODEL.fullmatch(model), model)
+
+    def test_the_models_of_another_provider(self):
+        def item(read, write, tools=True):
+            return {"tool_call": tools, "cost": {"input": read, "output": write}}
+        listed = json.dumps({"deepseek": {"models": {"pro": item(0.66, 1.98), "image": item(1, 1, False), "plan": item(0, 0),
+                                                     "not-here": item(1, 1)}}})
+        known = ["deepseek/pro", "deepseek/image", "deepseek/plan", "deepseek/new", "mistral/x"]
+
+        def broken(url):
+            raise OSError("no network")
+        with patch.object(workers, "_opencode_models", return_value=known):
+            got = workers.models({}, "deepseek", fetch=lambda url: listed)
+            offline = workers.models({}, "deepseek", fetch=broken)
+        self.assertEqual([(m["model"], m["girdi"], m["cikti"]) for m in got],
+                         [("deepseek/new", None, None), ("deepseek/plan", None, None), ("deepseek/pro", 0.66, 1.98)])
+        self.assertEqual(len(offline), 4)  # the names without prices
+
+    def cache(self, providers):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        os.makedirs(os.path.join(folder.name, "opencode"))
+        with open(os.path.join(folder.name, "opencode", "models.json"), "w") as f:
+            json.dump({k: {"name": k.upper(), "env": env} for k, env in providers.items()}, f)
+        return folder.name
+
+    def test_found_lists_the_other_logins_without_their_keys(self):
+        with patch.object(dis, "girisler", return_value={"deepseek": True, "openai": False, "openrouter": True, "azure": True}), \
+                patch.dict(os.environ, XDG_CACHE_HOME=self.cache({"deepseek": ["DEEPSEEK_API_KEY"],
+                                                                   "azure": ["AZURE_RESOURCE_NAME", "AZURE_API_KEY"]})):
+            self.assertEqual(workers._others(), {"azure": {"isim": "AZURE", "anahtar": True, "eksik": True},
+                                                 "deepseek": {"isim": "DEEPSEEK", "anahtar": True, "eksik": False},
+                                                 "openai": {"isim": "openai", "anahtar": False, "eksik": False}})
+            self.assertEqual([workers.known_coder(c) for c in ("deepseek", "codex", "mistral", "opencode", "")],
+                             [True, True, False, False, False])
+
     def test_a_model_the_file_already_has_may_stay(self):
         self.cfg["external_coder"]["model"] = "opencode/x-free"
         have = {"codex": True, "opencode_go": True, "openrouter": False}
@@ -142,6 +209,65 @@ class ChoiceTest(unittest.TestCase):
             self.assertEqual(workers._claude("/bin/claude"), {"giris": True, "plan": "max"})
         with patch.object(workers.subprocess, "run", side_effect=OSError):
             self.assertEqual(workers._claude("/bin/claude"), {"giris": None, "plan": ""})
+
+
+class TierChoiceTest(unittest.TestCase):
+    """`tier_models`: the owner's choice per kind of task, as the page saves and shows it."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.cfg = {"projects": {"alistirma": {"path": os.path.realpath(folder.name)}, "blog": {"path": "/y"}}}
+        self.none = {t: "" for t in workers.TIERS}
+
+    def saved(self, **kw):
+        sent = body(**kw)
+        self.assertEqual([str(e) for e in workers.check(self.cfg, sent)], [])
+        workers.apply(self.cfg, sent)
+        return workers.choice(self.cfg)
+
+    def test_the_rows_come_back_and_empty_ones_leave_the_file(self):
+        rows = {**self.none, "planning": "codex/gpt-6.3-astra", "easy": "claude"}
+        self.assertEqual(self.saved(katmanlar=rows)["katmanlar"], rows)
+        self.assertEqual(self.cfg["external_coder"]["tier_models"], {"planning": "codex/gpt-6.3-astra", "easy": "claude"})
+        self.assertEqual(self.saved()["katmanlar"], rows)  # a page that does not send them keeps them
+        self.assertEqual(self.saved(katmanlar=self.none)["katmanlar"], self.none)
+        self.assertNotIn("tier_models", self.cfg["external_coder"])
+
+    def test_only_rows_and_no_second_choice(self):
+        back = self.saved(ikinci="yok", katmanlar={**self.none, "code": "codex/default"})
+        self.assertEqual((back["birinci"], back["ikinci"], back["kendiliginden"]), ("claude", "yok", True))
+        self.assertEqual(self.cfg["external_coder"]["role"], workers.ONLY_TIERS)
+        self.assertEqual(dis.izin_reddi(self.cfg, "alistirma", "code"), "")
+        for tier in ("general", "easy", "planning"):
+            self.assertIn("only these tiers", dis.izin_reddi(self.cfg, "alistirma", tier))
+        self.saved(ikinci="yok", katmanlar=self.none)
+        self.assertFalse(self.cfg["external_coder"]["enabled"])
+
+    def test_what_is_refused(self):
+        def fields(rows, **kw):
+            return [e.alan for e in workers.check(self.cfg, body(katmanlar=rows, **kw))]
+        self.assertEqual(fields({"code": "opencode-go/kimi-k3"}), ["katman-code"])  # no membership
+        both = {"codex": True, "opencode_go": True, "openrouter": True, "deepseek": True}
+        for model in ("deepseek/", "opencode/x-free", "openrouter/a b", "codex/a b"):
+            self.assertEqual(fields({"easy": model}, uyelikler=both), ["katman-easy"], model)
+        for rows in ({"review": "claude"}, {"code": 5}, ["code"]):
+            self.assertEqual(fields(rows), ["katmanlar"])
+
+    def test_an_isolated_project_takes_only_the_program_of_its_host(self):
+        self.cfg["projects"]["alistirma"]["isolation"] = {"model_host": "chatgpt.com"}
+        both = {"codex": True, "opencode_go": True, "openrouter": False}
+        sent = body(uyelikler=both, katmanlar={"code": "opencode-go/kimi-k3", "easy": "codex/default"})
+        self.assertEqual([e.alan for e in workers.check(self.cfg, sent)], ["katman-code"])
+        workers.apply(self.cfg, sent)  # written by hand
+        self.assertIn("isolated", dis.izin_reddi(self.cfg, "alistirma", "code"))
+        self.assertEqual(dis.izin_reddi(self.cfg, "alistirma", "easy"), "")
+
+    def test_a_value_that_cannot_be_read_is_no_choice(self):
+        self.saved()
+        self.cfg["external_coder"]["tier_models"] = {"code": "a b", "review": "codex/default", "easy": 3}
+        self.assertEqual(workers.tier_models(self.cfg), {})
+        self.assertEqual(dis.katman_modeli(self.cfg, "code"), "codex/default")
 
 
 class SettingsTest(tc.Base):
@@ -271,6 +397,142 @@ class FirstTest(tc.Base):
         self.assertEqual((job.meta[F.STATUS], state), (S.STUCK, dis.SORULDU))
 
 
+class TierTest(tc.Base):
+    """A program per kind of task: what follows when jobs are added and started."""
+
+    HAVE = {"codex": True, "opencode_go": True, "openrouter": True}
+
+    def setUp(self):
+        super().setUp()
+        self.cfg["max_queued_per_project"] = 20
+        self.choose({})
+
+    def choose(self, rows, **kw):
+        workers.apply(self.cfg, body(**{"uyelikler": self.HAVE, "katmanlar": rows, **kw}))
+
+    def plain(self, tier, *extra):
+        td.NOW += timedelta(minutes=1)
+        name = self.cli("ekle", "--proje", "alistirma", "--baslik", "Alıştırma", "--hedef", "Bir modül yaz.",
+                        "--katman", tier, *extra)["job"]
+        return name, records.load(self.durum, name).get(R.EXTERNAL_CODER) or ""
+
+    def test_each_tier_goes_to_its_own_program(self):
+        self.choose({"general": "opencode-go/kimi-k3", "planning": "codex/gpt-6.3-astra"})
+        check = ("--kontrol", "test -s x.py")
+        self.assertEqual([self.plain(t, *(check if t == "kod" else ()))[1] for t in ("planlama", "kod", "genel", "kolay")],
+                         ["codex/gpt-6.3-astra", "", "opencode-go/kimi-k3", ""])
+        self.choose({"general": "claude"}, birinci="codex", ikinci="claude")
+        self.assertEqual([self.plain(t)[1] for t in ("genel", "kolay", "planlama")], ["", "codex/default", ""])
+        self.assertEqual(self.plain("genel", "--dis-kodlayici")[1], "codex/default")  # asked for by name
+
+    def test_a_job_keeps_its_model(self):
+        self.choose({"general": "codex/gpt-6.3-astra"})
+        name, model = self.plain("genel")
+        self.choose({"general": "opencode-go/kimi-k3"})
+        self.cli("baslat", name)
+        self.assertEqual(self.wait(name)[R.EXTERNAL_STATE], dis.BEKLIYOR)
+        args = self.codex_calls("exec")[0]["args"]
+        self.assertEqual((model, args[args.index("-m") + 1]), ("codex/gpt-6.3-astra", "gpt-6.3-astra"))
+
+    def test_a_queued_job_is_checked_against_the_settings_at_its_start(self):
+        self.choose({"planning": "codex/default"})
+        name, model = self.plain("planlama")
+        self.choose({})  # planning is Claude's again
+        self.assertIn("only these tiers", dis.hazirlik(self.cfg, "alistirma", "planning", model))
+        self.cli("baslat", name)
+        self.assertEqual(records.load(self.durum, name)[R.EXTERNAL_STATE], dis.GERI_DONUS)
+        self.assertEqual(self.codex_calls("exec"), [])
+
+    def test_isolation_is_checked_for_the_jobs_own_model_at_every_start(self):
+        shut = {**self.cfg, "projects": {**self.cfg["projects"], "alistirma": {
+            **self.cfg["projects"]["alistirma"], "isolation": {"model_host": "chatgpt.com"}}}}
+        self.assertIn("isolated", dis.hazirlik(shut, "alistirma", "general", "opencode-go/kimi-k3"))
+        self.assertEqual(dis.izin_reddi(shut, "alistirma", "general", "codex/default"), "")
+        name, _ = self.plain("genel", "--dis-kodlayici")
+        records.update(self.durum, name, {R.EXTERNAL_CODER: "opencode-go/kimi-k3", R.WORKDIR: self.alistirma,
+                                          R.SESSION: "office-alistirma-x"})
+        jobs.update(self.vault, name, status=S.RUNNING)
+        with self.assertRaises(dis.Hata) as e:  # a later message, not only the first start
+            dis.baslat_calisma(shut, self.durum, name, "Devam et.", ilk=True)
+        self.assertIn("opencode.ai", str(e.exception))
+        for model, pinned, word in (("codex/default", "opencode.ai", "isolation changed"),  # the host it was added with
+                                    ("codex/default", "chatgpt.com", ""), ("opencode-go/kimi-k3", "chatgpt.com", "opencode.ai")):
+            records.update(self.durum, name, {R.EXTERNAL_CODER: model, R.ISOLATION_HOST: pinned,
+                                              R.EXTERNAL_SESSION: tc.THREAD})
+            for first in (True, False):
+                with self.subTest((model, pinned, first)), \
+                        patch.object(dis, "_pay", side_effect=dis.Hata("past the checks")), \
+                        self.assertRaises(dis.Hata) as e:
+                    dis.baslat_calisma(shut, self.durum, name, "Devam et.", ilk=first)
+                self.assertIn(word or "past the checks", str(e.exception))
+
+    def test_a_planning_job_can_only_read(self):
+        self.choose({"planning": "codex/default", "general": "codex/default"})
+        for tier, rule in (("planlama", '"." = "read"'), ("genel", '"." = "write"')):
+            name, _ = self.plain(tier)
+            self.cli("baslat", name)
+            self.wait(name)
+            self.assertEqual(dis.istek(self.durum, name, 1)["salt_okunur"], tier == "planlama")
+            call = self.codex_calls("exec")[-1]["args"]
+            self.assertIn(rule.replace(" ", ""), " ".join(call).replace(" ", ""))
+            self.assertEqual("planning job" in call[-1], tier == "planlama")
+            self.cli("iptal", name)
+
+    def test_a_plan_step_of_the_code_tier_gets_only_the_reading_contract(self):
+        rec = {R.TIER: "code", R.STEP_KIND: names.STEP.PLAN}
+        self.assertTrue(dis.salt_okunur(rec))
+        text = dis.gorev_metni("alistirma", "s", "code", "t", owner="A", salt=dis.salt_okunur(rec))
+        self.assertIn("planning job", text)
+        self.assertNotIn("This is a code job", text)
+        self.assertFalse(dis.salt_okunur({R.TIER: "code", R.STEP_KIND: names.STEP.CODE}))
+
+    def workflow(self, **kw):
+        self.cfg["tiers"]["review"] = {"model": "opus"}
+        td.NOW += timedelta(minutes=1)
+        out = akis.create(self.cfg, self.durum, "develop", "alistirma", "t", {"goal": "g", "check": "test -s x.py"},
+                          now=td.NOW, **kw)
+        return [records.load(self.durum, n).get(R.EXTERNAL_CODER) or "" for n in out["jobs"][:3]]
+
+    def test_the_steps_of_a_workflow_follow_their_tiers(self):
+        self.choose({"planning": "codex/gpt-6.3-astra", "code": "opencode-go/kimi-k3"})
+        self.assertEqual(self.workflow(), ["codex/gpt-6.3-astra", "", "opencode-go/kimi-k3"])  # the review stays Claude's
+        self.assertEqual(self.workflow(dis_kodlayici=False), ["", "", ""])
+        self.choose({}, birinci="codex", ikinci="claude")
+        self.assertEqual(self.workflow(), ["", "", "codex/default"])  # the first choice alone never plans
+
+    def test_the_split_of_a_parallel_job_follows_planning(self):
+        import paralel
+        for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
+                                      "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", *args], cwd=self.alistirma, check=True)
+        self.cfg["parallel"] = {"enabled": True, "projects": ["alistirma"], "max_parts": 2}
+        self.choose({"planning": "codex/default"})
+        sent = {"project": "alistirma", "title": "t", "goal": "g", "check": "test -s x.py"}
+        for extra, model in (({}, "codex/default"), ({"external_coder": False}, "")):
+            td.NOW += timedelta(minutes=1)
+            out = paralel.iste(self.cfg, self.durum, {**sent, **extra}, td.NOW)
+            self.assertEqual(records.load(self.durum, out["plan_isi"]).get(R.EXTERNAL_CODER) or "", model)
+
+    def test_claude_named_for_a_tier_means_no_takeover_at_quota(self):
+        self.assertTrue(dis.yedek(self.cfg, self.durum, "alistirma", "general"))
+        self.choose({"general": "claude"})
+        self.assertFalse(dis.yedek(self.cfg, self.durum, "alistirma", "general"))
+        self.assertTrue(dis.yedek(self.cfg, self.durum, "alistirma", "easy"))
+
+    def test_a_tier_that_bills_every_token_never_takes_over(self):
+        self.choose({"general": "openrouter/z-ai/glm-5.3"})
+        with patch.object(dis, "anahtar", return_value="k"):
+            self.assertEqual(dis.hazirlik(self.cfg, "alistirma", "general"), "")
+            self.assertFalse(dis.yedek(self.cfg, self.durum, "alistirma", "general"))
+        self.assertTrue(dis.yedek(self.cfg, self.durum, "alistirma", "easy"))
+
+    def test_the_membership_of_the_tiers_own_model_counts(self):
+        self.choose({"general": "opencode-go/kimi-k3"})
+        self.cfg["memberships"]["opencode_go"] = False
+        self.assertIn("OpenCode Go", dis.izin_reddi(self.cfg, "alistirma", "general"))
+        self.assertEqual(dis.izin_reddi(self.cfg, "alistirma", "easy"), "")
+
+
 class Mailbox:
     def __init__(self):
         self.texts = []
@@ -331,6 +593,21 @@ class SecondTest(tc.Base):
             self.assertIn("OpenRouter", dis.hazirlik(self.cfg, "alistirma", "general"))
         self.cfg["memberships"].pop("openrouter")  # never said yes
         self.assertIn("OpenRouter", dis.izin_reddi(self.cfg, "alistirma", "general"))
+
+    def test_another_provider_never_takes_over_by_itself(self):
+        have = {"codex": True, "opencode_go": False, "openrouter": False, "deepseek": True}
+        workers.apply(self.cfg, body(ikinci="deepseek", uyelikler=have, model="deepseek/pro"))
+        with patch.object(dis, "anahtar", return_value="k"):
+            self.assertEqual(dis.hazirlik(self.cfg, "alistirma", "general"), "")
+            self.waits(self.queue())
+            shut = {**self.cfg, "projects": {**self.cfg["projects"], "alistirma": {
+                **self.cfg["projects"]["alistirma"], "isolation": {"model_host": "api.deepseek.com"}}}}  # written by hand
+            self.assertIn("isolated", dis.izin_reddi(shut, "alistirma", "general"))
+            workers.apply(shut, body())  # Codex now: a job keeps its own model
+            self.assertIn("isolated", dis.uyelik_reddi(shut, "deepseek/pro", "alistirma"))
+            self.assertEqual(dis.uyelik_reddi(shut, "codex/default", "alistirma"), "")
+        with patch.object(dis, "anahtar", return_value=""):
+            self.assertIn("opencode auth login deepseek", dis.hazirlik(self.cfg, "alistirma", "general"))
 
     def test_a_job_keeps_its_model_but_not_a_membership_that_is_gone(self):
         have = {"codex": True, "opencode_go": False, "openrouter": True}

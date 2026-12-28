@@ -199,6 +199,15 @@ office's port and under the same one-server lock.
   read; it answers 409 while off and 429 over its hourly limit. GET `/api/studyo/video?id=<id>` (the Video Studio's
   preview, bin/studyo.py) serves only `state/studio/<id>/video.mp4` (strict id, no link, one byte range → 206 / 416);
   the page's CSP adds `media-src 'self'` for it.
+- **The CEO's stand-in on quota** (the owner, 2026-12-27, `bin/ceo_yedegi.py`; `ceo_backup: {enabled}`, off by default,
+  Settings › General, needs the Codex membership). While the CEO's own model is on a concrete quota and the CEO does not
+  run on the API credit, `CeoController._ready_status` reports busy, so messages wait in the queue instead of being
+  spent on a turn that ends with the limit error. An owner's chat message that waits gets one short answer from Codex
+  (`state/ceo_backup/answers.jsonl`, merged into `/api/chat` with `yedek: "Codex"`; never part of the CEO's
+  conversation). A turn that had already ended with the limit gives the CEO one keyed notice (`ceo-kota-<event>`) to
+  go back to it. It starts no job and answers no card. Isolated projects
+  are left out of its data. `POST /api/ceo-dene` ("Şimdi dene") sets the known quota aside until the CEO itself hits a
+  new limit. `/api/state.ceo.kota` = `{donus}` or null.
 - **NPC chat** (owner decision 2026-11-18, `bin/npc_sohbet.py`): `POST /api/npc-sohbet` `{npc, soru ≤ 500}` with the
   same checks as every page POST. The role key is one of a fixed set (`sekreter`, `muhasebe`, `idari`, `ik`,
   `psikolog`, `revir`, `sunucu`, `arge`, `guvenlik`, `mudur:<yazilim|qa|analist|it>`, `proje:<registered, not

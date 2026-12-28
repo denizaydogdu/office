@@ -106,6 +106,9 @@ The live pilot covered one standalone OpenCode task. Broader access policies rem
   page shows with `textContent`. Its input is only the page's already-filtered state (never `claude agents` output,
   never a vault note's body beyond what the state carries), each line checked again with `adimlar.forbidden`. It
   uses the owner's plan (each call is counted against `npc_chat.hourly_limit`, one at a time).
+- **The CEO's stand-in** (`bin/ceo_yedegi.py`, off by default): the owner's message and the same filtered summary go to
+  OpenAI through the owner's ChatGPT plan. The run has a new empty folder it can only read, no network for its commands
+  and the sandbox of `bin/codex_runner.py`, probed before each run; an API key billed per token is refused.
 
 ## Sharing job history
 
@@ -365,7 +368,7 @@ the one-off probes noted below. [Threats and tests](threats.md) lists the eviden
    reset, delete, reach the network, install packages, use `gh`, `env`, `bash -c` or run the office's tools are
    denied (a text check of each command; the sandbox is the boundary). `OPENCODE_CONFIG_DIR` is the job's own empty
    folder, project config and the Claude Code config / skills / prompt are off, never `--auto`.
-3. **The environment** (`ortam()`): only the key of the model's provider (`OPENCODE_API_KEY` for Go, `OPENROUTER_API_KEY` for OpenRouter, read by `anahtar` from opencode's store
+3. **The environment** (`ortam()`): only the key of the model's provider (`OPENCODE_API_KEY` for Go, `OPENROUTER_API_KEY` for OpenRouter, `OFIS_PROVIDER_API_KEY` for any other, which the run's config names; read by `anahtar` from opencode's store
    outside the sandbox; checked without a model call: with a fresh data folder opencode lists only the free and the
    Go models, so no other stored provider key reaches it), its own XDG folders and `TMPDIR`, no `SSH_AUTH_SOCK`, no
    token / key / secret variables, no inherited `GIT_CONFIG*`, `GIT_CONFIG_GLOBAL=/dev/null`, git hooks off, every push
@@ -379,7 +382,7 @@ the one-off probes noted below. [Threats and tests](threats.md) lists the eviden
 - **Model network access.** With the default policy, the model can send job files to any host.
   [Project isolation](#optional-project-isolation) limits the destination. An offline Check alone
   leaves the model's connection unchanged. Among local data it can read only the job folder and its own area, and the provider sees that code anyway.
-- **Its own provider's key** (OpenCode Go or OpenRouter) is in its environment and its own data folder: a shell command can print it (the model uses that
+- **Its own provider's key** (OpenCode Go, OpenRouter or another provider) is in its environment and its own data folder: a shell command can print it (the model uses that
   key anyway). OpenRouter bills every token, so a spending limit on that key bounds what a leak can cost.
 - **Its run server** listens on 127.0.0.1:<P> for the run's length, with a per-run password; any local process could
   try it, and its tools run under the same sandbox.
@@ -414,7 +417,8 @@ writes for each run:
   folder), a worktree's shared git folder and the job's folder; nothing else, so not the home folder, the office, the
   notes or `~/.codex`. The project's `.env` files and the `privacy` names are closed inside the folder too.
 - **writes**: the job's folder and the run's own temp folder, without `GUARDED_IN_FOLDER`, `protected_paths` and every
-  guarded file that exists at the start.
+  guarded file that exists at the start. A planning run (`salt_okunur`) writes only its temp folder; the probe tests that
+  too. OpenCode's profile then ends with the same rule (`sandbox_profili(salt=True)`).
 - **network**: none for the model's commands, not even this Mac's own ports. The program itself talks to OpenAI.
 - **left out**: the owner's Codex settings, rules, hooks, plugins, connectors, memories, subagents and web search
   (`--ignore-user-config`, `--ignore-rules`, `--disable …`); secret variables never reach the program or a command.

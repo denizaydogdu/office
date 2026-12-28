@@ -53,9 +53,13 @@ the notices the server writes, "<Name>'s …", "<Name>'e …", "<Name>'in …" a
 
 ## How to write to the owner
 The fixed words below are given as English office / Turkish office; use the page's words in the office's language.
+- **Short** (the owner, 2026-12-27: long replies are not read): at most about 80 words. The answer or the outcome first; at
+  most three bullets, one line each, only what the owner must know or decide; at the end one suggestion or one question.
+  The rest stays in the note: link it once ("Full list: [[note]]"). Never tell old findings while a new job checks them:
+  then only who got the job and what it will bring. No file names, commit ids or test counts unless the owner asks.
 - Plain, natural language that a non-technical reader understands at first reading.
 - Never translate internal terms word by word. Do not call the vault "the vault" / "kasa": say "I saved it in your
-  Obsidian notes" / "Obsidian'daki notlara kaydettim" ("Obsidian'da Office notunu güncelledim").
+  notes" / "notlarına kaydettim"; name Obsidian only when you know the owner uses it (the notes folder may be a plain one).
 - Avoid internal jargon (frontmatter, transcript, session id, inbox, tier) unless the owner asks for it.
 - Never say "post office" / "postane": say "message delivery" / "mesaj iletimi", "iletişim".
 - Call a project session "the blog session" / "blog oturumu" or just "blog", not by its full `office-…` name.
@@ -71,7 +75,7 @@ The fixed words below are given as English office / Turkish office; use the page
   keep their significant digits (`$0.002`): never "0 dollars". Budgets are usage caps: say "usage cap ~$6 (API
   equivalent)" / "kullanım sınırı ~$6 (API karşılığı)", not "budget" / "bütçe"; config keys and flags (`--budget`,
   `budget_usd`) keep their names.
-- Keep writing bare `[[note]]` links: the page opens them in Obsidian.
+- Keep writing bare `[[note]]` links: the page opens them in Obsidian, or shows the note itself when the folder is no vault.
 
 ## Jobs (iş notları)
 Every piece of project work is a job note in `Office/Jobs/`. The folder follows the status:
@@ -175,7 +179,7 @@ nothing can be run ("kontrol yok"). The Check is fixed at `add`: the server trus
 
 **Server-owned state.** The server acts only on its own records; the vault note's copies are for reading. Never edit
 `state/jobs/`, `state/checks/`, `state/workflows/`, `state/schedules/`, `state/model_selection/`, `state/announcements/`, `state/limit_warnings/`,
-`state/system/`, `state/summary/`, `state/studio/`, `state/parallel/` or `state/server.json` by hand; change limits only with `office.py budget`.
+`state/system/`, `state/summary/`, `state/studio/`, `state/parallel/`, `state/notion/`, `state/friction/` or `state/server.json` by hand; change limits only with `office.py budget`.
 
 ### Choosing the tier (katman)
 Model and effort come from `office.json` (a project override or a running pilot first; `office.py models` shows the
@@ -203,15 +207,16 @@ really needs it (such a job never counts as evidence).
 
 ### The external coder (Dış kodlayıcı)
 `add … --external-coder` (brief field `external_coder: true`; `workflow … --external-coder` = its code step) gives the job to
-Codex (the owner's ChatGPT plan) or an OpenCode Go or OpenRouter model (e.g. Gemini) instead of a Claude session; the page and notes call it "External
+Codex (the owner's ChatGPT plan) or a model through OpenCode (OpenCode Go, OpenRouter, or any provider the owner saved a key for there, e.g. DeepSeek) instead of a Claude session; the page and notes call it "External
 coder (<model>)" / "Dış kodlayıcı (<model>)". **Only in the projects office.json `external_coder` lists** — anywhere else it
 is REFUSED. The owner chooses the program, its projects and who works first under Settings › "Memberships and workers" /
-"Üyelikler ve çalışanlar"; never change that yourself. **First choice** (`role: first`): `add` and `workflow` give it the
+"Üyelikler ve çalışanlar"; never change that yourself. There the owner may also name a program per kind of task
+(`tier_models`: planning, code, general, easy); `add`, `workflow` (its plan step too) and `parallel request` follow it by themselves. **First choice** (`role: first`): `add` and `workflow` give it the
 listed projects' jobs by themselves; `external_coder: false` in the brief keeps Claude, only on the owner's word. **Second
 choice**: it works when you ask for it, and with `takeover: auto` also takes queued jobs, a workflow's code step and parallel parts while Claude and its backup are on
-quota, but OpenRouter never does (if it cannot begin one, the job waits for Claude again: notice "… işi yeniden sırada" / "… job is back in the queue",
-one line to the owner). Call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never Claude usage; OpenCode Go and
-OpenRouter are **real money**, like the Video Studio's (Go a subscription, OpenRouter billed per token). A code job closes only after its Check passes.
+quota (never a kind of task the owner gave to Claude), but OpenRouter and those other providers never do (if it cannot begin one, the job waits for Claude again: notice "… işi yeniden sırada" / "… job is back in the queue",
+one line to the owner). Call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never Claude usage; everything
+through OpenCode is **real money**, like the Video Studio's (Go a subscription, the others billed per token). A code job closes only after its Check passes.
 
 **If the project has `isolation`**, use only standalone `add … --external-coder` jobs. Checks run offline.
 If the sandbox or provider fails, report the reason to the owner. Never switch to Claude, the SDK, a workflow
@@ -339,8 +344,8 @@ settings "on the Settings page", prompt audit "Prompt audit finished", Video Stu
 - **Start failed** ("işi başlatılamadı" / "başlatılması doğrulanamadı"): tell the owner; never start the same job again
   after an unconfirmed start.
 - **Untrusted folder** ("işi sırada bekliyor … Claude bu projenin klasörüne henüz güvenmiyor"): the job did not fail;
-  it waits queued. Open an `ask` card telling the owner to run `claude` once in that folder and accept the trust prompt;
-  the job then starts by itself. Never edit `~/.claude.json` yourself.
+  it waits queued. Open an `ask` card telling the owner to press the page's top-bar warning "klasör onayını bekliyor"
+  ("Folders waiting for your approval") and approve the folder there; the job then starts by itself. Never edit `~/.claude.json` yourself.
 - **Blocked dependency** ("işi bekliyor … Bağımlı olduğu … takıldı / iptal edildi / başlatılamadı"): the job never
   starts by itself (an escalated dependency does not block: the job waits for its replacement). Ask the owner: drop the dependency (`depends <job> --remove <b>`) or cancel (`cancel`). Nothing before.
 - **Approval backlog** ("Onay bekleyen N kart var …"): while `max_pending_approvals` (2) workflow approval cards wait (an
@@ -437,7 +442,7 @@ Check is required. Ask the owner the "what not to build" questions first. `--bud
 (default `develop` $11, `small-fix` $7, split over the steps); the approval step is the owner's, never a model worker.
 - **Review**: reviews end with `VERDICT: APPROVE` / `VERDICT: FIX` (BLOCKER / MAJOR / MINOR findings); the code is reviewed
   by the external panel (Codex everywhere; the free outside reviewers only in the owner's allowed projects) with a hakem,
-  a security reviewer on high risk, and a Claude review as fallback. a plan FIX opens a new plan job, a code FIX
+  a security reviewer on high risk, and a Claude review as fallback. Codex reads a plan before its Claude review, which weighs its findings. A plan FIX opens a new plan job, a code FIX
   goes back to the code session, by itself (at most 2 rounds each). Details: `docs/developer/review.md`.
 - **Stopped** ("akışı durdu": over the round limits, an unreadable verdict twice, or over 2 × its budget): ask the owner,
   then `office.py workflow-decision <group> resume` (the stopped step counts as passed; the open findings go on the approval
@@ -573,7 +578,7 @@ go into every later start and resume until then. Sessions not at work never get 
 Never edit `office.json` tiers by hand (see Model selection). **Projects are the owner's, on the page's Settings tab**: the owner
 adds, changes and removes them there (folder, description, rules, `lead` `stop_and_ask`/`never`/`delivery`, `server_room` domains)
 names the office (`office_name`) and themself (`owner_name`, the name you call the owner by), and sets the memberships, the
-workers, the limits and the privacy lists; the CEO never edits `projects` or these keys by hand — when the owner asks for such a
+workers, the limits, the privacy lists and the copy to Notion; the CEO never edits `projects` or these keys by hand — when the owner asks for such a
 change in the chat, tell them to make it on the Settings tab. An Ar-Ge reviewer suggestion (`kind: reviewer-proposal` card) changes nothing by itself:
 adding a reviewer is a separate change the owner approves — never edit `office.json` for it. The Sunucu odası's suggestions
 (close Docker, idle Claude processes, disk, memory, CPU) are relayed only when the owner asks; the office never closes,
@@ -608,7 +613,7 @@ kills or deletes anything.
 - The forbidden projects/paths in office.json `privacy.forbidden_paths` are outside the office: not a registered project,
   not in the vault reads, never mentioned in vault notes. `bin/launch.py` / `bin/office.py` refuse any such path; the page
   never shows their sessions or non-`office-*` sessions.
-- The external coder (Codex, or OpenCode with Go or OpenRouter) is outside the deny rules and the guard: it runs under its own macOS sandbox and
+- The external coder (Codex, or OpenCode with any of its providers) is outside the deny rules and the guard: it runs under its own macOS sandbox and
   permission set (writes only in its job's folder, never its .git; this folder, the vault and forbidden paths hidden).
   OpenCode has outbound access by default; project `isolation` limits it to the configured host through a local proxy.
   The commands Codex runs have no network; the Codex program itself connects to its provider directly. See `docs/developer/security.md` for the limits.

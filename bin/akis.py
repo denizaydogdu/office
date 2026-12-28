@@ -61,6 +61,11 @@ and list the changed and untracked new files from diff_stat) (own process group,
 the registered project and never a forbidden path). Missing codex, a non-zero exit, a timeout, a quota/usage-limit
 message, an empty output or an output without a KARAR line → the same step job goes back to `sirada` as a Claude review (tier inceleme), recorded as
 `inceleme_yurutucu: claude (codex yok: <reason>)`; a later review round of that workflow starts with Claude directly.
+The plan's second eye (second_eye): while Codex is one of the reviewers, a plan review starts as `incelemede` too. Codex
+reads the whole plan and the project read-only (plan_prompt), then the same job goes back to `sirada` and the Claude review
+starts with Codex's findings as data and gives the only verdict. Codex on quota, failing or without a KARAR line: the
+Claude review goes on alone. `inceleme_yurutucu` tells which: `claude (+codex: <verdict>)` or `claude (codex yok: …)`.
+A plan that Codex itself wrote gets no second eye.
 Approval (`onay`): the server writes a pending Kararlar card (durum bekliyor, tur akis-onay, akis, is) with the plan
 summary, the last passing Kontrol (kontrol.load_result), `git diff --stat <taban_commit>` run read-only in the project
 folder, the review verdict, rounds, executor and findings, the workflow's recorded cost, and the line that nothing was
@@ -236,6 +241,10 @@ STEP_TITLES = {
     "previous_plan": ("Önceki plan", "Previous plan"),
     "review_findings": ("İnceleme bulguları", "Review findings"),
     "plan_to_review": ("İncelenecek plan", "Plan to review"),
+    "second_eye": ("Codex'in aynı plan için bulguları (başka bir model; planın tamamını okudu). Her birini projede kendin "
+                   "doğrula: geçerliyse kendi bulgun olarak yaz, değilse neden elediğini tek satırda söyle",
+                   "Codex's findings on the same plan (another model; it read the whole plan). Verify each one in the "
+                   "project yourself: write a valid one as your own finding, say in one line why you reject another"),
     "previous_attempt": ("Önceki deneme (Kontrol iki kez geçmedi; değişiklikler klasörde duruyor olabilir)",
                          "Previous attempt (the Check failed twice; the changes may still be in the folder)"),
     "attempt": ("Deneme {n} — çıkış kodu {code}:", "Attempt {n} — exit code {code}:"),
@@ -748,6 +757,13 @@ def _step_brief(state_brief, kind):
     return brief
 
 
+def _plan_disarida(cfg, state, step):
+    """True when the plan step goes to the program the owner chose for its tier; its report is read like a Claude one."""
+    import dis_kodlayici as dis
+    return not state.get("yalniz_claude") and not state.get("api_kredisi") and \
+        dis.planlar(cfg, state["proje"], step["katman"] or names.TIER.PLANNING)
+
+
 def _create_step(cfg, durum_dir, state, index, depends, now, round_no=1, executor=None):
     """Writes one step job (note, record with the workflow fields, trusted brief; the kod step's Kontrol). Returns
     its name."""
@@ -774,8 +790,10 @@ def _create_step(cfg, durum_dir, state, index, depends, now, round_no=1, executo
                             durum_dir=durum_dir, extra=extra,
                             pilot=kind != STEP.APPROVAL and executor != "codex",  # phase 8: only a step with a session
                             uzmanlik=(state.get("uzmanlik") or None) if kind == STEP.CODE else None, adim=kind,
-                            # the external coder (bin/dis_kodlayici.py) takes only the kod step
-                            dis_kodlayici=bool(state.get("dis_kodlayici")) and kind == STEP.CODE,
+                            # the external coder (bin/dis_kodlayici.py): the kod step, and the plan step when the
+                            # owner chose a program for its tier (asked again for each plan round)
+                            dis_kodlayici=(bool(state.get("dis_kodlayici")) and kind == STEP.CODE) or
+                            (kind == STEP.PLAN and _plan_disarida(cfg, state, step)),
                             # the API credit (bin/api_kredisi.py): every step, else the default payer
                             kimlik="api-miras" if state.get("api_kredisi") else None)
     try:
@@ -1114,6 +1132,10 @@ def step_prompt(cfg, durum_dir, state, index, job_name):
         data.append((_title("review_findings"), latest(STEP.PLAN_REVIEW)))
     elif kind == STEP.PLAN_REVIEW:
         data.append((_title("plan_to_review"), latest(STEP.PLAN)))
+        # only a reading the record confirms: a file left by a run the server did not finish recording does not count
+        read = str(records.server_value(durum_dir, job_name, K.REVIEW_RUNNER) or "").startswith(SECOND_EYE_OK)
+        eye = second_eye_findings(output_text(durum_dir, grup, second_eye_file(step, job_name))) if read else ""
+        return _plan_review_prompt(_head(state, index, taban), _brief_text(brief), data[0], eye)
     elif kind == STEP.CODE:
         source = records.server_value(durum_dir, job_name, K.ESCALATED_FROM)
         if source:  # an escalated kod job: the failed attempts of the job it replaces (server-side outputs only)
@@ -1152,6 +1174,86 @@ def step_prompt(cfg, durum_dir, state, index, job_name):
         if guide:
             data.append((_title("review_md"), guide))
     return _assemble(_head(state, index, taban), _brief_text(brief), [(t, x) for t, x in data if x.strip()])
+
+
+# --- the plan's second eye (Codex reads the plan before the Claude review) ---
+
+SECOND_EYE_LIMITS = (900, 450, 200)  # characters of its findings in the Claude review's prompt, the longest that fits
+SECOND_EYE_PLAN_SHARE = 0.6  # of the room the plan has without them
+SECOND_EYE_OK = "claude (+codex: "  # inceleme_yurutucu of a plan review whose plan Codex read
+SECOND_EYE_FAILED = "claude (codex yok: "
+
+
+def second_eye(cfg, durum_dir, state, index, rec):
+    """Codex as {"ad", "tur"} when it should read this plan review's plan now, else None: it is one of the reviewers (its
+    membership included), it has not been asked for this job yet and it did not write the plan itself."""
+    if state["adimlar"][index]["tur"] != STEP.PLAN_REVIEW or (rec or {}).get(K.REVIEW_RUNNER) not in (None, "", "codex"):
+        return None
+    import dis_kodlayici as dis
+    plan = _step(state, STEP.PLAN)
+    writer = records.server_value(durum_dir, plan["isler"][-1], K.EXTERNAL_CODER) if plan and plan["isler"] else ""
+    if writer and dis.familya(writer) == dis.familya("codex/"):
+        return None
+    try:
+        root = launch.resolve_project(cfg, state["proje"])
+    except launch.Refused:
+        return None  # the start refuses it with its own reason
+    return next((r for r in denetci.plan(cfg, state["proje"], root) if r["tur"] == "codex"), None)
+
+
+def second_eye_file(step, job_name):
+    """The stored output's name of Codex's reading for this plan review job."""
+    return f"{step['adim']}-plan-codex-{step['isler'].index(job_name) + 1}.md"
+
+
+def second_eye_findings(text):
+    """What the Claude review gets of Codex's report: its labelled findings, the report itself when it asked for a fix
+    without a label, "" when it found nothing."""
+    lines = [line for _, line in findings(text)]
+    return "\n".join(lines) if lines else text.strip() if parse_verdict(text) == V.FIX else ""
+
+
+def _plan_review_prompt(head, brief_text, plan, eye):
+    """The Claude plan review's prompt: plan (title, text), then Codex's findings, shortened as far as the plan needs. The
+    plan keeps most of the room it has alone; findings that leave it less are left out."""
+    alone = _assemble(head, brief_text, [plan] if plan[1].strip() else [])
+    first, second = f"## {plan[0]}\n", f"\n\n## {_title('second_eye')}\n"  # quoted lines never start with "##"
+    start, fixed = alone.rfind(first), len(_section(plan[0], "x")) - 1  # fixed: the section without the plan's own text
+    if not eye or start < 0:
+        return alone
+    for limit in SECOND_EYE_LIMITS:
+        text = eye if len(eye) <= limit else eye[:limit].rstrip() + "\n" + TRIMMED
+        prompt = _assemble(head, brief_text, [plan, (_title("second_eye"), text)])
+        at, end = prompt.rfind(first), prompt.rfind(second)
+        if 0 <= at < end and end - at - fixed >= SECOND_EYE_PLAN_SHARE * (len(alone) - start - fixed):
+            return prompt
+    return alone
+
+
+def plan_prompt(state, plan):
+    """The instructions for Codex reading a plan (never starts with '-')."""
+    brief = _brief_text(_step_brief(names.canon_brief(state.get("brief") or {}), STEP.PLAN_REVIEW))
+    if _en():
+        head = (f"Independent plan review for the Office workflow «{state['baslik']}» (read-only; change no file, write no "
+                "code). Read the plan below against the project's real files: does it meet the Goal correctly and "
+                "safely, does it have a wrong or missing step? " + REVIEW_RULES_EN + " Write in English.")
+    else:
+        head = (f"Ofis akışı «{state['baslik']}» için bağımsız plan incelemesi (salt okunur; dosya değiştirme, kod yazma). "
+                "Aşağıdaki planı projenin gerçek dosyalarıyla karşılaştır: Hedef'i doğru ve güvenli biçimde karşılıyor mu, "
+                "yanlış ya da eksik bir adımı var mı? " + REVIEW_RULES + " Türkçe yaz.")
+    return "\n\n".join(p for p in (head, brief, _section(_title("plan_to_review"), plan)) if p)
+
+
+def _second_eye_line(durum_dir, step, cfg="tr"):
+    """The approval card's line on the plan's second eye, "" when there was none."""
+    value = records.server_value(durum_dir, step["isler"][-1], K.REVIEW_RUNNER) or ""
+    if value.startswith(SECOND_EYE_OK):
+        return dil.t("- Planı önce Codex okudu (kararı {karar}); son kararı Claude denetçisi verdi.", cfg,
+                     karar=value[len(SECOND_EYE_OK):].rstrip(")"))
+    if value.startswith(SECOND_EYE_FAILED):
+        return dil.t("- Planı Codex okuyamadı ({neden}); yalnız Claude denetçisi inceledi.", cfg,
+                     neden=value[len(SECOND_EYE_FAILED):].rstrip(")"))
+    return ""
 
 
 CODEX_CHANGES_MAX = 1500
@@ -1429,6 +1531,8 @@ def start_step(cfg, durum_dir, job_name, claude_bin=None, now=None, suffix=None,
     rec = records.load(durum_dir, job_name) or {}
     if kind == STEP.CODE_REVIEW and rec.get(K.REVIEW_RUNNER) == "codex":
         return _begin_codex(cfg, durum_dir, job_name, gate, now)
+    if second_eye(cfg, durum_dir, state, index, rec):
+        return _begin_codex(cfg, durum_dir, job_name, gate, now)
     if kind == STEP.CODE:
         _route_kod(cfg, durum_dir, state, job_name, rec)
     task = step_prompt(cfg, durum_dir, state, index, job_name)
@@ -1479,8 +1583,8 @@ def _route_kod(cfg, durum_dir, state, job_name, rec):
 
 
 def _begin_codex(cfg, durum_dir, job_name, gate, now):
-    """A Codex review step: `incelemede` with the kod step's base commit and the project folder; the post office
-    hands it to the CodexWorker."""
+    """A Codex review step, or Codex's reading of a plan: `incelemede` with the kod step's base commit (none yet for a
+    plan) and the project folder; the post office hands it to the CodexWorker."""
     vault = _vault(cfg)
     with jobs.locked(vault):
         job = jobs.load(vault, job_name)
@@ -1490,12 +1594,30 @@ def _begin_codex(cfg, durum_dir, job_name, gate, now):
         state, _ = _state_for(durum_dir, job_name)
         root = launch.resolve_project(cfg, state["proje"])
         taban = _taban_of(durum_dir, state)
-        records.update(durum_dir, job_name, {K.WORKDIR: root, K.BASE_COMMIT: taban, K.PROJECT: state["proje"]})
+        records.update(durum_dir, job_name, {K.WORKDIR: root, K.BASE_COMMIT: taban, K.PROJECT: state["proje"],
+                                            K.REVIEW_RUNNER: "codex"})
         job = jobs.update(vault, job_name, status=S.IN_REVIEW, expect=(S.QUEUED,),
-                          fields={K.STARTED: _stamp(now), K.BASE_COMMIT: taban, K.WORKDIR: root})
+                          fields={K.STARTED: _stamp(now), K.BASE_COMMIT: taban, K.WORKDIR: root, K.HOLD: ""})
+        # started, so no longer held: the job may come back to the queue for the Claude review (office.py start). Last: a
+        # start that failed before this leaves the hold in place
+        records.update(durum_dir, job_name, {K.HOLD: ""})
     job_history.record(durum_dir, job_name, "review_started")
     return {"project": state["proje"], "name": "", "short_id": "", "path": root, "note": job.path, "is": job_name,
             "durum": "incelemede"}
+
+
+def requeue_review(cfg, durum_dir, job_name):
+    """An `incelemede` review whose record already went over to Claude (_read_plan, _fallback) while its note did not: the
+    server stopped or the note could not be written in between. It goes back to the queue. True when it did."""
+    vault = _vault(cfg)
+    with jobs.locked(vault):  # a worker between its two writes holds this lock
+        job = jobs.find(vault, job_name)
+        value = str(records.server_value(durum_dir, job_name, K.REVIEW_RUNNER) or "")
+        if job is None or job.meta.get(K.STATUS) != S.IN_REVIEW or not value.startswith("claude ("):
+            return False
+        jobs.update(vault, job_name, status=S.QUEUED, expect=(S.IN_REVIEW,),
+                    fields={K.REVIEW_RUNNER: value, K.RUNNER: "claude", K.STARTED: ""})
+    return True
 
 
 # --- approval card ---
@@ -1570,6 +1692,9 @@ def _review_lines(durum_dir, state, cfg="tr"):
         else:
             plan_verdict = V.APPROVE if plan_review.get("karar") == OUTCOME_APPROVE else (plan_review.get("karar") or "—")
         lines.append(dil.t("- Plan incelemesi: {n} tur, {karar}", cfg, n=state.get("plan_turu", 1), karar=plan_verdict))
+        eye = _second_eye_line(durum_dir, plan_review, cfg)
+        if eye:
+            lines.append(eye)
     if executor == "codex":
         lines[1:2] = _panel_lines(durum_dir, name, cfg)
     found = verdict.get("bulgular") or []
@@ -1795,7 +1920,9 @@ def _proof_section(data, level, cfg="tr"):
 
 def decisions_text(report, cfg="tr"):
     """The "Verdiğim kararlar ve varsayımlar" section of a kod report (the contract of bin/launch.py), or "": from its
-    heading (any level, bold or plain, text after a colon kept) to the next heading."""
+    heading (any level, bold or plain, text after a colon kept) to the next heading; the contract's two other sections
+    (lessons, what held the worker up) end it in any heading form."""
+    import hafiza  # lazy: the report's other headings
     lines = (report or "").splitlines()
     for i, line in enumerate(lines):
         m = DECISIONS_HEAD.search(line)
@@ -1804,7 +1931,8 @@ def decisions_text(report, cfg="tr"):
         rest = line[m.end():].strip(" *:#")
         out = [rest] if rest else []
         for nxt in lines[i + 1:]:
-            if re.match(r"^\s{0,3}#{1,6}\s", nxt) or re.fullmatch(r"\s*\*\*[^*]{2,80}\*\*:?\s*", nxt):
+            if re.match(r"^\s{0,3}#{1,6}\s", nxt) or re.fullmatch(r"\s*\*\*[^*]{2,80}\*\*:?\s*", nxt) or \
+                    hafiza.BASLIK.match(hafiza._katla(nxt)) or hafiza.ZORLUK_BASLIGI.match(hafiza._katla(nxt)):
                 break
             out.append(nxt)
         text = "\n".join(out).strip()
@@ -2516,6 +2644,8 @@ class DenetciHeyeti:
         cwd, refusal = kontrol.working_folder(self.cfg, job)
         if refusal:
             return self._fallback(job_name, refusal)
+        if names.canon(STEP, records.server_value(self.durum_dir, job_name, K.STEP_KIND)) == STEP.PLAN_REVIEW:
+            return self._read_plan(job_name, job.meta.get(K.PROJECT, ""), cwd)
         taban = records.server_value(self.durum_dir, job_name, K.BASE_COMMIT)
         if not launch.GIT_SHA.fullmatch(taban):
             return self._fallback(job_name, "taban commit yok")
@@ -2644,6 +2774,42 @@ class DenetciHeyeti:
         model = "codex" if codex is not None and len(general) == 1 and security is None else names.ACTOR.PANEL  # Codex alone
         self._success(job_name, text, ran, model, hakem,
                       extra_usd=float((security or {}).get("usd", 0.0) or 0.0) + kanit_usd)
+
+    def _read_plan(self, job_name, project, cwd):
+        """The plan's second eye: Codex reads the plan, its report is stored and the job goes back to the queue for the
+        Claude review (step_prompt gives it the findings)."""
+        grup = records.server_value(self.durum_dir, job_name, K.WORKFLOW)
+        state = load_state(self.durum_dir, grup) if grup else None
+        index, step = _step_of(state, job_name) if state else (None, None)
+        spec = next((r for r in denetci.plan(self.cfg, project, cwd) if r["tur"] == "codex"), None)
+        plan = _plan_text(self.durum_dir, state) if step else ""
+        if spec is None or not plan.strip():
+            result = {"durum": "yok", "hata": "tanımlı denetçi yok" if spec is None else "plan metni yok", "ran": False}
+        elif self._on_quota([spec]):
+            result = {"durum": "kota", "hata": "kota doldu", "ran": False}
+        else:
+            result = self._run_codex(spec, cwd, plan_prompt(state, plan), review=False)
+        read = result["durum"] == "karar"
+        reason = risk.one_line(" ".join(str(result["hata"] or result["durum"]).split()))[:300]
+        value = f"{SECOND_EYE_OK}{result['karar']})" if read else f"{SECOND_EYE_FAILED}{reason})"
+        fields = {K.REVIEW_RUNNER: value}
+        ran = self._codex_fields(result)
+        if ran is not None:
+            fields.update(ran, codex_zamani=_stamp(self.now()))
+        with jobs.locked(self.vault):
+            if self._current(job_name) is None:
+                self.log(f"the plan reading of {job_name} discarded: the job changed meanwhile")
+                return
+            if read:
+                save_output(self.durum_dir, grup, second_eye_file(step, job_name), result["metin"])
+            records.update(self.durum_dir, job_name, fields, create=False)
+            jobs.update(self.vault, job_name, status=S.QUEUED, expect=(S.IN_REVIEW,),
+                        fields={K.REVIEW_RUNNER: value, K.STARTED: ""},
+                        append_result=dil.t("Codex planı okudu (kararı {karar}); şimdi Claude denetçisi inceleyecek.", self.cfg,
+                                            karar=result["karar"]) if read
+                        else dil.t("Codex planı okuyamadı ({neden}); plan yalnız Claude ile incelenecek.", self.cfg,
+                                   neden=reason))
+        self.log(f"{job_name}: {value}")
 
     def _round_of(self, state, job_name):
         """(round number, step number, the previous review job of this step or "")."""
@@ -2848,8 +3014,9 @@ class DenetciHeyeti:
             return self._run_agy(spec, snap, agy_text, on_start=on_start)
         return self._run_opencode(spec, snap, free_text, on_start=on_start)
 
-    def _run_codex(self, spec, cwd, instructions, on_start=None):
-        """Codex as before the panel: in the real folder, its own read-only sandbox. ran = whether codex started."""
+    def _run_codex(self, spec, cwd, instructions, on_start=None, review=True):
+        """Codex as before the panel: in the real folder, its own read-only sandbox. ran = whether codex started.
+        review: its built-in code review; False for a plan (there is no change to review yet)."""
         binary = self.binary()
         if binary is None:
             return self._result(spec, "bulunamadi", 0.0, hata="codex bulunamadı", ran=False)
@@ -2859,7 +3026,8 @@ class DenetciHeyeti:
             out = os.path.join(tmp, "inceleme.md")
             # -C / -s are `codex exec` options; `codex exec review` rejects them with exit 2 (live trial 2026-11-11).
             # `review --base` cannot be combined with a prompt (codex 0.167, exit 2): the base is in the instructions.
-            argv = [binary, "exec", "-C", cwd, "-s", "read-only", "review", "--ephemeral", "-o", out, instructions]
+            argv = [binary, "exec", "-C", cwd, "-s", "read-only", *(["review"] if review else ["--skip-git-repo-check"]),
+                    "--ephemeral", "-o", out, instructions]
             result = self.runner(argv, cwd, timeout=self.timeout, on_start=on_start)
             text = ""
             if os.path.isfile(out) and not os.path.islink(out):

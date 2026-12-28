@@ -663,10 +663,13 @@ class Dispatcher:
             try:
                 state, index = akis._state_for(self.durum_dir, job.name)
                 closed = akis.gate_reason(state, index, job.name)
+                eye = akis.second_eye(self.cfg, self.durum_dir, state, index, rec)
             except Exception:  # the start path refuses it with its own reason
-                closed = ""
+                closed, eye = "", None
             if closed:
                 return True, None  # the workflow's gate is closed: the start raises Waiting, nothing to swap
+            if eye:
+                return True, None  # Codex reads the plan first: no Claude session starts yet
         model = str(rec.get("model") or job.meta.get("model") or "")
         fam = model_durum.family(model)
         if fam not in quotas:
@@ -718,7 +721,7 @@ class Dispatcher:
 
     def _to_second(self, job, rec, fam, back):
         """The job becomes the external coder's, as if it had been added that way (_quota_choice's return value)."""
-        model = dis_kodlayici.ayarlar(self.cfg)["model"]
+        model = dis_kodlayici.katman_modeli(self.cfg, rec.get(R.TIER) or job.meta.get(names.FM_KEYS.TIER))
         F = names.FM_KEYS
         before = {"model_source": str(rec.get(R.MODEL_SOURCE) or ""), "billing": str(rec.get(R.BILLING) or ""),
                   "runner": job.meta.get(F.RUNNER) or ""}

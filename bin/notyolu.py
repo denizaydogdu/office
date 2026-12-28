@@ -1,6 +1,7 @@
-"""A bare Obsidian note name ([[2026-11-13]]) -> its path in the vault, for the page's obsidian:// links.
+"""A bare note name ([[2026-11-13]]) -> its path in the vault, for the page's obsidian:// links, and its text, for an
+office whose notes folder is not an Obsidian vault (the page then shows the note itself).
 
-GET /api/not-yolu?ad=<name>[&tercih=<folder>] (bin/server.py) answers {yol, kasa}: yol is the note's path relative to
+GET /api/not-yolu?ad=<name>[&tercih=<folder>] (bin/server.py) answers {yol, kasa, obsidian}: yol is the note's path relative to
 the vault root without ".md" (it starts with the office folder's own name, e.g. "Office/…"; the vault root is the
 nearest folder above the office folder that holds .obsidian, else its parent), kasa the vault's name (the vault root's
 folder name) — the page builds
@@ -10,16 +11,22 @@ vault folders (adimlar.forbidden, the guard's patterns). A name that is a path, 
 refused. A bare name can exist in several folders: the one under the hinted OFIS sub-folder (`tercih`, from the
 notice kind: Ozetler for the morning summary) wins, otherwise the newest file. The hint matches every spelling of the
 folder (names.dirs: Ozetler / Summaries). A fixed note name that is not found is tried in its other spellings
-(names.note_aliases: an old [[Ozet]] or [[Kayitlar-2026-12]] link still opens after the rename, and back). Read-only;
-nothing else is returned.
+(names.note_aliases: an old [[Ozet]] or [[Kayitlar-2026-12]] link still opens after the rename, and back). obsidian: the
+vault root holds .obsidian, i.e. the owner opened it in Obsidian once.
+
+GET /api/not?ad=&tercih= answers {ad, yol, metin, kesik}: the same note, found by the same rules, with its text without
+the frontmatter (at most MAX_BYTES; kesik: it was longer). Read-only; nothing else is returned.
 """
 import os
+import stat
 import unicodedata
 
 import adimlar
+import jobs
 import names
 
 MAX_NAME = 200
+MAX_BYTES = 512 * 1024
 MAX_FILES = 20000  # a walk that would look at more files than this stops (the vault's OFIS folder is far smaller)
 
 
@@ -29,7 +36,50 @@ def _valid_name(name):
 
 
 def bul(vault_ofis, ad, tercih=None):
-    """{yol, kasa} of the note named `ad` under vault_ofis, or None."""
+    """{yol, kasa, obsidian} of the note named `ad` under vault_ofis, or None."""
+    found = _ara(vault_ofis, ad, tercih)
+    if found is None:
+        return None
+    top, rel = found
+    kasa = _vault_root(top)
+    yol = "/".join([*os.path.relpath(top, kasa).split(os.sep), *rel[:-3].split(os.sep)])
+    return {"yol": yol, "kasa": os.path.basename(kasa), "obsidian": os.path.isdir(os.path.join(kasa, ".obsidian"))}
+
+
+def oku(vault_ofis, ad, tercih=None):
+    """{ad, yol, metin, kesik} of the note named `ad` (yol: under the office folder), or None."""
+    found = _ara(vault_ofis, ad, tercih)
+    if found is None:
+        return None
+    top, rel = found
+    try:
+        with os.fdopen(_ac(top, rel), "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return None
+            raw = f.read(MAX_BYTES + 1)
+    except OSError:
+        return None
+    text = raw[:MAX_BYTES].decode("utf-8", "replace").replace("\r\n", "\n")
+    return {"ad": os.path.basename(rel)[:-3], "yol": rel.replace(os.sep, "/"), "metin": jobs.parse(text)[2],
+            "kesik": len(raw) > MAX_BYTES}
+
+
+def _ac(top, rel):
+    """A descriptor of top/rel, opened folder by folder: no part below top may be (or meanwhile become) a symlink."""
+    *folders, name = rel.split(os.sep)
+    at = os.open(top, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for folder in folders:
+            inner = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            os.close(at)
+            at = inner
+        return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=at)  # a FIFO never blocks the open
+    finally:
+        os.close(at)
+
+
+def _ara(vault_ofis, ad, tercih):
+    """(the office folder's real path, the note's path in it) or None."""
     if isinstance(ad, str) and ad.endswith(".md"):
         ad = ad[:-3]
     if not _valid_name(ad) or adimlar.forbidden(ad):
@@ -47,7 +97,7 @@ def bul(vault_ofis, ad, tercih=None):
             continue
         found = _bul(top, name, tercih)
         if found is not None:
-            return found
+            return top, found
     return None
 
 
@@ -76,10 +126,7 @@ def _bul(top, ad, tercih):
         return None
     hints = set(names.dirs(tercih)) if tercih else set()
     hinted = [f for f in found if f[1].split(os.sep)[0] in hints]
-    _, rel = max(hinted or found)
-    kasa = _vault_root(top)
-    yol = "/".join([*os.path.relpath(top, kasa).split(os.sep), *rel[:-3].split(os.sep)])
-    return {"yol": yol, "kasa": os.path.basename(kasa)}
+    return max(hinted or found)[1]
 
 
 def _vault_root(top, depth=8):

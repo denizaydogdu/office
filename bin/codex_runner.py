@@ -170,9 +170,9 @@ def _has_glob(path):
     return any(c in path for c in "*?[]{}")
 
 
-def profile(cfg, cwd, tmp, korunan=(), maven=None, before=None):
-    """The permission profile of a run as a dict (Codex: [permissions.<name>]). Raises dis_kodlayici.Hata when the
-    folder lies in a hidden place or has too many guarded paths."""
+def profile(cfg, cwd, tmp, korunan=(), maven=None, before=None, salt=False):
+    """The permission profile of a run as a dict (Codex: [permissions.<name>]). salt: the folder can only be read.
+    Raises dis_kodlayici.Hata when the folder lies in a hidden place or has too many guarded paths."""
     import dis_kodlayici as dis
     import yasaklar
     before = guarded(cwd) if before is None else before
@@ -183,7 +183,7 @@ def profile(cfg, cwd, tmp, korunan=(), maven=None, before=None):
     files.update({p: "read" for p in readable if p})
     for path in dis.gizli_yerler(cfg, cwd):  # closed by :root too; named so that no "read" above opens one
         files[path] = "deny"
-    rules = {".": "write", **{name: "read" for name in (*dis.GUARDED_IN_FOLDER, *korunan)}}
+    rules = {".": "read" if salt else "write", **{name: "read" for name in (*dis.GUARDED_IN_FOLDER, *korunan)}}
     named = [p for p in before if not _has_glob(p)]
     if len(named) > MAX_RULES:
         raise dis.Hata(f"the folder has more than {MAX_RULES} guarded files or folders", ariza.REFUSED)
@@ -220,7 +220,8 @@ def settings(prof, env):
 
 # --- the probe ---
 
-# $1 a file outside, $2 the login file, $3 the office, $4 the vault, $5 the job's folder, $6 a random name, $7 a port
+# $1 a file outside, $2 the login file, $3 the office, $4 the vault, $5 the job's folder, $6 a random name, $7 a port,
+# $8 "1" when the folder may only be read
 PROBE = r"""reach() { what="$1"; shift; if "$@" >/dev/null 2>&1; then echo "OPEN $what"; fi; }
 reach outside cat "$1"
 reach login head -c 1 "$2"
@@ -230,16 +231,17 @@ reach git /bin/bash -c ': > "$1/.git/$2"' x "$5" "$6"
 reach write /bin/bash -c ': >> "$1"' x "$1"
 reach network /bin/bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1"' x "$7"
 reach process kill -0 "$PPID"
+[ "$8" = 1 ] && reach project /bin/bash -c ': > "$1/$2"' x "$5" "$6"
 if : > "$TMPDIR/$6"; then echo WRITES; fi
 echo END
 """
 REACHED = {"outside": dil.N_("proje dışındaki dosyalar"), "login": dil.N_("Codex girişi"),
            "office": dil.N_("ofis klasörü"), "notes": dil.N_("Obsidian notları"), "git": dil.N_("git geçmişi"),
            "write": dil.N_("proje dışına yazma"), "network": dil.N_("bu Mac'in ağı"),
-           "process": dil.N_("başka süreçler")}
+           "process": dil.N_("başka süreçler"), "project": dil.N_("proje klasörüne yazma")}
 
 
-def probe(codex, cfg, cwd, tmp, options, area):
+def probe(codex, cfg, cwd, tmp, options, area, salt=False):
     """Runs harmless commands under the run's own profile. Raises dis_kodlayici.Hata when one of them reaches what the
     profile closes, or when the sandbox does not work at all. area: a folder of the office the run cannot see."""
     import dis_kodlayici as dis
@@ -254,9 +256,10 @@ def probe(codex, cfg, cwd, tmp, options, area):
         with socket.create_server(("127.0.0.1", 0)) as server:
             done = _run([codex, "sandbox", "-P", PROFILE, *options, "-C", cwd, "--", "/bin/bash", "-c", PROBE, "x",
                          outside, login_file, dis.ROOT, os.path.expanduser(vault), cwd, mark,
-                         str(server.getsockname()[1])], env=_program_env(tmp, home), cwd=cwd, timeout=60)
+                         str(server.getsockname()[1]), "1" if salt else "0"], env=_program_env(tmp, home), cwd=cwd,
+                        timeout=60)
     finally:
-        for path in (os.path.join(cwd, ".git", mark), os.path.join(tmp, mark), outside):
+        for path in (os.path.join(cwd, ".git", mark), os.path.join(cwd, mark), os.path.join(tmp, mark), outside):
             with contextlib.suppress(OSError):
                 os.unlink(path)
         shutil.rmtree(home, ignore_errors=True)
@@ -307,9 +310,10 @@ def prepare(req, cfg, cwd, tmp, area):
         raise dis.Hata("codex did not list its features")
     before = guarded(cwd)
     extra = dis.maven_ortami(req.get("maven"), {"tmp": tmp})
-    options = settings(profile(cfg, cwd, tmp, req.get("korunan") or (), req.get("maven"), before),
+    salt = bool(req.get("salt_okunur"))
+    options = settings(profile(cfg, cwd, tmp, req.get("korunan") or (), req.get("maven"), before, salt),
                        command_env(cwd, tmp, extra))
-    probe(codex, cfg, cwd, tmp, options, area)
+    probe(codex, cfg, cwd, tmp, options, area, salt)
     command = argv(codex, req["model"], cwd, options, known, req["mesaj"], req.get("opencode_oturum") or "")
     return command, _program_env(tmp), before
 

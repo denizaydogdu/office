@@ -81,6 +81,7 @@ def texts():
         "akis.head.code_review": akis._head(state, 3, TABAN),
         "akis.head.code_review.nobase": akis._head(state, 3, ""),
         "akis.codex": akis.codex_prompt(state, TABAN, "a.py | 3 +-"),
+        "akis.plan_codex": akis.plan_prompt(state, "1. a.py"),
         "akis.section": akis._section("Plan", "bir\niki"),
         "denetci.free": denetci.free_prompt("TALIMAT", "diff --git a b"),
         "denetci.free.nodiff": denetci.free_prompt("TALIMAT", None),
@@ -111,8 +112,8 @@ def digest(text):
 # taken from the Turkish texts before the English option (see the module docstring); never update one to make a
 # Turkish change pass: a Turkish text must not change
 PINNED = {
-    'launch.contract': 'fa224b6aa2c5e626',
-    'launch.contract.code': '38a46fc92c3e15ce',
+    'launch.contract': 'ecbaa29b5c2faeb3',
+    'launch.contract.code': 'cf9a7a07b7fb69d9',
     'sorumlu.section': '78a7ea55b88ca79a',
     'sorumlu.section.lead': 'eb17c1e209cb2337',
     'uzmanlik.section': '34db1488746fd1c6',
@@ -126,6 +127,7 @@ PINNED = {
     'akis.head.code_review': '35c052ffab9518d1',
     'akis.head.code_review.nobase': '3bd439315cb25cc0',
     'akis.codex': '14794d7da64ebc77',
+    'akis.plan_codex': '1fba8b9e462a3a12',
     'akis.section': '38c7a63378a9580d',
     'denetci.free': '548249e9beb710a2',
     'denetci.free.nodiff': 'de226190d27d7ea4',
@@ -138,7 +140,7 @@ PINNED = {
     'denetci.convergence.empty': '456f90d8c641812f',
     'denetci.class_block': 'c819b5bf8a2fea9c',
     'mudur.prompt': '77f3e1bd871d4e50',
-    'dis.contract': '15bf920cfc31fd32',
+    'dis.contract': 'b7e3cfe1e012cbfa',
     'dis.resume': '79cb91c5ff894ef6',
 }
 
@@ -175,6 +177,8 @@ class TurkishUnchangedTest(_Language):
     def test_step_titles(self):
         self.assertEqual([v[0] for v in akis.STEP_TITLES.values()], [
             "Önceki plan", "İnceleme bulguları", "İncelenecek plan",
+            "Codex'in aynı plan için bulguları (başka bir model; planın tamamını okudu). Her birini projede kendin "
+            "doğrula: geçerliyse kendi bulgun olarak yaz, değilse neden elediğini tek satırda söyle",
             "Önceki deneme (Kontrol iki kez geçmedi; değişiklikler klasörde duruyor olabilir)",
             "Deneme {n} — çıkış kodu {code}:", "Onaylı plan", "Plan", "Kod adımının raporu",
             "Değişiklik özeti (git diff --stat)", "Önceki inceleme bulguları",

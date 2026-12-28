@@ -234,6 +234,9 @@ class StepTextTest(unittest.TestCase):
         self.assertEqual(out, ["Mesajın sırada: CEO şu anki işini bitirince okuyacak (2 mesaj bekliyor).",
                                "CEO çalışıyor; şimdi yazarsan mesajın sıraya girer.",
                                "CEO bir izin sorusunda bekliyor; mesajlar kuyrukta.", "", ""])
+        out = run_k("[k.siradaGostergesi({state: 'idle', queue: 1, kota: {donus: '14:30'}}), k.siradaGostergesi({kota: {donus: ''}})]")
+        self.assertIn("CEO 14:30 gibi döner", out[0])
+        self.assertIn("CEO kota dönünce okur", out[1])
 
     def test_notice_actions_and_todays_spending(self):
         out = run_k("""[

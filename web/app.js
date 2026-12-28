@@ -24,19 +24,23 @@ import {
 import {
   HAZIR_SORULAR, adimMetni, baglamCikar, baglamEkle, baglamEtiketi, bildirimEylemleri, bugunkuHarcama, ceoSimdiMetni,
   duyuruGovdesi, duyuruSonucu, mesajMetni, metinSiniri, siradaGostergesi, siraMetni, suAnGruplari,
-  CEO_KAPANIYOR, turAltMetni, turAltlari,
+  CEO_KAPANIYOR, sureYazisi, turAltMetni, turAltlari,
 } from './komuta.js';
 import { yolCizgisi, yollariYenile } from './is-akisi.js';
+import { istek, katla, kontrolKutusu, kullanimOrani, kutular, sonuc } from './is-karti.js';
 import { t as T, N_, aktifDil, ceviriUygula, dilAyarla, dilDinle, yerel } from './i18n.js';
+import { olaySozu } from './sunucu-sozu.js';
 import { kullanimGorunumu, limitPill } from './limitler.js';
 import {
   GUVEN_IPUCU, SORUMLU, acikIsMetni, eklemeGovdesi, formDegerleri, guncellemeGovdesi, guvenRozeti, istemciHatalari,
-  kirli, dilGovdesi, genelGovdesi, npcSohbetGovdesi, ofisAdiKirli, silmeSorusu, sonucMetni, sunucuHatalari, bosForm, FORM_ALANLARI,
+  kirli, dilGovdesi, genelGovdesi, notionDurumu, npcSohbetGovdesi, ofisAdiKirli, silmeSorusu, sonucMetni, sunucuHatalari, bosForm, FORM_ALANLARI,
 } from './ayarlar.js';
 import {
-  GIZLILIK_ALANLARI, SINIR_ALANLARI, alanHatalari, disCalisan, gizliligiCiz, gizlilikDegerleri, isim, modeliCiz, projeleriCiz, projesizUyarisi,
+  GIZLILIK_ALANLARI, KATMANLAR, SINIR_ALANLARI, alanHatalari, disCalisan, disCalisanlar, gizliligiCiz, gizlilikDegerleri, isim,
+  katmanlariCiz, modeliCiz, projeleriCiz, projesizUyarisi,
   secimiCiz, secimiUygula, sinirDegerleri, sinirlariCiz, uyelikleriCiz,
 } from './calisanlar.js';
+import { ayarlarTuru, ofisTuru, turAc, turAcik } from './tur.js';
 import { profilFormDegerleri, profilGovdesi, profilOzeti, studyoKartSatiri, studyoOzeti } from './studyo.js';
 // the codes the page compares (job status, tier, kinds, …) in any spelling -> the write form (web/names.js), once at
 // the read boundary: applyState and the job detail
@@ -67,18 +71,19 @@ function sabitMetin(el, key, attr = '') {
   return el;
 }
 
-// --- Obsidian links: every [[note]] the page shows opens that note in the Obsidian app (owner decision 2026-11-13) ---
+// --- note links: every [[note]] the page shows opens that note, in the Obsidian app when the notes folder is an
+// Obsidian vault (owner decision 2026-11-13), else in the page's own detail window (GET /api/not) ---
 // GET /api/not-yolu (bin/notyolu.py) resolves a bare name to its path under OFIS/ (the hinted folder first, else the
 // newest); the href is only ever obsidianHref(obsidianUri(...)) — the obsidian:// scheme, never javascript: — set with
 // setAttribute; the link text is textContent. A note that is not found is retried after 30 s (it may be written later).
-const notYollari = new Map();  // `${name}|${folder hint}` -> Promise<href | ''>
-function notHref(ad, tercih = '') {
+const notYollari = new Map();  // `${name}|${folder hint}` -> Promise<{href} (href '': shown in the page) | null>
+function notHedefi(ad, tercih = '') {
   const key = `${ad}|${tercih}`;
   if (!notYollari.has(key)) {
     const q = `/api/not-yolu?ad=${encodeURIComponent(ad)}${tercih ? `&tercih=${encodeURIComponent(tercih)}` : ''}`;
     const p = getJson(q).then((res) => (res && res.status === 200 && res.data
-      ? obsidianHref(obsidianUri(res.data.kasa, res.data.yol)) : ''));
-    p.then((href) => { if (!href) setTimeout(() => notYollari.delete(key), 30000); });
+      ? { href: res.data.obsidian ? obsidianHref(obsidianUri(res.data.kasa, res.data.yol)) : '' } : null));
+    p.then((hedef) => { if (!hedef) setTimeout(() => notYollari.delete(key), 30000); });
     notYollari.set(key, p);
   }
   return notYollari.get(key);
@@ -86,22 +91,37 @@ function notHref(ad, tercih = '') {
 function notLinki(ad, gorunen, tercih = '', cls = 'obs-link') {
   const a = h('a', cls, gorunen || ad);
   const hint = tercih || notKlasoru(ad, '');
-  a.title = T('Obsidian\'da aç');
-  notHref(ad, hint).then((href) => {
-    if (href) a.setAttribute('href', href);
-    else { a.classList.add('is-missing'); a.title = T('Not Obsidian\'da bulunamadı'); }
-  });
+  const uygula = (hedef) => {
+    a.classList.toggle('is-missing', !hedef);
+    a.title = !hedef ? T('Not bulunamadı') : hedef.href ? T('Obsidian\'da aç') : T('Notu aç');
+    if (hedef && hedef.href) {
+      a.setAttribute('href', hedef.href);
+      a.removeAttribute('role');
+      a.removeAttribute('tabindex');
+    } else { a.setAttribute('role', 'button'); a.tabIndex = 0; }  // no href: reachable with the keyboard all the same
+  };
+  a.title = T('Notu aç');
+  notHedefi(ad, hint).then(uygula);
   a.addEventListener('click', (e) => {
     e.stopPropagation();  // never also opens the card or row the link sits in
     if (a.getAttribute('href')) return;
     e.preventDefault();
-    notHref(ad, hint).then((href) => {
-      if (href) { a.setAttribute('href', href); a.click(); } else toast(T('Bu not Obsidian\'da bulunamadı.'));
+    notHedefi(ad, hint).then((hedef) => {
+      uygula(hedef);
+      if (!hedef) toast(T('Bu not bulunamadı.'));
+      else if (hedef.href) a.click();
+      else openDetail({ kind: 'not', ad, tercih: hint });
     });
+  });
+  a.addEventListener('keydown', (e) => {
+    if (a.getAttribute('href') || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    a.click();
   });
   return a;
 }
-// text with its [[links]] as Obsidian links (plain text nodes otherwise)
+// text with its [[links]] as note links (plain text nodes otherwise)
 function linkliEkle(parent, text, tercih = '') {
   for (const part of wikiParcalari(text)) {
     if (part.not) parent.appendChild(notLinki(part.not, part.gorunen, tercih));
@@ -339,7 +359,9 @@ function feedText(text, max = 110) {
 }
 
 // tur: the event's badge on the "Son olanlar" tab (olayRozeti); a notice also keeps its message (m) and is drawn there
-// as the chat's own notice card
+// as the chat's own notice card. text and a message's detail are functions, called where they are drawn: a line follows
+// a change of the page's language.
+const cagir = (x) => (typeof x === 'function' ? x() : x);
 function pushFeed(text, color, time = new Date(), detail = null, tur = 'sistem', m = null) {
   feed.unshift({ text, color, time, detail, tur, m });
   if (feed.length > 40) feed.length = 40;
@@ -349,27 +371,27 @@ function pushFeed(text, color, time = new Date(), detail = null, tur = 'sistem',
 function diffState(prev, cur) {
   if (!prev) {
     for (const t of cur.tasks.slice(0, 6).reverse()) {
-      feed.unshift({ text: `${t.project} · ${feedText(t.title, 80) || T('iş')} (${durumAdi(t.status)})`, color: dotColor(t.project), time: parseTime(t.started), detail: { kind: 'task', note: t.note },
+      feed.unshift({ text: () => `${t.project} · ${feedText(t.title, 80) || T('iş')} (${durumAdi(t.status)})`, color: dotColor(t.project), time: parseTime(t.started), detail: { kind: 'task', note: t.note },
         tur: t.status === STATUS.DONE ? 'is-bitti' : t.status === STATUS.STUCK || t.status === STATUS.FAILED ? 'takildi' : 'is' });
     }
-    for (const d of cur.decisions) feed.unshift({ text: T('{proje} soru sordu: {baslik}', { proje: d.project, baslik: d.title }), color: '#F2784B', time: parseTime(d.asked), detail: decisionDetail(d), tur: 'soru' });
+    for (const d of cur.decisions) feed.unshift({ text: () => T('{proje} soru sordu: {baslik}', { proje: d.project, baslik: d.title }), color: '#F2784B', time: parseTime(d.asked), detail: decisionDetail(d), tur: 'soru' });
     renderFeed();
     return;
   }
   const prevTasks = new Map(prev.tasks.map((t) => [t.note, t]));
   for (const t of [...cur.tasks].reverse()) {
     const before = prevTasks.get(t.note);
-    if (!before) pushFeed(T('{proje} işe başladı: {baslik}', { proje: t.project, baslik: feedText(t.title, 80) || T('yeni iş') }), dotColor(t.project), new Date(), { kind: 'task', note: t.note }, 'is-basladi');
+    if (!before) pushFeed(() => T('{proje} işe başladı: {baslik}', { proje: t.project, baslik: feedText(t.title, 80) || T('yeni iş') }), dotColor(t.project), new Date(), { kind: 'task', note: t.note }, 'is-basladi');
     else if (before.status !== t.status) {
-      if (t.status === STATUS.DONE) pushFeed(T('{proje} işi bitirdi: {baslik}', { proje: t.project, baslik: feedText(t.title, 80) }), '#4E9F76', new Date(), { kind: 'task', note: t.note }, 'is-bitti');
-      else if (t.status === STATUS.STUCK || t.status === STATUS.FAILED) pushFeed(T('{proje} takıldı: {baslik}', { proje: t.project, baslik: feedText(t.title, 80) }), '#C0504D', new Date(), { kind: 'task', note: t.note }, 'takildi');
+      if (t.status === STATUS.DONE) pushFeed(() => T('{proje} işi bitirdi: {baslik}', { proje: t.project, baslik: feedText(t.title, 80) }), '#4E9F76', new Date(), { kind: 'task', note: t.note }, 'is-bitti');
+      else if (t.status === STATUS.STUCK || t.status === STATUS.FAILED) pushFeed(() => T('{proje} takıldı: {baslik}', { proje: t.project, baslik: feedText(t.title, 80) }), '#C0504D', new Date(), { kind: 'task', note: t.note }, 'takildi');
     }
   }
   const prevDec = new Set(prev.decisions.map((d) => d.note));
   const curDec = new Set(cur.decisions.map((d) => d.note));
-  for (const d of cur.decisions) if (!prevDec.has(d.note)) pushFeed(T('{proje} soru sordu: {baslik}', { proje: d.project, baslik: d.title }), '#F2784B', new Date(), decisionDetail(d), 'soru');
+  for (const d of cur.decisions) if (!prevDec.has(d.note)) pushFeed(() => T('{proje} soru sordu: {baslik}', { proje: d.project, baslik: d.title }), '#F2784B', new Date(), decisionDetail(d), 'soru');
   for (const d of prev.decisions) {
-    if (!curDec.has(d.note)) { pushFeed(T('{proje} sorusu cevaplandı', { proje: d.project }), '#4E9F76', new Date(), null, 'cevaplandi'); sentLocal.delete(d.note); }
+    if (!curDec.has(d.note)) { pushFeed(() => T('{proje} sorusu cevaplandı', { proje: d.project }), '#4E9F76', new Date(), null, 'cevaplandi'); sentLocal.delete(d.note); }
   }
 }
 
@@ -382,6 +404,7 @@ function applyState(raw) {
   diffState(prev, s);
   isToastlari(toastOlaylari(prev, s)); // only changes since the last snapshot: nothing from before the page loaded
   renderAll();
+  ilkTur();
 }
 
 // --- "İş bitti" toasts (owner decision 2026-11-14): top-right, at most TOAST_EN_COK, each ~6 s; a click opens the job's card
@@ -472,16 +495,19 @@ function applyChat(messages) {
     for (const m of fresh) {
       const when = parseTime(m.time) || new Date();
       if (m.role === 'ceo') {
-        pushFeed(`CEO: ${feedText(m.text)}`, '#F2784B', when, { kind: 'message', kicker: 'CEO', title: T('CEO mesajı'), text: m.text, time: when }, 'ceo');
+        const kim = m.yedek || 'CEO'; // the stand-in on quota (bin/ceo_yedegi.py) speaks under its own name
+        pushFeed(`${kim}: ${feedText(m.text)}`, '#F2784B', when, () => ({ kind: 'message', kicker: kim, title: T('CEO mesajı'), text: m.text, time: when }), 'ceo');
       } else if (m.role === 'system' && m.kind === 'notice') {
-        const c = bildirimKarti(m.text);
-        pushFeed(T('Ofis: {metin}', { metin: feedText(c.baslik) }), '#A79B8C', when,
-          { kind: 'message', kicker: T('Ofis · {etiket}', { etiket: c.etiket }), title: c.baslik, text: c.ham || c.baslik, time: when }, 'bildirim', m);
+        pushFeed(() => T('Ofis: {metin}', { metin: feedText(bildirimKarti(m.text).baslik) }), '#A79B8C', when, () => {
+          const c = bildirimKarti(m.text);
+          return { kind: 'message', kicker: T('Ofis · {etiket}', { etiket: c.etiket }), title: c.baslik, text: c.ham || c.baslik, time: when };
+        }, 'bildirim', m);
       } else if (m.role === 'system' && m.from) {
-        const r = parseRelay(m);
-        pushFeed(`${r.project} · ${r.label.toLocaleLowerCase(yerel())}: ${feedText(r.text)}`, '#A79B8C', when,
-          { kind: 'message', kicker: `${r.project} · ${r.label}`, title: T('{proje} mesajı', { proje: r.project }), text: r.text, time: when, session: m.from }, 'proje');
-      } else if (m.role === 'system') pushFeed(feedText(m.text, 120), '#A79B8C', when, { kind: 'message', kicker: T('Sistem'), title: T('Sistem mesajı'), text: m.text, time: when }, 'sistem');
+        pushFeed(() => { const r = parseRelay(m); return `${r.project} · ${r.label.toLocaleLowerCase(yerel())}: ${feedText(r.text)}`; }, '#A79B8C', when, () => {
+          const r = parseRelay(m);
+          return { kind: 'message', kicker: `${r.project} · ${r.label}`, title: T('{proje} mesajı', { proje: r.project }), text: r.text, time: when, session: m.from };
+        }, 'proje');
+      } else if (m.role === 'system') pushFeed(() => feedText(olaySozu(m.text), 120), '#A79B8C', when, () => ({ kind: 'message', kicker: T('Sistem'), title: T('Sistem mesajı'), text: olaySozu(m.text), time: when }), 'sistem');
     }
   }
   if (chatSeeded) ceoYazdi(fresh);
@@ -529,7 +555,9 @@ function turAlti(tur) {
       box.appendChild(yol);
     }
   }
-  box.appendChild(h('small', null, t.metin));
+  const ayrinti = h('details', 'msg-tur-ayrinti'); // steps and tokens: only for who asks
+  ayrinti.append(h('summary', null, T('Ayrıntı')), h('small', null, t.metin));
+  box.appendChild(ayrinti);
   return box;
 }
 
@@ -570,10 +598,15 @@ dilDinle(() => {
   // the parts redrawn only when their key changes are drawn again by the renderAll that follows
   schedKey = null; modelKey = null; kadroKey = null; calisanlarIds = null; semaKey = null; suAnKey = ''; chatRozetKey = '';
   if ($('calisanlar-headrow')) $('calisanlar-headrow').replaceChildren();
-  if (kart) kart.anahtar = null;
+  // the staff cards' data carries the server's words in the old language: read again, now for an open card
+  for (const k of Object.keys(kartVeriZamani)) delete kartVeriZamani[k];
+  if (kart) { kart.anahtar = null; kartGoster(false); }
   // parts renderAll does not draw: the chat, the feed, the open usage popup and the open tabs
   renderChat(false);
   renderFeed();
+  renderGuven();
+  renderCeoRozet();
+  if (!$('overlay-studyo').hidden) loadStudyo();
   if ($('limit-pill-detay') && !$('limit-pill-detay').hidden) renderKullanim();
   if (!$('overlay-raporlar').hidden) loadReports();
   if (!$('overlay-kalite').hidden) loadQuality();
@@ -627,7 +660,7 @@ function renderYakala() {
 function renderLimit() {
   const el = $('limit-pill');
   if (!el) return;
-  const lp = limitPill(online && state ? state.limitler : null);
+  const lp = limitPill(online && state ? state.limitler : null, online && state ? state.limitler_diger : []);
   el.hidden = lp.gizli;
   el.textContent = lp.metin;
   el.title = lp.ipucu;
@@ -703,7 +736,7 @@ function renderPostoffice() {
 }
 
 // The warning chips' detail (onay-birikti, po-warn): a click toggles it; Esc or a click outside closes it.
-const UYARI_CIPLERI = ['onay-birikti', 'po-warn', 'limit-pill'];
+const UYARI_CIPLERI = ['guven-cip', 'onay-birikti', 'po-warn', 'limit-pill'];
 function uyariKapat(id) {
   const chip = $(id);
   const panel = $(`${id}-detay`);
@@ -734,6 +767,88 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// The folders Claude does not trust yet (GET /api/guven, bin/trust.py): the chip stays until the owner has said yes in
+// each. "Aç ve onayla" opens the Terminal there with Claude's own question; coming back to the page looks again.
+let guvenVeri = { klasorler: [], acilabilir: false };
+async function guvenBak() {
+  if (DEMO) return;
+  const r = await getJson('/api/guven');
+  if (r.status !== 200 || !r.data || !Array.isArray(r.data.klasorler)) return;
+  if (JSON.stringify(r.data) === JSON.stringify(guvenVeri)) return; // unchanged: the open panel keeps its focus
+  const onayli = Array.isArray(r.data.onayli) ? r.data.onayli : [];
+  const onaylandi = guvenVeri.klasorler.some((k) => onayli.includes(k.ad)); // not when its project was only removed
+  guvenVeri = r.data;
+  renderGuven();
+  if (onaylandi) {
+    toast(T('Klasör onayı tamam; bekleyen işler başlayabilir.'));
+    if (!$('overlay-ayarlar').hidden && !ayarlarKirli()) loadAyarlar();
+  }
+}
+const klasorAdi = (ad) => (ad === 'arge' ? T('Araştırma klasörü') : ad || T('Ofisin kendi klasörü'));
+// k: a row of GET /api/guven. Under a trusted parent folder Claude never asks (k.sorulmaz): the yes is given here, to a
+// question that names the folder, and the office writes that one record.
+async function guvenAc(k, durum, dugme) {
+  if (k.sorulmaz && !confirm(T('Claude şu klasörde çalışabilsin mi?\n\n{yol}\n\nOnaylarsan Claude bu klasördeki dosyaları okuyabilir, değiştirebilir ve orada komut çalıştırabilir. Ofis bu iznini Claude\'un ayar dosyasına (~/.claude.json) yazar ve önce dosyanın yedeğini alır.', { yol: k.yol }))) return;
+  dugme.disabled = true;
+  let r;
+  try { r = await post('/api/guven', k.sorulmaz ? { ad: k.ad, onayla: true } : { ad: k.ad }); } catch { r = { status: 0 }; }
+  dugme.disabled = false;
+  if (r.status === 202) durum.textContent = T('Terminal açıldı. Orada Yes (evet) seçeneğini seç, sonra /exit yaz.');
+  else if (r.status === 200) guvenBak();
+  else if (k.sorulmaz) durum.textContent = T('İzin yazılamadı; hiçbir şey değişmedi. Biraz sonra yeniden dene.');
+  else durum.textContent = T('Terminal açılamadı. Şu komutu Terminal\'de çalıştır: {komut}', { komut: k.komut });
+}
+function guvenDugmesi(k, durum) {
+  const metin = k.sorulmaz ? T('Onayla') : T('Aç ve onayla');
+  const b = h('button', 'btn btn-primary btn-sm', metin);
+  b.type = 'button';
+  b.setAttribute('aria-label', `${metin}: ${klasorAdi(k.ad)}`);
+  b.addEventListener('click', () => guvenAc(k, durum, b));
+  return b;
+}
+const guvenDugmeli = (k) => k.sorulmaz || guvenVeri.acilabilir; // else only the command
+function renderGuven() {
+  const { klasorler, acilabilir } = guvenVeri;
+  $('guven-cip').hidden = !klasorler.length;
+  $('guven-cip-etiket').textContent = T('{n} klasör onayını bekliyor', { n: klasorler.length });
+  if (!klasorler.length) { uyariKapat('guven-cip'); return; }
+  const durum = h('p', 'guven-durum');
+  durum.setAttribute('role', 'status');
+  $('guven-cip-detay').replaceChildren(
+    h('p', 'limit-baslik', T('Claude bu klasörlerde çalışmak için onayını bekliyor')),
+    h('p', 'guven-metin', T('Bu, Claude\'un kendi güvenlik sorusu: ilk kez gördüğü bir klasörde çalışmadan önce sana sorar. İşi Codex yapacak olsa da bu onay gerekir, çünkü gerekirse işi Claude devralır. Onaylayana kadar orada iş başlamaz.')),
+    ...(klasorler.every((k) => k.sorulmaz) ? [] : [h('p', 'guven-metin', acilabilir
+      ? T('"Aç ve onayla"ya basınca Terminal açılır: Claude\'un sorusunda Yes (evet) seçeneğini seç, sonra /exit yaz.')
+      : T('Komutu Terminal\'de çalıştır, Yes (evet) seçeneğini seç, sonra /exit yaz.'))]),
+    ...klasorler.map((k) => {
+      const satir = h('div', 'guven-satir');
+      satir.append(h('strong', null, klasorAdi(k.ad)), guvenDugmeli(k) ? guvenDugmesi(k, durum) : h('code', null, k.komut));
+      return satir;
+    }), durum);
+}
+setInterval(() => { if (!document.hidden) guvenBak(); }, 30000);
+window.addEventListener('focus', guvenBak); // back from the Terminal
+
+// The guided tours (web/tur.js): each opens by itself once per browser, and again from its button.
+const TUR_ANAHTARI = { ofis: 'ofis.tur.ofis', ayarlar: 'ofis.tur.ayarlar' };
+function turGoruldu(tur) {
+  // storage that cannot be read counts as seen: a tour that opens at every load would be in the way
+  try { return window.localStorage.getItem(TUR_ANAHTARI[tur]) === '1'; } catch { return true; }
+}
+function turBaslat(tur) {
+  const adimlar = tur === 'ofis' ? ofisTuru(state && state.sahip && state.sahip.adi) : ayarlarTuru();
+  UYARI_CIPLERI.forEach(uyariKapat);
+  turAc(adimlar, { menu: (ac) => (ac ? menuAc() : menuKapat()),
+    bitti: () => { try { window.localStorage.setItem(TUR_ANAHTARI[tur], '1'); } catch { /* not remembered */ } } });
+}
+let ilkTurBakildi = false;
+async function ilkTur() {
+  if (ilkTurBakildi || DEMO || turGoruldu('ofis')) return;
+  ilkTurBakildi = true;
+  await guvenBak(); // the last step points at its chip
+  if (!openOverlay() && !komutaOpen() && $('detail').hidden && !turAcik()) turBaslat('ofis');
+}
+
 // The usage popup under the limit pill (owner decision 2026-11-16): opening it asks GET /api/kullanim (bin/kullanim.py; the
 // server caches it 60 s) and shows each window's bar and reset time and "En çok kullananlar" of the chosen window
 // (kullanimGorunumu, web/limitler.js). Text via textContent only; the bar's width is a clamped number.
@@ -742,7 +857,7 @@ let kullanimSekme = 'bes_saat';
 let kullanimDurum = '';
 function renderKullanim() {
   const g = kullanimGorunumu(kullanimVeri, kullanimSekme, kullanimDurum);
-  $('limit-pencereler').replaceChildren(...g.pencereler.map((p) => {
+  const pencere = (p) => {
     const dolu = h('span', `limit-bar-dolu${p.ton ? ` is-${p.ton}` : ''}`);
     dolu.style.width = `${Math.max(0, Math.min(100, p.genislik))}%`;
     const bar = h('div', 'limit-bar');
@@ -755,7 +870,22 @@ function renderKullanim() {
     const kutu = h('div', 'limit-pencere');
     kutu.append(ust, bar, alt);
     return kutu;
-  }), ...(g.sinirYok ? [h('p', 'limit-alt', g.sinirYok)] : []));
+  };
+  $('limit-planlar').replaceChildren(...g.planlar.flatMap((p) => {
+    const kap = h('div', 'limit-pencereler');
+    kap.append(...p.pencereler.map(pencere));
+    return [h('p', 'limit-baslik', p.ad), kap, h('p', 'limit-olcum', p.olcum)];
+  }), ...(g.programlar.length ? [h('p', 'limit-baslik', T('Diğer programlar · son 7 gün')),
+    ...g.programlar.map((p) => {
+      const satir = h('p', 'limit-program');
+      satir.append(h('span', null, p.ad), h('span', null, p.metin));
+      return satir;
+    }), h('p', 'limit-olcum', T('Bu programlar kalan sınırı bildirmiyor; yalnız kullandığın miktar görünür.'))] : []));
+  const kredi = apiKrediCipi(online && state ? state.api_kredisi : null);
+  $('limit-odeme').textContent = kredi.api
+    ? T('Yeni Claude işleri API kredisiyle çalışıyor (gerçek para). Aşağıdaki yüzdeler aboneliğin içindir.')
+    : T('Claude işleri aboneliğinle çalışıyor; iş başına ayrıca para ödemiyorsun. Yüzde, abonelik sınırının ne kadarının dolduğunu gösterir.');
+  $('limit-pencereler').replaceChildren(...g.pencereler.map(pencere), ...(g.sinirYok ? [h('p', 'limit-alt', g.sinirYok)] : []));
   $('limit-olcum').textContent = g.olcum;
   for (const b of document.querySelectorAll('.limit-sekme')) {
     const on = b.dataset.sekme === g.sekme;
@@ -1690,8 +1820,8 @@ function renderOlaylar() {
     const badge = h('span', `relay-badge ${r.tone}`);
     badge.append(h('span', 'notice-icon', r.ikon), document.createTextNode(` ${r.etiket}`));
     head.append(badge);
-    card.append(head, linkli('div', 'notice-title', item.text));
-    if (item.detail) makeClickable(card, () => openDetail(item.detail));
+    card.append(head, linkli('div', 'notice-title', cagir(item.text)));
+    if (item.detail) makeClickable(card, () => openDetail(cagir(item.detail)));
     li.append(card);
     return li;
   }));
@@ -1704,8 +1834,8 @@ function fillFeed(ul, max) {
     const li = h('li');
     const dot = h('span', 'dot');
     dot.style.background = item.color || '#A79B8C';
-    li.append(dot, h('span', 'txt', item.text), h('time', null, rel(item.time)));
-    if (item.detail) makeClickable(li, () => openDetail(item.detail));
+    li.append(dot, h('span', 'txt', cagir(item.text)), h('time', null, rel(item.time)));
+    if (item.detail) makeClickable(li, () => openDetail(cagir(item.detail)));
     ul.appendChild(li);
   }
 }
@@ -1766,7 +1896,7 @@ function renderTasks() {
   $('board-kredi').textContent = kredi;
   $('board-more').hidden = cols.bitenGizli === 0;
   // the folder is named from the write form (bin/names.py VAULT_FOLDER / VAULT_DIRS, via ofis-text.js KLASOR)
-  $('board-more').textContent = T('Daha eski {n} biten iş Obsidian\'da ({yol}).',
+  $('board-more').textContent = T('Daha eski {n} biten iş notlarda ({yol}).',
     { n: cols.bitenGizli, yol: [KASA_KLASORU[0], KLASOR.JOBS, KLASOR.FINISHED].join('/') });
 }
 
@@ -1905,9 +2035,19 @@ async function loadStudyo() {
 }
 setInterval(() => { if (!$('overlay-studyo').hidden && !document.hidden) loadStudyo(); }, 10000);
 
+// Off (office.json studio.enabled): said in the menu, on its page and in the Settings section, which then offers no profile.
+function studyoAcikMi(acik) {
+  $('studyo-kapali').hidden = acik;
+  $('ayar-studyo-kapali').hidden = acik;
+  $('ayar-studyo-liste').hidden = !acik;
+  $('studyo-cubuk').hidden = !acik;
+}
+if (!DEMO) getJson('/api/studyo').then((r) => { if (r.status === 200 && r.data) studyoAcikMi(r.data.acik === true); });
+
 function renderStudyo(o) {
+  studyoAcikMi(o.acik);
   $('studyo-ust').textContent = o.acik ? `${o.ust}${o.sahte ? ` · ${T('deneme kipi (sahte): para harcanmaz')}` : ''}`
-    : T('Stüdyo kapalı (ofis.json studyo.acik). Açmak senin kararın.');
+    : T('Video stüdyosu şu an kapalı: çalışmıyor ve para harcamıyor.');
   $('studyo-cubuk-dolu').style.width = `${o.oran.toFixed(1)}%`;
   $('studyo-cubuk').classList.toggle('is-yakin', o.oran >= 80);
   const list = $('studyo-liste');
@@ -1976,11 +2116,33 @@ async function renderReport(grup) {
   if (seq !== detailSeq) return;
   const r = res.status === 200 ? res.data : null;
   if (!r) { showDetail(T('Rapor'), T('Rapor bulunamadı'), [h('p', 'empty-note', T('Bu rapor okunamadı ya da silinmiş.'))]); return; }
+  showDetail([document.createTextNode(`${r.proje || T('rapor')} · ${r.grup}`)], r.baslik || r.grup, notDugumleri(r.metin).nodes);
+}
+
+// One note of the office in the page: for a notes folder that is not an Obsidian vault.
+async function renderNot({ ad, tercih }) {
+  const seq = ++detailSeq;
+  showDetail(T('Not'), T('Yükleniyor…'), [h('p', 'empty-note', T('Not okunuyor…'))]);
+  const res = await getJson(`/api/not?ad=${encodeURIComponent(ad)}${tercih ? `&tercih=${encodeURIComponent(tercih)}` : ''}`);
+  if (seq !== detailSeq) return;
+  const r = res.status === 200 ? res.data : null;
+  if (!r) { showDetail(T('Not'), T('Not bulunamadı'), [h('p', 'empty-note', T('Bu not okunamadı ya da silinmiş.'))]); return; }
+  const { baslik, nodes } = notDugumleri(r.metin);
+  if (!nodes.length) nodes.push(h('p', 'empty-note', T('Bu not boş.')));
+  if (r.kesik) nodes.push(h('p', 'empty-note', T('Not çok uzun; yalnız başı gösteriliyor.')));
+  showDetail(`${T('Not')} · ${r.yol}`, baslik || r.ad, nodes);
+}
+
+// A note's Markdown as DOM (textContent only) and its first top heading, which the modal shows as its title.
+function notDugumleri(metin) {
   const nodes = [];
+  let baslik = '';
   let skippedTitle = false;
-  for (const b of reportBlocks(r.metin)) {
-    if (b.type === 'h' && b.level === 1 && !skippedTitle) { skippedTitle = true; continue; }  // the modal title
-    if (b.type === 'h') nodes.push(h('h3', null, b.text));
+  // the server has dropped the frontmatter: after the added empty line a note that starts with a "---" rule keeps its text
+  for (const b of reportBlocks(`\n${metin}`)) {
+    if (b.type === 'h' && b.level === 1 && !skippedTitle) { skippedTitle = true; baslik = b.text; continue; }
+    if (b.type === 'code') nodes.push(h('pre', 'proof-text', b.text));
+    else if (b.type === 'h') nodes.push(h('h3', null, b.text));
     else if (b.type === 'quote') nodes.push(linkli('p', 'empty-note report-quote', b.linkli ?? b.text));
     else if (b.type === 'p') nodes.push(linkli('p', 'report-p', b.linkli ?? b.text));
     else if (b.type === 'list') {
@@ -1989,7 +2151,7 @@ async function renderReport(grup) {
       nodes.push(ul);
     } else if (b.type === 'table') nodes.push(reportTable(b));
   }
-  showDetail([document.createTextNode(`${r.proje || T('rapor')} · ${r.grup}`)], r.baslik || r.grup, nodes);
+  return { baslik, nodes };
 }
 
 function reportTable(b) {
@@ -2131,7 +2293,7 @@ function renderChatMeta() {
   $('komuta-queue-note').textContent = c.queue ? T('sırada: {n} mesaj', { n: c.queue }) : '';
 }
 
-// Minimal, safe Markdown for CEO replies: **bold**, `code`, "- " bullets, blank-line paragraphs.
+// Minimal, safe Markdown for CEO replies: **bold**, `code`, "- " bullets, "1. " numbers, blank-line paragraphs.
 // Builds DOM nodes with textContent only; never parses data as HTML.
 function inlineMd(parent, text) {
   const re = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
@@ -2145,18 +2307,30 @@ function inlineMd(parent, text) {
   if (last < text.length) linkliEkle(parent, text.slice(last));
 }
 
+// "[Yüksek] …" at the start of a list item: the importance as a badge (the words are the report's own).
+const ONEM = { yüksek: 'yuksek', high: 'yuksek', orta: 'orta', medium: 'orta', düşük: 'dusuk', low: 'dusuk' };
+function mdMadde(text) {
+  const li = h('li');
+  const m = /^\[([^\]\s]{3,8})\]\s+/.exec(text);
+  const onem = m && ONEM[m[1].toLocaleLowerCase('tr-TR')];
+  if (onem) li.append(h('span', `onem onem-${onem}`, m[1]), ' ');
+  inlineMd(li, onem ? text.slice(m[0].length) : text);
+  return li;
+}
+
 function mdBlock(text) {
   const root = h('div', 'md');
   let list = null;
   let para = null;
   for (const raw of (text || '').split('\n')) {
     const line = raw.replace(/\s+$/, '');
-    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+    const bullet = line.match(/^\s*(?:[-*•]|(\d{1,3})[.)])\s+(.*)$/);
     if (bullet) {
       para = null;
-      if (!list) { list = h('ul'); root.appendChild(list); }
-      const li = h('li');
-      inlineMd(li, bullet[1]);
+      const tag = bullet[1] ? 'ol' : 'ul';
+      if (!list || list.localName !== tag) { list = h(tag); root.appendChild(list); }
+      const li = mdMadde(bullet[2]);
+      if (bullet[1]) li.value = Number(bullet[1]); // the writer's own number, also after a break
       list.appendChild(li);
     } else if (!line.trim()) {
       list = null; para = null;
@@ -2226,27 +2400,29 @@ function noticeCard(m) {
   badge.append(h('span', 'notice-icon', c.ikon), document.createTextNode(` ${c.etiket}`));
   head.append(h('span', 'relay-project', T('Ofis')), badge, h('time', null, hhmm(parseTime(m.time))));
   card.append(head, linkli('div', 'notice-title', c.baslik, c.klasor));
+  let facts = null;
   if (c.satirlar.length) {
-    const facts = h('dl', 'notice-facts');
+    facts = h('dl', 'notice-facts');
     for (const [label, value] of c.satirlar) {
       const dd = value === c.not ? h('dd') : linkli('dd', null, value, c.klasor);
       if (value === c.not) dd.appendChild(notLinki(c.not, value, c.klasor));
       facts.append(h('dt', null, label), dd);
     }
-    card.appendChild(facts);
+    // a finished job: the CEO tells it in the next message, so the card stays one line and its facts are in the fold
+    if (!(c.tone === 'done' && (c.teknik || c.ham))) { card.appendChild(facts); facts = null; }
   }
   card.appendChild(noticeActions(m, c));
   if (c.teknik) { // the project's own report, structured and folded (the owner, 2026-11-14: the plain blob was unreadable)
     const raw = h('details', 'notice-raw');
     raw.open = openRaw.has(key);
     raw.addEventListener('toggle', () => { if (raw.open) openRaw.add(key); else openRaw.delete(key); });
-    raw.append(h('summary', null, c.teknikBaslik), raporDugumu(c.teknik, document));
+    raw.append(h('summary', null, c.teknikBaslik), ...(facts ? [facts] : []), raporDugumu(c.teknik, document));
     card.appendChild(raw);
   } else if (c.ham) {
     const raw = h('details', 'notice-raw');
     raw.open = openRaw.has(key);
     raw.addEventListener('toggle', () => { if (raw.open) openRaw.add(key); else openRaw.delete(key); });
-    raw.append(h('summary', null, T('Ayrıntı')), linkli('pre', 'notice-raw-text', c.ham, c.klasor));
+    raw.append(h('summary', null, T('Ayrıntı')), ...(facts ? [facts] : []), linkli('pre', 'notice-raw-text', c.ham, c.klasor));
     card.appendChild(raw);
   }
   return card;
@@ -2298,8 +2474,9 @@ function renderChatBox(box, grew, eylemli) {
     if (role === 'ceo') b.dataset.anahtar = chatKey(m);
     if (m.note) b.appendChild(h('span', 'note-ref', T('Karar cevabı · {not}', { not: m.note })));
     // a request the owner spoke to Jarvis (bin/jarvis.py is-ekle): his own line, marked with the channel
+    if (m.yedek) b.appendChild(h('span', 'note-ref', T('{ad} cevapladı · CEO kotada', { ad: m.yedek })));
     if (m.kanal) b.appendChild(h('span', 'note-ref', m.proje ? `${m.kanal} · ${m.proje}` : m.kanal));
-    b.appendChild(role === 'ceo' ? mdBlock(m.text) : document.createTextNode(m.text || ''));
+    b.appendChild(role === 'ceo' ? mdBlock(m.text) : document.createTextNode((role === 'system' ? olaySozu(m.text) : m.text) || ''));
     for (const r of role === 'ceo' ? rozetler[i] || [] : []) {
       // amber "cevap bekliyor": opens the card in the Komuta masası's Kararlar column (like the bell)
       const rz = h('button', 'msg-bekliyor', T('cevap bekliyor'));
@@ -2320,6 +2497,11 @@ function renderChatBox(box, grew, eylemli) {
     box.appendChild(b);
   }
   box.scrollTop = grew || nearBottom ? box.scrollHeight : keepScroll;
+  // a new reply longer than the box: its first line in sight, not its last
+  const son = box.lastElementChild;
+  if (grew && son && son.classList.contains('ceo') && son.offsetHeight > box.clientHeight) {
+    box.scrollTop += son.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }
 }
 
 function openDrawer() {
@@ -2362,7 +2544,7 @@ async function sendChat(text) {
   if (res.status !== 202) { toast(explain(res.status, res.data)); return false; }
   const queued = res.data.status === 'queued';
   if (!demo) optimistic.push({ text, queued });
-  if (queued) toast(T('CEO meşgul; mesajın sıraya alındı.'));
+  if (queued) toast(state && state.ceo && state.ceo.kota ? T('Claude kotada; mesajın sırada. Codex birazdan durumu yazacak.') : T('CEO meşgul; mesajın sıraya alındı.'));
   renderChat(true);
   return true;
 }
@@ -2539,9 +2721,19 @@ function renderKomuta() {
   const sira = siradaGostergesi(c);
   $('komuta-sirada').textContent = sira;
   $('komuta-sirada').hidden = !sira;
+  $('komuta-dene').hidden = !(c && c.kota && c.queue);
   $('komuta-harcama').textContent = state ? bugunkuHarcama(state) : '—';
   $('komuta-harcama').title = T('API fiyatıyla karşılığı; abonelikte para ödenmez');
 }
+
+// "Şimdi dene": the known quota is set aside and the waiting messages go to the CEO (bin/ceo_yedegi.py dene).
+$('komuta-dene').addEventListener('click', async () => {
+  $('komuta-dene').disabled = true;
+  let r;
+  try { r = await post('/api/ceo-dene', {}); } catch { r = { status: 0, data: {} }; }
+  $('komuta-dene').disabled = false;
+  toast(r.status === 200 ? T('Bekleyen mesajlar CEO\'ya gönderiliyor.') : explain(r.status, r.data));
+});
 
 // "Cevapla" on a notice: the decision's card in the right column (the Kararlar tab on a narrow screen), its box focused.
 function focusDecision(note) {
@@ -2729,19 +2921,76 @@ let ayarSahipBaslangic = null; // the owner's name field's value when the tab wa
 let ayarNpcKirli = false; // the NPC chat switch or its limit edited and not saved yet
 let ayarCalisan = null; // the edited copy of ayarlar.calisanlar (memberships, choices, projects)
 let ayarProgramlar = null; // GET /api/programlar; null: not asked yet
-const ayarBolumKirli = { calisanlar: false, sinirlar: false, gizlilik: false }; // edited and not saved yet
+const ayarBolumKirli = { calisanlar: false, sinirlar: false, gizlilik: false, notion: false }; // edited and not saved yet
 
 function ayarAlani(alan) { return $(`ayar-f-${alan}`); }
 function ayarDegerleri() {
   return Object.fromEntries(FORM_ALANLARI.map((k) => [k, ayarAlani(k).value]));
 }
 // Unsaved edits on the tab: the project form, the office name or the owner's name.
-function ayarlarKirli() {
-  if (ayarForm && kirli(ayarForm.baslangic, ayarDegerleri())) return true;
-  if (studyoKirli() || Object.values(ayarBolumKirli).some(Boolean)) return true;
-  return ayarApiKirli || ofisAdiKirli(ayarGenelBaslangic, $('ayar-ofis-adi').value)
-    || ofisAdiKirli(ayarSahipBaslangic, $('ayar-sahip-adi').value);
+function ayarlarKirli() { return kirliBolumler().length > 0; }
+
+// Every form with an unsaved edit: [{ad, form}], in the page's order. A form left out here loses its edits silently when
+// the tab closes (the NPC chat switch did until 2026-12-27).
+function kirliBolumler() {
+  return [
+    [T('Genel'), 'ayar-genel-form', ofisAdiKirli(ayarGenelBaslangic, $('ayar-ofis-adi').value)
+      || ofisAdiKirli(ayarSahipBaslangic, $('ayar-sahip-adi').value)],
+    [T('NPC sohbeti'), 'ayar-npc-form', ayarNpcKirli],
+    [T('Üyelikler ve çalışanlar'), 'ayar-w-form', ayarBolumKirli.calisanlar],
+    [T('Ödeme'), 'ayar-api-form', ayarApiKirli],
+    [T('Projeler'), 'ayar-proje-form', !!ayarForm && kirli(ayarForm.baslangic, ayarDegerleri())],
+    [T('Sınırlar'), 'ayar-sinir-form', ayarBolumKirli.sinirlar],
+    [T('Gizlilik'), 'ayar-gizli-form', ayarBolumKirli.gizlilik],
+    [T('Notion\'a kopya'), 'ayar-notion-form', ayarBolumKirli.notion],
+    [T('Video stüdyosu profilleri'), 'ayar-studyo-form', studyoKirli()],
+  ].filter(([, , degisti]) => degisti).map(([ad, form]) => ({ ad, form }));
 }
+
+// The bar at the bottom of the tab: which sections wait for a save, and one button that saves them one after another
+// through their own forms (each keeps its checks and its error lines); it stops at the first one that is refused.
+let ayarKaydediliyor = false;
+function ayarCubugu() {
+  const b = ayarKaydediliyor ? null : kirliBolumler();
+  if (!b) return;
+  $('ayar-cubuk').hidden = !b.length;
+  if (b.length) $('ayar-cubuk-metin').textContent = T('Kaydedilmedi: {bolumler}', { bolumler: b.map((x) => x.ad).join(', ') });
+}
+for (const olay of ['input', 'change', 'click']) $('overlay-ayarlar').addEventListener(olay, () => setTimeout(ayarCubugu));
+$('ayar-cubuk-vazgec').addEventListener('click', async () => {
+  if (!confirm(T('Kaydedilmemiş değişiklikler silinsin mi?'))) return;
+  // the saved values first: without them the edits stay on the page, still marked as unsaved
+  const r = await getJson('/api/ayarlar');
+  if (r.status !== 200 || !r.data) { toast(r.status === 0 ? T('Sunucuya ulaşılamadı.') : T('Ayarlar okunamadı.')); return; }
+  ayarlariBirak();
+  renderAyarlar(r.data);
+});
+$('ayar-cubuk-kaydet').addEventListener('click', async () => {
+  const kalan = () => kirliBolumler().map((x) => x.form);
+  const dugmeler = [$('ayar-cubuk-kaydet'), $('ayar-cubuk-vazgec')];
+  ayarKaydediliyor = true;
+  for (const d of dugmeler) d.disabled = true;
+  try {
+    for (const { form } of kirliBolumler()) {
+      // the form's own button is off while its save runs: wait for a save already under way, never send a second one
+      const kaydet = $(form).querySelector('button[type="submit"]');
+      const bitsin = async () => {
+        for (let i = 0; i < 300 && kaydet.disabled; i++) await new Promise((r) => { setTimeout(r, 100); });
+        return !kaydet.disabled;
+      };
+      if (await bitsin() && kalan().includes(form)) {
+        $(form).requestSubmit();
+        await bitsin();
+      }
+      if (kalan().includes(form)) { $(form).scrollIntoView({ block: 'center' }); break; }
+    }
+  } finally {
+    ayarKaydediliyor = false;
+    for (const d of dugmeler) d.disabled = false;
+    ayarCubugu();
+  }
+  if (kalan().length) toast(T('Kaydedilemeyen bir bölüm var; kırmızı yazıya bak.'));
+});
 function ayarDurum(text) { $('ayar-durum').textContent = text || ''; }
 
 function ayarHatalariGoster(hatalar) {
@@ -2778,7 +3027,9 @@ async function loadAyarlar() {
   }
   ayarDurum('');
   renderAyarlar(r.data);
+  if (!DEMO && !turGoruldu('ayarlar') && !turAcik() && !$('overlay-ayarlar').hidden) turBaslat('ayarlar');
 }
+$('ayar-tur').addEventListener('click', () => turBaslat('ayarlar'));
 
 function renderAyarlar(data) {
   ayarlar = data;
@@ -2802,6 +3053,7 @@ function renderAyarlar(data) {
   }
   // the display language (bin/dil.py; saved at once on change, so never dirty)
   $('ayar-dil').value = data.dil === 'en' ? 'en' : 'tr';
+  $('ayar-yedek-acik').checked = data.ceo_yedegi === true; // saved at once on change, so never dirty
   // the NPC chat switch (bin/npc_sohbet.py ayar): drawn from the server's values; an unsaved edit is kept
   const npc = data.npc_sohbet && typeof data.npc_sohbet === 'object' ? data.npc_sohbet : { acik: false, saatlik_sinir: 20 };
   $('ayar-npc-sinir').max = String(Number(data.kurallar && data.kurallar.npc_saatlik_en_cok) || 200);
@@ -2817,11 +3069,29 @@ function renderAyarlar(data) {
   if (!ayarBolumKirli.gizlilik) {
     gizliligiCiz($('ayar-gizlilik'), { gizlilik: data.gizlilik || {}, onek: 'ayar-g', degisti: () => { ayarBolumKirli.gizlilik = true; } });
   }
+  if (!ayarBolumKirli.notion) renderAyarNotion(data);
   $('ayar-notlar').textContent = data.notlar_klasoru || '—';
   const list = $('ayar-projeler');
   const rows = Array.isArray(data.projeler) ? data.projeler : [];
   list.replaceChildren(...rows.map(ayarKarti));
   $('ayar-projeler-bos').hidden = rows.length > 0;
+  ayarCubugu();
+}
+
+// The one-way Notion copy (bin/notion.py): the saved choice and how the copy is doing. The key never comes back.
+let ayarNotionSecili = [];
+function renderAyarNotion(data) {
+  const n = data.notion || {};
+  const kapali = Array.isArray(n.yalitilmis) ? n.yalitilmis : [];
+  const adlar = (Array.isArray(data.projeler) ? data.projeler : []).map((p) => p.ad).filter((ad) => !kapali.includes(ad));
+  ayarNotionSecili = (Array.isArray(n.projeler) ? n.projeler : []).filter((ad) => adlar.includes(ad));
+  $('ayar-n-acik').checked = n.acik === true;
+  $('ayar-n-alanlar').hidden = n.acik !== true;
+  $('ayar-n-sayfa').value = n.sayfa || '';
+  $('ayar-n-anahtar').value = '';
+  $('ayar-n-ozetler').checked = n.ozetler === true;
+  projeleriCiz($('ayar-n-projeler'), { projeler: adlar, secili: ayarNotionSecili, onek: 'ayar-n-p', degisti: () => { ayarBolumKirli.notion = true; } });
+  $('ayar-n-durum').textContent = n.acik === true ? notionDurumu(n) : '';
 }
 
 function ayarKarti(p) {
@@ -2859,7 +3129,14 @@ function ayarKarti(p) {
       }
     });
     row.append(code, kopya);
-    box.append(row);
+    const bekleyen = guvenVeri.klasorler.find((k) => k.ad === p.ad);
+    if (bekleyen && guvenDugmeli(bekleyen)) {
+      const durum = h('p', 'guven-durum');
+      durum.setAttribute('role', 'status');
+      box.replaceChildren(h('p', 'ayar-ipucu', bekleyen.sorulmaz ? T('Claude bu klasörde çalışmak için onayını bekliyor.')
+        : T('Claude bu klasörde çalışmak için onayını bekliyor. Düğmeye bas, açılan Terminal\'de Yes (evet) seçeneğini seç, sonra /exit yaz.')),
+      guvenDugmesi(bekleyen, durum), durum);
+    } else box.append(row);
     card.append(box);
   }
   if (p.yerlesik) card.append(h('p', 'ayar-ipucu', T('Ar-Ge odasının çalışma klasörü; silinemez, yalnız klasörü değiştirilebilir.')));
@@ -2921,7 +3198,12 @@ function ayarFormKapat(odak) {
 // One POST /api/ayarlar: the demo saves nothing; a refusal keeps what was typed.
 async function ayarGonder(govde) {
   if (demo) return { status: -1, data: { error: T('Demo modunda kaydedilmez.') } };
-  try { return await post('/api/ayarlar', govde); } catch { return { status: 0, data: {} }; }
+  try {
+    const r = await post('/api/ayarlar', govde);
+    if (r.status === 200) toast(sonucMetni(200, r.data)); // the status line can be far below the button
+    return r;
+  } catch { return { status: 0, data: {} }; }
+  finally { setTimeout(ayarCubugu); }
 }
 
 // Memberships, first and second choice (web/calisanlar.js draws them; bin/workers.py judges). An unsaved edit is kept
@@ -2944,13 +3226,16 @@ function calisanlariCiz(bolum) {
       degisti: () => { kirlet(); secimiUygula(ayarCalisan, {}); calisanlariCiz('secim'); } });
   }
   if (bolum === 'uyelik') return;
-  secimiCiz($('ayar-w-secim'), { deger: ayarCalisan, onek: 'ayar-w', degisti: () => { kirlet(); disModeliCiz(kirlet); disProjeleriCiz(projeler, kirlet); } });
+  const secimCiz = () => secimiCiz($('ayar-w-secim'), { deger: ayarCalisan, onek: 'ayar-w', degisti: () => { kirlet(); disModeliCiz(kirlet); katmanCiz(); disProjeleriCiz(projeler, kirlet); } });
+  const katmanCiz = () => isTablosuCiz(() => { kirlet(); secimCiz(); disProjeleriCiz(projeler, kirlet); });
+  secimCiz();
   disModeliCiz(kirlet);
+  katmanCiz();
   disProjeleriCiz(projeler, kirlet);
   if (!bolum) projeleriCiz($('ayar-w-ucretsiz'), { projeler, secili: ayarCalisan.ucretsiz_projeler, onek: 'ayar-w-u', degisti: kirlet });
 }
 
-// The chosen external coder's models, read once per program and only when it is chosen here (OpenRouter's: its public list).
+// Each chosen program's models, read once per program and only when it is chosen here (OpenRouter's: its public list).
 const ayarModeller = {}; // program -> {liste}: undefined = being read, null = not readable, [{model, girdi, cikti}]
 // A list that could not be read is asked for again when the tab opens or "Yeniden bak" is pressed. True when there was one.
 function unutBasarisizListeleri() {
@@ -2958,24 +3243,35 @@ function unutBasarisizListeleri() {
   for (const ad of adlar) delete ayarModeller[ad];
   return adlar.length > 0;
 }
-function disModeliCiz(kirlet) {
-  const dis = disCalisan(ayarCalisan);
-  const ciz = () => modeliCiz($('ayar-w-model-kap'), { deger: ayarCalisan, liste: (ayarModeller[dis] || {}).liste, onek: 'ayar-w', degisti: kirlet });
+function modelListesi(dis) {
   if (dis && dis !== 'codex' && !ayarModeller[dis]) {
     ayarModeller[dis] = { liste: undefined };
     getJson(`/api/modeller?calisan=${dis}`).then((r) => {
       ayarModeller[dis] = { liste: r.status === 200 && r.data && Array.isArray(r.data.modeller) ? r.data.modeller : null };
-      if (disCalisan(ayarCalisan) === dis) ciz();
+      const kirlet = () => { ayarBolumKirli.calisanlar = true; };
+      if (disCalisan(ayarCalisan) === dis) disModeliCiz(kirlet);
+      isTablosuCiz(kirlet, dis);
     });
   }
-  ciz();
+  return (ayarModeller[dis] || {}).liste;
+}
+function disModeliCiz(kirlet) {
+  modeliCiz($('ayar-w-model-kap'), { deger: ayarCalisan, liste: modelListesi(disCalisan(ayarCalisan)), onek: 'ayar-w', degisti: kirlet });
+}
+// "Hangi işi kim yapsın?"; hidden while the running server does not know it yet. yalniz: only this program's rows.
+let ayarTabloDegisti = () => {};
+function isTablosuCiz(degisti, yalniz) {
+  $('ayar-w-katmanlar-kap').hidden = !ayarCalisan.katmanlar;
+  if (!ayarCalisan.katmanlar) return;
+  if (!yalniz) ayarTabloDegisti = degisti; // a row drawn again for its list keeps the page's own handler
+  katmanlariCiz($('ayar-w-katmanlar'), { deger: ayarCalisan, listeler: modelListesi, onek: 'ayar-w', degisti: ayarTabloDegisti, yalniz });
 }
 
 function disProjeleriCiz(projeler, kirlet) {
-  const dis = disCalisan(ayarCalisan);
-  $('ayar-w-projeler-kap').hidden = !dis;
-  if (!dis) return;
-  $('ayar-w-projeler-baslik').textContent = T('{ad} hangi projelerde çalışsın', { ad: isim(dis) });
+  const dis = disCalisanlar(ayarCalisan);
+  $('ayar-w-projeler-kap').hidden = !dis.length;
+  if (!dis.length) return;
+  $('ayar-w-projeler-baslik').textContent = T('{ad} hangi projelerde çalışsın', { ad: dis.map(isim).join(', ') });
   const uyar = () => {
     const m = projesizUyarisi(ayarCalisan, ayarCalisan.projeler);
     $('ayar-w-projesiz').textContent = m;
@@ -2993,8 +3289,10 @@ async function programlaraBak() {
   ayarProgramlar = r.status === 200 && r.data ? r.data : {};
   $('ayar-w-bak').disabled = false;
   if (ayarCalisan) {
+    const adlar = () => disCalisanlar(ayarCalisan).map(isim).join();
+    const once = adlar();
     calisanlariCiz('uyelik');
-    if (yeniden) disModeliCiz(() => { ayarBolumKirli.calisanlar = true; }); // else the field is left alone while it is typed in
+    if (adlar() !== once || yeniden) calisanlariCiz('secim'); // a provider's name was learned just now, or a list is asked for again; else the field is left alone while it is typed in
   }
 }
 $('ayar-w-bak').addEventListener('click', programlaraBak);
@@ -3017,12 +3315,18 @@ function bolumKaydet(islem, form, hataId, { onek, alanlar, govde }) {
     ayarDurum(sonucMetni(200, r.data));
   });
 }
-bolumKaydet('calisanlar', 'ayar-w-form', 'ayar-w-hata', { onek: 'ayar-w', alanlar: ['model'], govde: () => {
-  const { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler } = ayarCalisan;
-  return { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler, model: disCalisan(ayarCalisan) ? ayarCalisan.model || '' : '' };
+bolumKaydet('calisanlar', 'ayar-w-form', 'ayar-w-hata', { onek: 'ayar-w', alanlar: ['model', 'katmanlar', ...KATMANLAR.map((k) => `katman-${k.ad}`)], govde: () => {
+  const { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler, katmanlar } = ayarCalisan;
+  return { uyelikler, birinci, ikinci, kendiliginden, projeler, ucretsiz_projeler, katmanlar, model: disCalisan(ayarCalisan) ? ayarCalisan.model || '' : '' };
 } });
 bolumKaydet('sinirlar', 'ayar-sinir-form', 'ayar-sinir-hata', { onek: 'ayar-l', alanlar: SINIR_ALANLARI.map((a) => a.alan), govde: () => sinirDegerleri('ayar-l') });
 bolumKaydet('gizlilik', 'ayar-gizli-form', 'ayar-gizli-hata', { onek: 'ayar-g', alanlar: GIZLILIK_ALANLARI.map((a) => a.alan), govde: () => gizlilikDegerleri('ayar-g') });
+
+bolumKaydet('notion', 'ayar-notion-form', 'ayar-notion-hata', { onek: 'ayar-n', alanlar: ['sayfa', 'anahtar', 'projeler', 'ozetler'], govde: () => ($('ayar-n-acik').checked
+  ? { acik: true, sayfa: $('ayar-n-sayfa').value.trim(), anahtar: $('ayar-n-anahtar').value.trim(), projeler: ayarNotionSecili, ozetler: $('ayar-n-ozetler').checked }
+  : { acik: false }) });
+$('ayar-notion-form').addEventListener('input', () => { ayarBolumKirli.notion = true; });
+$('ayar-n-acik').addEventListener('change', () => { $('ayar-n-alanlar').hidden = !$('ayar-n-acik').checked; });
 
 $('ayar-proje-ekle').addEventListener('click', (e) => ayarFormAc('ekle', null, e.currentTarget));
 $('ayar-form-vazgec').addEventListener('click', () => {
@@ -3136,6 +3440,26 @@ $('ayar-npc-form').addEventListener('submit', async (e) => {
   }
   const ilk = sunucuHatalari(r.data)[0] || {};
   goster(r.status === 400 ? (ilk.metin || sonucMetni(r.status, r.data)) : sonucMetni(r.status, r.data));
+});
+
+// The CEO's stand-in on quota (bin/ceo_yedegi.py): saved at once on change; a refused change goes back.
+$('ayar-yedek-form').addEventListener('submit', (e) => e.preventDefault());
+$('ayar-yedek-acik').addEventListener('change', async () => {
+  const kutu = $('ayar-yedek-acik');
+  const hata = $('ayar-yedek-hata');
+  hata.hidden = true;
+  kutu.disabled = true;
+  const r = await ayarGonder({ islem: 'genel', ceo_yedegi: kutu.checked });
+  kutu.disabled = false;
+  if (r.status === 200) {
+    if (r.data && r.data.ayarlar) ayarlar = r.data.ayarlar;
+    ayarDurum(sonucMetni(200, r.data));
+    return;
+  }
+  kutu.checked = !kutu.checked;
+  const ilk = sunucuHatalari(r.data)[0] || {};
+  hata.textContent = r.status === 400 && ilk.metin ? ilk.metin : sonucMetni(r.status, r.data);
+  hata.hidden = false;
 });
 
 // The language switch (bin/dil.py): saved at once on change (POST {islem: 'genel', dil}); the page switches at once,
@@ -3363,6 +3687,10 @@ $('ayar-studyo-sil').addEventListener('click', async () => {
 function ayarlardanCikilsinMi() {
   if ($('overlay-ayarlar').hidden) return true;
   if (ayarlarKirli() && !confirm(T('Ayarlar\'da kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?'))) return false;
+  ayarlariBirak();
+  return true;
+}
+function ayarlariBirak() {
   if (ayarForm) ayarFormKapat(false);
   if (studyoForm) studyoFormKapat(false);
   ayarGenelBaslangic = null;
@@ -3370,7 +3698,7 @@ function ayarlardanCikilsinMi() {
   ayarApiKirli = false;
   ayarNpcKirli = false;
   for (const k of Object.keys(ayarBolumKirli)) ayarBolumKirli[k] = false;
-  return true;
+  $('ayar-cubuk').hidden = true;
 }
 
 // --- tabs ---
@@ -3420,6 +3748,11 @@ function menuKapat(odak) {
   if (odak) $('menu-btn').focus();
 }
 $('menu-btn').addEventListener('click', () => ($('menu').hidden ? menuAc() : menuKapat()));
+$('menu-tur').addEventListener('click', () => {
+  menuKapat(true);
+  setTab('ofis');
+  if (!openOverlay()) turBaslat('ofis'); // still open: the owner kept the unsaved settings
+});
 // capture + stopImmediatePropagation: Escape closes only the menu, not the panel under it too (like the popovers)
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || $('menu').hidden) return;
@@ -3505,12 +3838,6 @@ function closeDetail() {
   detailReturnFocus = null;
 }
 
-function section(heading, content) {
-  const nodes = [h('h3', null, heading)];
-  nodes.push(content && content.trim() ? mdBlock(content) : h('p', 'empty-note', T('Henüz yazılmamış.')));
-  return nodes;
-}
-
 function fmtWhen(v) {
   const d = v instanceof Date ? v : parseTime(v);
   return d ? `${d.toLocaleDateString(yerel())} ${hhmm(d)}` : (v || '—');
@@ -3546,6 +3873,7 @@ function showView(view, push = true) {
   currentView = view;
   $('detail-back').hidden = viewStack.length === 0;
   if (view.kind === 'report') return renderReport(view.grup);
+  if (view.kind === 'not') return renderNot(view);
   return view.kind === 'usage' ? renderUsage(view.project) : renderDetail(view);
 }
 
@@ -3574,15 +3902,22 @@ async function renderDetail(detail) {
   if (seq !== detailSeq) return;  // closed or another detail opened meanwhile
   if (!t) { showDetail(T('İş'), T('İş notu bulunamadı'), [h('p', 'empty-note', T('Bu iş notu okunamadı ya da silinmiş.'))]); return; }
   const kicker = [document.createTextNode(t.project || T('iş')), h('span', `badge ${t.status}`, durumAdi(t.status))];
-  const meta = h('dl', 'meta-grid');
-  for (const [k, v] of [[T('Başladı'), fmtWhen(t.started)], [T('Bitti'), t.finished ? fmtWhen(t.finished) : '—'],
-    [T('Oturum'), t.session || '—'], [T('Not'), t.note]]) {
-    meta.append(h('dt', null, k), h('dd', null, v));
-  }
-  const spend = budgetText(t);
-  if (spend) meta.append(h('dt', null, T('Kullanım sınırı')), h('dd', null, spend));
-  else if (harcamaText(t.spent, t.tokens) !== '—') meta.append(h('dt', null, T('Kullanım')), h('dd', null, harcamaText(t.spent, t.tokens)));
+  const canli = stateTask(t.note);
+  const acik = ![STATUS.DONE, STATUS.STUCK, STATUS.CANCELLED, STATUS.FAILED].includes(t.status);
+  const bas = parseTime(t.started);
+  const son = t.finished ? parseTime(t.finished) : (acik ? new Date() : null);
+  const harcanan = budgetText(t) || harcamaText(t.spent, t.tokens);
+  const oran = kullanimOrani(t);
+  const nodes = [kutular({
+    kim: canli ? disKodlayiciMetni(canli) || calisanMetni(canli.model, canli.uzmanlik) : '',
+    sure: bas && son ? sureYazisi((son - bas) / 1000) : '',
+    zaman: !bas ? T('henüz başlamadı') : [fmtWhen(bas), t.finished && son ? (bas.toDateString() === son.toDateString() ? hhmm(son) : fmtWhen(son)) : ''].filter(Boolean).join(' → '),
+    bitti: !acik,
+    kullanim: tokenMetni(t.tokens), oran })];
+  const yol = yolCizgisi(canli, { onNote: (n) => openDetail({ kind: 'task', note: n }) });
+  if (yol) nodes.push(yol);
   // an escalated job and the job it replaced link each other (escalation ladder)
+  const baglar = h('dl', 'meta-grid');
   for (const [label, metin, link] of [[escalationText(t), N_('önceki deneme: {not}'), t.escalated_from],
     [T('Yeni deneme'), N_('bir üst katmanda: {not}'), t.escalated_to]]) {
     if (!link) continue;
@@ -3590,11 +3925,11 @@ async function renderDetail(detail) {
     makeClickable(a, () => openDetail({ kind: 'task', note: link }));
     const dd = h('dd');
     dd.appendChild(a);
-    meta.append(h('dt', null, label), dd);
+    baglar.append(h('dt', null, label), dd);
   }
-  const nodes = [meta, ...section(T('Görev'), t.task), ...section(T('Sonuç'), t.result)];
-  const yol = yolCizgisi(stateTask(t.note), { onNote: (n) => openDetail({ kind: 'task', note: n }) });
-  if (yol) nodes.splice(1, 0, yol);
+  if (baglar.children.length) nodes.push(baglar);
+  // a finished job: the result is what the owner opened it for
+  nodes.push(...(acik ? [...istek(t.task, mdBlock), sonuc(t, acik, mdBlock)] : [sonuc(t, acik, mdBlock), ...istek(t.task, mdBlock)]));
   if (t.workflow) {
     // phase 4: the step's workflow, its verdict, findings and review rounds (from the server's workflow state)
     const w = t.workflow;
@@ -3610,17 +3945,8 @@ async function renderDetail(detail) {
     if (w.durma_nedeni) box.appendChild(h('p', 'empty-note', T('Akış durdu: {neden}', { neden: w.durma_nedeni })));
     nodes.push(box);
   }
-  for (const k of t.kontrol || []) {
-    // the server-run Kontrol: the proof that the job is done (a project's own "bitti" is not)
-    const box = h('div', 'proof');
-    box.appendChild(h('h3', null, k.title || T('Kontrol (kanıt)')));
-    const facts = h('dl', 'meta-grid');
-    facts.append(h('dt', null, T('Çıkış kodu')), h('dd', null, k.exit_code || '—'),
-      h('dt', null, T('Süre')), h('dd', null, k.duration || '—'));
-    box.append(h('p', 'empty-note', T('Komut')), h('pre', 'proof-text', k.command || '—'), facts,
-      h('p', 'empty-note', T('Çıktının sonu')), h('pre', 'proof-text', k.output || T('(çıktı yok)')));
-    nodes.push(box);
-  }
+  // the server-run Kontrol: the proof that the job is done (a project's own "bitti" is not)
+  for (const k of t.kontrol || []) nodes.push(kontrolKutusu(k));
   if (t.decisions && t.decisions.length) {
     nodes.push(h('h3', null, T('İlgili kararlar')));
     for (const d of t.decisions) {
@@ -3631,6 +3957,11 @@ async function renderDetail(detail) {
       nodes.push(box);
     }
   }
+  const meta = h('dl', 'meta-grid');
+  for (const [k, v] of [[T('Kullanım sınırı'), harcanan], [T('Oturum'), t.session || '—'], [T('Not'), t.note]]) {
+    meta.append(h('dt', null, k), h('dd', null, v));
+  }
+  nodes.push(katla(T('Teknik bilgiler'), meta));
   showDetail(kicker, t.title || T('İş'), nodes);
 }
 
@@ -3747,4 +4078,5 @@ setInterval(tick, 10000);
 
 renderAll();
 renderFeed();
+guvenBak();
 connect();

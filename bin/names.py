@@ -134,8 +134,8 @@ import re
 import sys
 import time
 
-# An external coder's model: <provider>/<model>, at OpenRouter openrouter/<maker>/<model>
-CODER_MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,30}/([a-z0-9][a-z0-9._-]{0,40}/)?[a-z0-9][a-z0-9._:-]{0,80}")
+# An external coder's model: <provider>/<model>; some providers put a maker or a path in between (openrouter/<maker>/<model>)
+CODER_MODEL = re.compile(r"[a-z0-9][a-z0-9.-]{0,30}/([A-Za-z0-9@][A-Za-z0-9._:@-]{0,60}/){0,3}[A-Za-z0-9@][A-Za-z0-9._:@-]{0,80}")
 
 WRITE = "en"  # the one write switch: "en" (the English names, since stage 2) or "tr" (the old Turkish names)
 MODES = ("tr", "en")
@@ -301,6 +301,7 @@ _area("NOTE_PREFIXES", "note_prefixes", _flat(
     ("HEALTH", "Health-", "Saglik-"),
     ("STUDIO", "Studio-", "Studyo-"),
     ("DEVELOPER", "Developer-", "Gelistirici-"),  # not in the plan's table: gunsonu.py's developer inbox notes
+    ("FRICTION", "Worker-Friction", ""),  # bin/surtunme.py: one note in the developer inbox
     ("MEMORY", "-memory", "-hafiza"),  # <specialty>-hafiza
 ))
 
@@ -911,15 +912,17 @@ _CONFIG = {
     "EXTERNAL_CODER": _block("external_coder", "dis_kodlayici", _ENABLED,
                              ("PROJECTS", "projects", "projeler"),
                              ("MODEL", "model", ""),
-                             ("ROLE", "role", ""),  # first | second (bin/workers.py)
+                             ("ROLE", "role", ""),  # first | second | none (bin/workers.py)
                              ("TAKEOVER", "takeover", ""),  # auto | ask
                              ("TIERS", _k("tiers", "katmanlar", value_area="tier")),
+                             # {tier: "claude" | a model}: who does this kind of task (bin/workers.py)
+                             ("TIER_MODELS", _k("tier_models", key_area="tier", each=N(None))),
                              ("TIMEOUT_S", "timeout_s", "zaman_asimi_s"),
                              ("JOB_TIMEOUT_S", "job_timeout_s", ""),
                              ("JOB_TOKENS", "job_tokens", ""),
                              ("PROTECTED_PATHS", _k("protected_paths", "korunan_yollar", each=N(None)))),
     "MEMBERSHIPS": _block("memberships", (), ("CODEX", "codex", ""), ("OPENCODE_GO", "opencode_go", ""),
-                          ("OPENROUTER", "openrouter", "")),
+                          ("OPENROUTER", "openrouter", "")),  # and one key per other provider id (bin/workers.py other)
     "REVIEWER_QUORUM": _k("reviewer_quorum", "denetci_yeter_sayisi", key_area="risk", each=N(None)),
     "REFEREE": _block("referee", "hakem",
                       ("MODEL", "model", ""),
@@ -985,6 +988,11 @@ _CONFIG = {
                       ("FILE_MB", "file_mb", "dosya_mb")),
     "NPC_CHAT": _block("npc_chat", "npc_sohbet", _ENABLED,
                        ("HOURLY_LIMIT", "hourly_limit", "saatlik_sinir")),
+    "CEO_BACKUP": _block("ceo_backup", (), _ENABLED),  # who answers while the CEO is on quota (bin/ceo_yedegi.py)
+    "NOTION": _block("notion", (), _ENABLED,  # the one-way Notion copy (bin/notion.py)
+                     ("PAGE", "page", ""),
+                     ("PROJECTS", _k("projects", each=N(None))),  # project -> since when its notes go
+                     ("SUMMARIES_SINCE", "summaries_since", "")),
     "PROMPT_AUDIT": _block("prompt_audit", "talimat_denetimi", _ENABLED,
                            ("TIER", _k("tier", "katman", value_area="tier")),
                            ("BUDGET_USD", "budget_usd", "butce_usd")),
@@ -1235,6 +1243,7 @@ _area("HEADINGS", "headings", _flat(
     ("LESSONS_UNVERIFIED", "Lessons (unverified)", "Dersler (doğrulanmamış)"),
     ("DECISIONS_ASSUMPTIONS", "Decisions and assumptions", "Verdiğim kararlar ve varsayımlar"),
     ("FILES_NOT_LISTED", "Files not in the list", "Listede olmayan dosyalar"),
+    ("FRICTION", "What held me up", "Beni zorlayanlar"),  # bin/surtunme.py
     ("REPORT_FAILED", "REPORT FAILED", "BİLDİRİM BAŞARISIZ"),
 ))
 
@@ -1322,6 +1331,8 @@ _area("STATE_DIRS", "state_dirs", _flat(
     ("RESEARCH", "research", "arge"),
     ("CAPTURE", "capture", "yakala"),
     ("PROMPT_AUDIT", "prompt_audit", "talimat_denetimi"),
+    ("NOTION", "notion", ""),  # bin/notion.py
+    ("FRICTION", "friction", ""),  # bin/surtunme.py
     ("API_CREDIT", "api_credit", "api_kredisi"),
     ("EXTERNAL_CODER", "external_coder", "dis_kodlayici"),
     ("PLAN_LIMITS", "plan_limits", "limitler"),
@@ -1332,6 +1343,7 @@ _area("STATE_DIRS", "state_dirs", _flat(
     ("CEO_ANSWERS", "ceo-answers.txt", "ceo-cevaplar.txt"),
     ("DEVELOPER_READ", "developer-read.txt", "gelistirici-okunan.txt"),
     ("NPC_CHAT", "npc_chat", "npc_sohbet"),  # not in the plan's table
+    ("CEO_BACKUP", "ceo_backup", ""),  # bin/ceo_yedegi.py
     ("CEO_RENEW", "ceo-renew", "ceo-yenile"),  # not in the plan's table: the flag file of `ofis.py ceo-yenile`
     ("SDK", "sdk", ""),  # the API-credit runs (bin/api_kredisi.py)
     ("API_CEO", "api_ceo", ""),  # the CEO's API-credit runs (bin/api_kredisi.py)

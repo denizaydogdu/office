@@ -17,10 +17,11 @@ import os
 import re
 import secrets
 import shlex
+import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ayarlar  # noqa: E402
@@ -39,8 +40,8 @@ WEB_DIR = os.path.join(ROOT, "web")
 FILES = {"style.css": "text/css; charset=utf-8", "favicon.svg": "image/svg+xml",
          **{f: "text/javascript; charset=utf-8" for f in ("setup.js", "calisanlar.js", "i18n.js", "i18n-en.js")}}
 STEPS = ("ad", "uyelik", "secim", "notlar", "projeler", "sinirlar", "ozet")
-FIELDS = ("dil", "ofis_adi", "sahip_adi", "uyelikler", "birinci", "ikinci", "kendiliginden", "notlar", "arge",
-          "projeler", "sinirlar", "gizlilik", "otomatik")
+FIELDS = ("dil", "ofis_adi", "sahip_adi", "uyelikler", "birinci", "ikinci", "kendiliginden", "model", "notlar",
+          "arge", "projeler", "sinirlar", "gizlilik", "otomatik")
 PROJECT_FIELDS = ("ad", "path", "description", "dis", "ucretsiz")
 MAX_PROJECTS = 40
 MAX_BODY = 128 * 1024
@@ -68,6 +69,75 @@ def vaults():
         return [_home(v["path"]) for v in items][:10]
     except (OSError, ValueError, KeyError, AttributeError, TypeError):
         return []
+
+
+# macOS's own folder window; the texts are arguments, never part of the script. The panel is opened directly: an
+# AppleScript "activate" before "choose folder" alone took over two seconds. Prints the chosen paths as JSON, [] = closed.
+CHOOSER = """ObjC.import('AppKit');
+function run(argv) {
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy(1);  // no Dock icon, but it may come before the browser
+  const panel = $.NSOpenPanel.openPanel;
+  panel.canChooseFiles = false;
+  panel.canChooseDirectories = true;
+  panel.canCreateDirectories = true;
+  panel.allowsMultipleSelection = argv[2] === 'many';
+  panel.message = $(argv[0]);
+  panel.directoryURL = $.NSURL.fileURLWithPath($(argv[1]));
+  app.activateIgnoringOtherApps(true);
+  if (Number(panel.runModal) !== 1) return '[]';
+  return JSON.stringify(ObjC.unwrap(panel.URLs).map((u) => ObjC.unwrap(u.path)));
+}"""
+CHOOSE_SECONDS = 600
+MANY = {"yasak_yollar": M("Ofisin hiç girmeyeceği klasörleri seç (birden fazlası için ⌘ tuşunu basılı tut)"),
+        "ozel_klasorler": M("Ofisin okumayacağı not klasörlerini seç (birden fazlası için ⌘ tuşunu basılı tut)")}
+
+
+def can_choose():
+    return sys.platform == "darwin" and os.path.isfile("/usr/bin/osascript")
+
+
+def _window(prompt, start, many, run):
+    """The paths the owner picked in the computer's own folder window, [] when they close it, None when it could not be
+    shown."""
+    start = os.path.realpath(os.path.expanduser(start.strip() or "~"))
+    while not os.path.isdir(start):
+        start = os.path.dirname(start)
+    try:
+        done = run(["/usr/bin/osascript", "-l", "JavaScript", "-e", CHOOSER, prompt, start, "many" if many else "one"],
+                   capture_output=True, text=True, errors="replace", timeout=CHOOSE_SECONDS, stdin=subprocess.DEVNULL)
+        paths = json.loads(done.stdout) if done.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return paths if isinstance(paths, list) and all(isinstance(p, str) and p.startswith("/") for p in paths) else None
+
+
+def choose_names(field, now, lang, run=subprocess.run):
+    """The names (not the paths: the privacy lists hold names) of the folders the owner picks, [] when they close the
+    window, None when it could not be shown. The private folders' window opens at the notes: beside the office's folder."""
+    start = os.path.dirname(now.strip().rstrip("/")) if field == "ozel_klasorler" else "~"
+    paths = _window(dil.cevir(MANY[field], lang), start, True, run)
+    if paths is None or any("\n" in p or "\r" in p for p in paths):
+        return None  # a name with a line break is no entry of these lists: said, never a wrong rule in silence
+    return list(dict.fromkeys(n for n in (os.path.basename(p.rstrip("/")) for p in paths) if n))
+
+
+def choose_folder(field, now, lang, run=subprocess.run):
+    """The folder the owner picks in the computer's own window, "" when they close it, None when it could not be
+    shown. A chosen vault, or a notes folder
+    too high up to be the office's own (~/Documents/Notes), becomes the office's folder inside it: the notes never lie loose among the owner's own."""
+    prompt = dil.cevir(M("Ofisin not klasörünü seç (Obsidian klasörün de olur)") if field == "notlar" else
+                       M("Araştırma klasörünü seç"), lang)
+    paths = _window(prompt, now, False, run)
+    if not paths:
+        return None if paths is None else ""
+    path = paths[0]
+    path = _home(os.path.realpath(path))
+    full = os.path.expanduser(path)
+    if field == "notlar" and (path in vaults() or os.path.isdir(os.path.join(full, ".obsidian")) or
+                              notes_errors(path) and not notes_errors(path + "/" + names.VAULT_FOLDER)):
+        path = _home(os.path.realpath(os.path.join(full, names.VAULT_FOLDER)))  # a link there: the field shows where it leads
+    return path
 
 
 def _about(folder):
@@ -122,12 +192,13 @@ def start_values():
     found = vaults()
     privacy = example.get(C.PRIVACY) or {}
     return {"adimlar": list(STEPS), "klasor": _home(ROOT), "obsidian": found,
-            "notlar": (found[0] if found else "~/Documents/Obsidian Vault") + "/" + names.VAULT_FOLDER,
+            "notlar": (found[0] if found else "~/Documents/Notes") + "/" + names.VAULT_FOLDER,
             "arge": example[C.PROJECTS]["arge"][P.PATH], "adaylar": candidates(),
             "sinirlar": ayarlar.sinirlar_ozet(example),
             "gizlilik": {field: list(privacy.get(key) or []) for field, key in ayarlar.GIZLILIK.items()},
             "ad_regex": ayarlar.AD.pattern, "ayrilmis": [*ayarlar.AYRILMIS, "arge"],
-            "giriste": autostart.available()}
+            "giriste": autostart.available(), "modeller": dict(workers.MODELS),
+            "secilebilir": can_choose()}
 
 
 # --- the answers ---
@@ -150,8 +221,8 @@ def notes_errors(value, field="notlar"):
     real, home = os.path.realpath(full), os.path.realpath(os.path.expanduser("~"))
     wide = (home, os.path.join(home, "Documents"), os.path.join(home, "Desktop"), os.path.dirname(home), os.sep)
     if real in wide or (field == "notlar" and os.path.dirname(real) in wide):
-        return [M("Bu klasör fazla geniş bir yerde. Obsidian klasörünün içinde bir klasör seç, ör. "
-                  "~/Documents/Obsidian Vault/Office.", field) if field == "notlar" else
+        return [M("Bu klasör fazla geniş bir yerde. Bir klasörün içinde ofise ait ayrı bir klasör seç, ör. "
+                  "~/Documents/Notes/Office.", field) if field == "notlar" else
                 M("Kendi başına bir klasör seç, ör. ~/ofis-arge.", field)]
     if os.path.lexists(real) and not os.path.isdir(real):
         return [M("Bu adda bir dosya var; bir klasör yaz.", field)]
@@ -175,7 +246,7 @@ def _projects(data):
 def _worker_body(data):
     items = _projects(data)
     return {"uyelikler": data.get("uyelikler"), "birinci": data.get("birinci"), "ikinci": data.get("ikinci"),
-            "kendiliginden": data.get("kendiliginden"),
+            "kendiliginden": data.get("kendiliginden"), "model": data.get("model") or "",
             "projeler": [p["ad"] for p in items if p.get("dis") is True and isinstance(p.get("ad"), str)],
             "ucretsiz_projeler": [p["ad"] for p in items if p.get("ucretsiz") is True and isinstance(p.get("ad"), str)]}
 
@@ -214,7 +285,7 @@ def check(data, step):
             notes, arge = (os.path.realpath(os.path.expanduser(_text(data, k))) for k in ("notlar", "arge"))
             vault = os.path.dirname(notes)
             if (arge + os.sep).startswith(vault + os.sep) or (vault + os.sep).startswith(arge + os.sep):
-                errors.append(M("Araştırma klasörü Obsidian klasörünün içinde ya da üstünde olamaz.", "arge"))
+                errors.append(M("Araştırma klasörü notlarının durduğu klasörün içinde ya da üstünde olamaz.", "arge"))
         return errors
     if step == "projeler":
         return _project_errors(data)
@@ -287,6 +358,7 @@ class Setup:
         self.token = secrets.token_urlsafe(32)
         self.finished = None
         self.lock = threading.Lock()
+        self.choosing = threading.Lock()  # one folder window at a time
         self.port = 0
         self.httpd = None
 
@@ -295,7 +367,27 @@ class Setup:
         return status, {"hatalar": [dil.cevir(e, lang) for e in errors], "alanlar": [getattr(e, "alan", "") for e in errors],
                         "adim": step}
 
+    def folder(self, body):
+        field, now = body.get("alan"), body.get("simdi")
+        if field not in ("notlar", "arge", *MANY) or not isinstance(now, str) or len(now) > ayarlar.YOL_SINIRI or "\0" in now:
+            return 400, {"error": "unknown fields"}
+        if not can_choose():
+            return 404, {"error": "no folder window on this computer"}
+        if not self.choosing.acquire(blocking=False):
+            return 409, {"error": "a folder window is open"}
+        try:
+            lang = body.get("dil") if body.get("dil") in dil.DILLER else "en"
+            if field in MANY:
+                found = choose_names(field, now, lang)
+                return (500, {"error": "the folder window failed"}) if found is None else (200, {"adlar": found})
+            path = choose_folder(field, now, lang)
+            return (500, {"error": "the folder window failed"}) if path is None else (200, {"yol": path})
+        finally:
+            self.choosing.release()
+
     def post(self, path, body):
+        if path == "/api/setup/folder":
+            return self.folder(body)
         data = body.get("veri")
         if not isinstance(data, dict) or not set(data) <= set(FIELDS):
             return 400, {"error": "unknown fields"}
@@ -370,6 +462,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, start_values())
         if path == "/api/programlar":
             return self._json(200, workers.found({}))
+        if path == "/api/modeller":  # the models of the external coder chosen on the page
+            coder = (parse_qs(urlsplit(self.path).query).get("calisan") or [""])[0]
+            return self._json(200, {"modeller": workers.models({}, coder)}) if workers.known_coder(coder) else \
+                self._json(404, {"error": "unknown worker"})
         name = path.lstrip("/")
         if name in FILES:
             with open(os.path.join(WEB_DIR, name), "rb") as f:
@@ -394,7 +490,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._json(400, {"error": "invalid JSON"})
         path = urlsplit(self.path).path
-        if not isinstance(body, dict) or path not in ("/api/setup/check", "/api/setup/finish"):
+        if not isinstance(body, dict) or path not in ("/api/setup/check", "/api/setup/finish",
+                                                            "/api/setup/folder"):
             return self._json(404, {"error": "not found"})
         self._json(*self.page.post(path, body))
         if self.page.finished:

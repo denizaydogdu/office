@@ -64,7 +64,9 @@ import ozet  # noqa: E402
 import arge  # noqa: E402
 import gunsonu  # noqa: E402
 import talimat_denetimi  # noqa: E402
+import notion  # noqa: E402
 import notyolu  # noqa: E402
+import ceo_yedegi  # noqa: E402
 import npc_sohbet  # noqa: E402
 import postoffice as postoffice_mod  # noqa: E402
 import rapor  # noqa: E402
@@ -76,6 +78,7 @@ import state as state_mod  # noqa: E402
 import studyo  # noqa: E402
 import task_detail  # noqa: E402
 import transcript  # noqa: E402
+import trust  # noqa: E402
 import workers  # noqa: E402
 import yakala  # noqa: E402
 import zamanla  # noqa: E402
@@ -116,6 +119,7 @@ class Hub:
         self.chat = []
         self.chat_key = None
         self.chat_version = 0
+        self.yedek = None  # ceo_yedegi.Yedek (set by App): the CEO's quota and the stand-in's answers
         self.answered = None  # an AnswerLog (set by App): decisions whose answer went to the CEO
         self.subscribers = 0
         self.last_access = 0.0
@@ -140,7 +144,9 @@ class Hub:
             lines.extend(st.chat)
         ids = ceo.handoff_ids() if hasattr(ceo, "handoff_ids") else []
         lines = transcript.verify_handoffs(lines, ids)
-        return tuple(key + [tuple(ids)]), lines[-MAX_CHAT_LINES:]
+        extra = self.yedek.satirlar() if self.yedek else []
+        key.append(("yedek", extra[-1]["time"] if extra else ""))
+        return tuple(key + [tuple(ids)]), ceo_yedegi.araya_koy(lines, extra)[-MAX_CHAT_LINES:]
 
     def full_chat(self, sid):
         """The current CEO session's whole chat (polled to the end of its transcript), for the handoff note."""
@@ -160,6 +166,7 @@ class Hub:
     def refresh(self):
         with self._refresh_lock:
             state = self.office.build()
+            state["ceo"]["kota"] = self.yedek.sayfa() if self.yedek else None
             sent = self.answered.notes() if self.answered else set()
             for d in state["decisions"] + state.get("mudur_kararlari", []):
                 d["answer_sent"] = d["note"] in sent
@@ -356,16 +363,25 @@ class App:
         # the Sunucu odası (bin/sistem.py): the computer's status, sampled only while the page is watched (main())
         self.sistem = sistem.Sistem(durum_dir=durum_dir, cfg=self.current_config)
         # the usage popup under the limit pill (GET /api/kullanim): who used the plan in the 5-hour / weekly window
-        self.kullanim = kullanim.Kullanim(projects_dir, root, durum_dir, os.path.expanduser(cfg[names.CONFIG.VAULT_FOLDER]))
+        self.kullanim = kullanim.Kullanim(projects_dir, root, durum_dir, os.path.expanduser(cfg[names.CONFIG.VAULT_FOLDER]),
+                                          diger_programlar=True)
         # NPC chat (bin/npc_sohbet.py, ofis.json npc_sohbet): one tool-less model call per question, from the page's
         # own state snapshot; one at a time, an hourly limit
         self.npc_sohbet = npc_sohbet.Sohbet(durum_dir, self.cli, self.current_config,
                                             lambda: self.hub.snapshot()[0])
+        # the CEO's stand-in while Claude is on quota (bin/ceo_yedegi.py, office.json ceo_backup; off by default)
+        self.yedek = ceo_yedegi.Yedek(durum_dir, self.current_config, self.ceo, self.office.claude_kotalari,
+                                      lambda: self.hub.snapshot()[0], lambda sid: self.hub.full_chat(sid),
+                                      self._refresh_quietly, log=lambda line: print(line, file=sys.stderr, flush=True))
+        self.ceo.kota_bekle = self.yedek.kota
         self.office.sistem = self.sistem
+        self.notion = notion.NotionKopya(self.current_config, durum_dir,
+                                         log=lambda line: print(line, file=sys.stderr, flush=True))
         self.vault_problem = None  # main(): the Obsidian access problem of this start (the İdari işler card)
         self.hub = Hub(self.office, root)
         self.answers = AnswerLog(durum_dir, self.ceo)
         self.hub.answered = self.answers
+        self.hub.yedek = self.yedek
         # the Jarvis gate (bin/jarvis.py, ofis.json jarvis): status and decisions over A2A; its key is made on first use
         self.jarvis = jarvis.Kapi(self, anahtar_dosyasi, log=lambda line: print(line, file=sys.stderr, flush=True))
         # CEO session rotation (bin/ceo.py, ofis.json ceo_yenileme): settings as they are now and the handoff note
@@ -376,7 +392,7 @@ class App:
         self.stop_event = threading.Event()
         self._refreshers = []  # refresh threads started by deliver(); join_refreshes() waits for them (tests)
         self._programlar, self._programlar_lock = (0.0, None), threading.Lock()
-        self._modeller, self._modeller_lock = {}, {coder: threading.Lock() for coder in workers.CODERS}
+        self._modeller, self._modeller_lock = {}, {}
         # Scratch folder for the CEO's input files (`office.py add --brief-file`, `answer --file`).
         os.makedirs(os.path.join(durum_dir, names.STATE_DIRS.DRAFTS), exist_ok=True)
 
@@ -413,7 +429,7 @@ class App:
 
     def dis_modeller(self, coder):
         """{modeller} for the Settings page's model field (workers.models), kept for ten minutes; null = not readable."""
-        with self._modeller_lock[coder]:  # a slow answer for one program does not hold up the other
+        with self._modeller_lock.setdefault(coder, threading.Lock()):  # a slow answer for one program does not hold up the other
             at, value = self._modeller.get(coder, (0.0, None))
             if value is None or time.monotonic() - at > 600:
                 value = workers.models(self.current_config(), coder)
@@ -445,6 +461,8 @@ class App:
             except OSError as e:
                 print(f"ofis: CEO yenileme isteği yazılamadı: {type(e).__name__}", file=sys.stderr)
         self.ayarlari_yenile(zorla=True)
+        if sonuc["islem"] == "notion":
+            self.notion.hemen()
         out = {"tamam": True, **sonuc, "guven": None, "ipucu": ""}
         entry = (self.cfg.get(names.CONFIG.PROJECTS) or {}).get(sonuc["ad"]) if sonuc["ad"] else None
         if sonuc["islem"] in ("proje-ekle", "proje-guncelle") and isinstance(entry, dict):
@@ -502,7 +520,8 @@ class App:
         # The Kontrol worker and the Codex reviewer (phase 4) have their own threads: a job's Kontrol or a review
         # may run for minutes and must never hold up the post office tick (reports, answers, CEO notices).
         for target in (self.hub.run, self.ceo.run_drainer, self.postoffice.run, self.postoffice.kontrol.run,
-                       self.postoffice.codex.run, self.postoffice.mudur.run, self.postoffice.birlestirici.run):
+                       self.postoffice.codex.run, self.postoffice.mudur.run, self.postoffice.birlestirici.run,
+                       self.yedek.run):
             threading.Thread(target=target, args=(self.stop_event,), daemon=True).start()
 
     def allowed_hosts(self):
@@ -545,7 +564,13 @@ class App:
         except Exception as e:  # noqa: BLE001 — the owner's message goes through without the line
             print(f"ofis: open-cards line failed: {type(e).__name__}", file=sys.stderr)
             line = ""
-        return self.deliver(prefix + text + ("\n\n" + line if line else ""))
+        result = self.deliver(prefix + text + ("\n\n" + line if line else ""))
+        try:
+            if result == "queued" and self.yedek.kota():
+                self.yedek.sor(text)  # it waits for the CEO's quota: the stand-in tells what the office's data says
+        except Exception as e:  # noqa: BLE001 — the message is already queued: an error here would make the page send it again
+            print(f"ofis: CEO stand-in failed: {type(e).__name__}", file=sys.stderr)
+        return result
 
     def answer_decision(self, note, answer, after=None):
         """The owner's answer to a pending decision card -> (HTTP status, JSON body): the one path of the page's POST
@@ -676,6 +701,11 @@ class Handler(BaseHTTPRequestHandler):
             found = notyolu.bul(self.app.office.vault_ofis, (query.get("ad") or [""])[0],
                                 (query.get("tercih") or [""])[0])
             return self._json(200, found) if found else self._error(404, "note not found")
+        if path == "/api/not":  # the note's text; the page asks for it when the note cannot open in Obsidian
+            query = parse_qs(urlsplit(self.path).query)
+            found = notyolu.oku(self.app.office.vault_ofis, (query.get("ad") or [""])[0],
+                                (query.get("tercih") or [""])[0])
+            return self._json(200, found) if found else self._error(404, "note not found")
         if path == "/api/kalite":  # phase 8: with the model selection (mapping, pilots, open model cards)
             return self._json(200, {**karne.quality(self.app.office.vault_ofis),
                                     # the NPC chat usage (bin/npc_sohbet.py): counted in the office's totals, never
@@ -705,11 +735,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ayarlar":  # the Ayarlar tab: office name, projects with trust and open jobs, the rules
             self.app.ayarlari_yenile()
             return self._json(200, ayarlar.ozet(self.app.cfg, self.app.office.durum_dir))
+        if path == "/api/guven":  # the folders Claude does not trust yet: the top bar's chip (bin/trust.py)
+            return self._json(200, trust.waiting(self.app.current_config()))
         if path == "/api/programlar":  # Settings: which AI programs are installed and logged in (bin/workers.py)
             return self._json(200, self.app.programlar())
         if path == "/api/modeller":  # Settings: the models of one external coder, asked only while it is chosen there
             coder = (parse_qs(urlsplit(self.path).query).get("calisan") or [""])[0]
-            return self._json(200, self.app.dis_modeller(coder)) if coder in workers.CODERS else \
+            return self._json(200, self.app.dis_modeller(coder)) if workers.known_coder(coder) else \
                 self._error(404, "unknown worker")
         if path == "/api/usage":
             project = (parse_qs(urlsplit(self.path).query).get("project") or [""])[0]
@@ -767,8 +799,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._post_yakala(body)
         if path == "/api/ayarlar":  # the Ayarlar tab: add / change / remove a project, the office name
             return self._post_ayarlar(body)
+        if path == "/api/guven":  # {ad}: opens the Terminal with Claude's trust question in that folder (bin/trust.py)
+            act = trust.approve if body.get("onayla") is True else trust.ask
+            code, data = act(self.app.current_config(), self.app.office.durum_dir, body.get("ad"))
+            return self._json(code, data)
         if path == "/api/npc-sohbet":  # a staff character answers a short question (bin/npc_sohbet.py)
             return self._post_npc_sohbet(body)
+        if path == "/api/ceo-dene":  # "try now": the CEO's messages stop waiting for the known quota (bin/ceo_yedegi.py)
+            denendi = self.app.yedek.dene()
+            self.app._refresh_quietly()
+            return self._json(200, {"denendi": denendi})
         if path == "/api/is-kimlik":  # the per-job payer toggle of a queued job (bin/api_kredisi.py)
             return self._post_is_kimlik(body)
         return self._error(404, "not found")
@@ -1317,6 +1357,8 @@ def main(durum_dir=DURUM_DIR, argv=None):
     import hafiza_saglik
     saglik = hafiza_saglik.HafizaSaglik(app.current_config, app.office.durum_dir, app.ceo, log=domain_log)
     threading.Thread(target=saglik.run, args=(app.stop_event,), daemon=True).start()
+    # the one-way Notion copy of reports and decisions (bin/notion.py; ofis.json notion): off by default
+    threading.Thread(target=app.notion.run, args=(app.stop_event,), daemon=True).start()
     # the end-of-day review (bin/gunsonu.py; ofis.json gun_sonu): once a day inside its evening window the measurement,
     # the note OFIS/GunSonu/GunSonu-YYYY-MM-DD.md and one notice; on a bad day one review job (the path of `ekle`) whose
     # suggestions are written into the note with a second notice

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -327,9 +328,17 @@ class Base(unittest.TestCase):
         self.report(plan_job, "bitti", plan)
         self.assertTrue(self.po.dispatch())
         review_job = self.latest(grup, "plan-inceleme")
+        self.second_eye(review_job)
         self.assertEqual(self.status(review_job), S.RUNNING)
         self.report(review_job, "bitti", review)
         return plan_job, review_job
+
+    def second_eye(self, review_job):
+        """Codex reads the plan first; then the Claude review starts."""
+        self.assertEqual(self.status(review_job), S.IN_REVIEW)
+        self.codex_review()
+        self.assertEqual(self.status(review_job), S.QUEUED)
+        self.assertEqual(self.po.dispatch(), [review_job])
 
     def codex_review(self):
         self.po.check_active()
@@ -594,13 +603,23 @@ class FlowTest(Base):
         self.report(names[0], "bitti", "1. login.py: boş parolayı reddet.\n## Cevap (Selin)\nEvet")
         self.assertEqual([q for q in self.ceo_queue() if "akış adımı bitti" in q], [], "told by the group report")
         self.assertEqual(akis.output_text(self.durum, grup, "1-plan.md"), "", "stored by the engine's next pass")
-        # plan-inceleme: a fresh session that reads the plan as data
+        # plan-inceleme: Codex reads the plan first (read-only, not its code review mode) …
+        self.codex.review("MAJOR: login.py:1 parola uzunluğu kontrol edilmiyor\nKARAR: DÜZELT")
         self.assertEqual(self.po.dispatch(), [names[1]])
         self.assertIn("1. login.py: boş parolayı reddet.", akis.output_text(self.durum, grup, "1-plan.md"))
+        self.second_eye(names[1])
+        [call] = self.codex.calls()
+        self.assertEqual(call["args"][:7], ["exec", "-C", self.project, "-s", "read-only", "--skip-git-repo-check", "--ephemeral"])
+        self.assertEqual(len(call["args"]), 10)
+        self.assertIn("> 1. login.py: boş parolayı reddet.", call["args"][-1])
+        self.assertIn("Boş parola reddedilsin.", call["args"][-1])
+        self.assertEqual(records.load(self.durum, names[1])[K.REVIEW_RUNNER], f"claude (+codex: {V.FIX})")
+        # … then a fresh Claude session reads the plan and Codex's findings as data and gives the only verdict
         review_prompt = self.prompt_of(names[1])
         self.assertIn(akis.DATA_SENTENCE, review_prompt)
         self.assertIn("> 1. login.py: boş parolayı reddet.", review_prompt)
         self.assertIn("> ## Cevap (Selin)", review_prompt, "earlier output is quoted, it opens no section")
+        self.assertIn("> MAJOR: login.py:1 parola uzunluğu kontrol edilmiyor", review_prompt)
         self.assertLess(review_prompt.index(akis.DATA_SENTENCE), review_prompt.index("> 1. login.py"))
         for word in ("BLOCKER", "MAJOR", "MINOR", NM.verdict_line(V.APPROVE), NM.verdict_line(V.FIX), "karşı çık"):
             self.assertIn(word, review_prompt)
@@ -627,7 +646,7 @@ class FlowTest(Base):
                           and c["args"][2] == records.load(self.durum, names[3]).get(K.SESSION)], [])
         self.codex.review("MINOR: değişken adı kısa\nKARAR: ONAY")
         self.codex_review()
-        [call] = self.codex.calls()
+        _, call = self.codex.calls()  # the first one read the plan
         args = call["args"]
         # live trial 2026-11-11: `codex exec review` rejects -C / -s (exit 2); they are `codex exec` options
         # codex 0.167 rejects `--base` together with a prompt (exit 2): the base goes into the instructions
@@ -656,6 +675,7 @@ class FlowTest(Base):
         self.assertIn(V.APPROVE, jobs.section(body, "İnceleme"))
         self.assertIn("değişken adı kısa", jobs.section(body, "İnceleme"))
         self.assertIn("codex", jobs.section(body, "İnceleme"))
+        self.assertIn(f"Planı önce Codex okudu (kararı {V.FIX})", jobs.section(body, "İnceleme"))
         self.assertIn("commit edilmedi", card)
         self.assertEqual(jobs.section(body, "Cevap (Selin)"), "")
         self.assertTrue(any("onay bekliyor" in n and note[:-3] in n for n in self.ceo_queue()))
@@ -697,6 +717,7 @@ class FlowTest(Base):
         self.assertIn("akış", err)
         self.report(names[0], "bitti", "Plan.")
         self.po.dispatch()
+        self.second_eye(names[1])
         self.report(names[1], "bitti", "BLOCKER: plan yanlış dosyayı değiştiriyor\nKARAR: DÜZELT")
         self.assertEqual(self.status(names[1]), S.DONE)
         started = self.po.dispatch()
@@ -724,8 +745,11 @@ class FlowTest(Base):
         self.assertIn(akis.DATA_SENTENCE, prompt)
         self.assertNotEqual(records.load(self.durum, new_plan)[K.SESSION], records.load(self.durum, names[0])[K.SESSION])
         self.report(new_plan, "bitti", "Yeni plan.")
+        self.codex.review("MAJOR: geri alma adımı yok\nKARAR: DÜZELT")
         self.assertEqual(self.po.dispatch(), [new_review])
+        self.second_eye(new_review)
         self.assertIn("> Yeni plan.", self.prompt_of(new_review))
+        self.assertIn("> MAJOR: geri alma adımı yok", self.prompt_of(new_review), "each round's plan is read again")
         self.report(new_review, "bitti", "MAJOR: hâlâ test yok\nKARAR: DÜZELT")
         self.assertEqual(self.po.dispatch(), [])
         state = self.state(grup)
@@ -741,6 +765,112 @@ class FlowTest(Base):
         self.assertEqual(self.po.dispatch(), [names[2]])
         self.assertIn("> Yeni plan.", self.prompt_of(names[2]))
 
+    def plan_ready(self):
+        """A develop workflow whose plan is written: (grup, the plan review's job)."""
+        out = self.start("gelistir")
+        self.po.dispatch()
+        self.report(out[O.JOBS][0], "bitti", "1. login.py: boş parolayı reddet.")
+        return out["grup"], out[O.JOBS][1]
+
+    def test_a_plan_codex_cannot_read_is_reviewed_by_claude_alone(self):
+        for flag, reason in (("fail", "çıkış kodu 2"), ("quota", "kota doldu"), ("", "karar satırı yok")):
+            with self.subTest(reason=reason):
+                self.tearDown()
+                self.setUp()
+                grup, review = self.plan_ready()
+                if flag:
+                    self.codex.flag(flag)
+                else:
+                    self.codex.review("Fena değil.")
+                self.po.dispatch()
+                self.second_eye(review)
+                rec = records.load(self.durum, review)
+                self.assertEqual(rec[K.REVIEW_RUNNER], f"claude (codex yok: {reason})")
+                self.assertEqual(rec[K.CODEX_QUOTA], NM.YESNO.YES if flag == "quota" else "")
+                self.assertEqual(self.status(review), S.RUNNING)
+                self.assertNotIn(akis._title("second_eye"), self.prompt_of(review))
+                step = self.state(grup)["adimlar"][1]
+                self.assertIn(reason, akis._second_eye_line(self.durum, step))
+                self.assertEqual(len(self.codex.calls()), 1, "asked once")
+
+    def test_a_known_codex_quota_does_not_start_it_again(self):
+        _, review = self.plan_ready()
+        self.po.dispatch()
+        with mock.patch.object(self.po.codex, "_on_quota", return_value={"codex"}):
+            self.second_eye(review)
+        self.assertEqual(self.codex.calls(), [])
+
+    def test_no_second_eye_without_codex_or_for_its_own_plan(self):
+        with self.subTest("the membership is off"):
+            _, review = self.plan_ready()
+            self.cfg[NM.CONFIG.MEMBERSHIPS] = {"codex": False}
+            self.assertEqual(self.po.dispatch(), [review])
+            self.assertEqual(self.status(review), S.RUNNING)
+        self.tearDown()
+        self.setUp()
+        with self.subTest("Codex wrote the plan"):
+            grup, review = self.plan_ready()
+            plan = self.latest(grup, "plan")
+            records.update(self.durum, plan, {K.EXTERNAL_CODER: "codex/default"})
+            self.po.dispatch()
+            self.assertEqual(self.status(review), S.RUNNING)
+        self.assertEqual(self.codex.calls(), [])
+
+    def test_the_second_eye_reads_again_after_a_restart(self):
+        _, review = self.plan_ready()
+        self.po.dispatch()
+        self.assertEqual(self.status(review), S.IN_REVIEW)
+        self.po.codex = akis.DenetciHeyeti(self.cfg, self.durum, now=lambda: NOW, log=io.StringIO())  # a new server
+        self.second_eye(review)
+        self.assertEqual(self.status(review), S.RUNNING)
+
+    def test_what_the_claude_review_gets_of_the_second_eye(self):
+        self.assertEqual(akis.second_eye_findings("Bulgu yok.\nKARAR: ONAY"), "")
+        self.assertEqual(akis.second_eye_findings("Giriş\nMINOR: a\nKARAR: ONAY"), "MINOR: a")
+        self.assertIn("eksik adım", akis.second_eye_findings("Plan eksik adım içeriyor.\nKARAR: DÜZELT"))
+        plan, eye = ("İncelenecek plan", "\n".join(f"Adım {i}: " + "x" * 60 for i in range(90))), "MAJOR: " + "y" * 880
+        for brief in range(0, 2600, 100):  # the plan always keeps most of its room, whatever Codex wrote
+            alone = akis._plan_review_prompt("h" * 1000, "b" * brief, plan, "")
+            both = akis._plan_review_prompt("h" * 1000, "b" * brief, plan, eye)
+            self.assertLessEqual(len(both), launch.MAX_TASK)
+            self.assertGreaterEqual(both.count("x"), 0.5 * alone.count("x"), brief)
+            if brief <= 1000:
+                self.assertIn("MAJOR: yyy", both, brief)
+
+    def test_a_reading_whose_note_was_not_written_goes_back_to_the_queue(self):
+        _, review = self.plan_ready()
+        self.po.dispatch()
+        with mock.patch.object(akis.jobs, "update", side_effect=OSError), self.assertRaises(OSError):
+            self.codex_review()
+        self.assertEqual(self.status(review), S.IN_REVIEW)
+        self.assertTrue(records.load(self.durum, review)[K.REVIEW_RUNNER].startswith("claude ("))
+        self.po.check_active()
+        self.assertEqual(self.status(review), S.QUEUED)
+        self.assertEqual(self.po.dispatch(), [review])
+        self.assertEqual((self.status(review), len(self.codex.calls())), (S.RUNNING, 1))
+
+    def test_a_reading_the_record_does_not_confirm_is_not_used(self):
+        grup, review = self.plan_ready()
+        self.po.dispatch()
+        step = self.state(grup)["adimlar"][1]  # a server that stopped after storing the report, before the record
+        akis.save_output(self.durum, grup, akis.second_eye_file(step, review), "MAJOR: eski bulgu\nKARAR: DÜZELT")
+        self.codex.flag("fail")
+        self.second_eye(review)
+        self.assertNotIn("eski bulgu", self.prompt_of(review))
+
+    def test_a_held_review_started_by_hand_goes_on_after_codex(self):
+        _, review = self.plan_ready()
+        self.po.akis.advance()
+        records.update(self.durum, review, {K.HOLD: NM.YESNO.YES})
+        jobs.update(self.vault, review, fields={K.HOLD: NM.YESNO.YES})
+        self.assertEqual(self.po.dispatch(), [])
+        with mock.patch.object(akis.jobs, "update", side_effect=OSError), self.assertRaises(OSError):
+            akis.start_step(self.cfg, self.durum, review, now=NOW)
+        self.assertEqual(self.po.dispatch(), [], "a start that failed keeps the hold")
+        self.ok("baslat", review)
+        self.second_eye(review)
+        self.assertEqual(self.status(review), S.RUNNING)
+
     def test_a_missing_verdict_counts_as_duzelt_once_then_asks_deniz(self):
         out = self.start("gelistir", "--butce", "20")
         grup = out["grup"]
@@ -753,6 +883,7 @@ class FlowTest(Base):
         self.assertEqual(self.status(new_plan), S.RUNNING)
         self.report(new_plan, "bitti", "Plan 2.")
         self.po.dispatch()
+        self.second_eye(self.latest(grup, "plan-inceleme"))
         self.report(self.latest(grup, "plan-inceleme"), "bitti", "Yine karar yok.")
         self.po.dispatch()
         self.assertEqual(self.state(grup)["durum"], akis.STOPPED)
@@ -857,6 +988,7 @@ class FlowTest(Base):
         self.report(names[0], "bitti", "Plan.")
         records.update(self.durum, names[0], {"harcanan_usd": "3.9"})
         self.po.dispatch()
+        self.second_eye(names[1])
         self.report(names[1], "bitti", "MAJOR: eksik\nKARAR: DÜZELT")
         self.po.dispatch()
         state = self.state(grup)
@@ -1207,6 +1339,7 @@ class PromptTest(Base):
         self.po.dispatch()
         self.report(names[0], "bitti", "\n".join(f"Adım {i}: " + "x" * 60 for i in range(110)))
         self.po.dispatch()
+        self.second_eye(names[1])
         prompt = self.prompt_of(names[1])
         self.assertLessEqual(len(prompt), launch.MAX_TASK)
         self.assertIn(akis.TRIMMED, prompt)

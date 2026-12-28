@@ -48,6 +48,7 @@ Obsidian’daki ilgili yapılacaklar notuyla aynıdır. Bu plan bir teslim tarih
 - [x] Codex dış kodlayıcı olabilsin; kullanıcı birinci ve ikinci seçeneği sayfadan seçsin.
 - [x] Kotada akışın kod adımı ve paralel parçalar da Codex’e geçsin; token sınırı Codex çalışırken işlesin.
 - [x] OpenRouter modelleri de dış kodlayıcı olabilsin: [Gemini](developer/runners.md#two-providers-one-task) aynı görevi ilk denemede doğru yaptı.
+- [x] OpenCode'a anahtarı kaydedilmiş her sağlayıcı kendiliğinden bulunsun ve seçilebilsin (sahte anahtarla denendi, gerçek iş yapılmadı).
 - [x] Dış kodlayıcının modeli Ayarlar sayfasından seçilebilsin.
 - [ ] Devralmayı [gerçek bir kotada](developer/runners.md#two-providers-one-task) gör; şimdiye kadar yalnız sahte Codex’le denendi.
 - [ ] Yerel model için çevrimdışı bir deneme planla. CEO yedeğini ayrı değerlendir, otomatik geçiş açma.

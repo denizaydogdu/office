@@ -156,6 +156,7 @@ export const NOTE_PREFIXES = Object.freeze({
   HEALTH: "Health-",
   STUDIO: "Studio-",
   DEVELOPER: "Developer-",
+  FRICTION: "Worker-Friction",
   MEMORY: "-memory",
 });
 
@@ -408,6 +409,7 @@ export const ALIASES = Object.freeze({
     "Studyo-": "Studio-",
     "Developer-": "Developer-",
     "Gelistirici-": "Developer-",
+    "Worker-Friction": "Worker-Friction",
     "-memory": "-memory",
     "-hafiza": "-memory",
   }),

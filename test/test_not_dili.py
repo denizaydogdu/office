@@ -3,7 +3,9 @@ kod): English in an English office, byte for byte the same in a Turkish one, and
 
 texts(kod) builds each note text this test pins with fixed inputs. Under "tr" its sha256 must equal PINNED, which was
 taken by running the same builders against the code before the notes followed the language (a builder calls a writer
-with only the keyword arguments it accepts, so the same builders ran there): a Turkish note must never change. Under
+with only the keyword arguments it accepts, so the same builders ran there): a Turkish note changes only on purpose,
+and then its pin is taken again in the same commit (paralel: the shared contract and the files outside the lists;
+sorumlu: a session asks before a commit, a push is refused). Under
 "en" no line may hold a Turkish-only letter outside the quoted project text ("> " lines) and the given names. The
 round-trip tests parse the English and the Turkish version of a note to the same result."""
 import hashlib
@@ -536,8 +538,8 @@ PINNED = {
         "danisman.proposal_card": "2d6fedb7cf1c9a03",
         "danisman.result_card": "d763c51dd3ccae66",
         "danisman.result_card.success": "18202db69922783c",
-        "paralel.split_card": "42ea62ce9d7220c3",
-        "paralel.merge_card": "7c49c6c47774f504",
+        "paralel.split_card": "378fa5bfa69bdf0a",
+        "paralel.merge_card": "207dab7b568ad86f",
         "studyo.kart_metni": "a31fc08fac4b79ae",
         "arge.kart_metni": "8095fe98310c4548",
         "talimat_denetimi.kart_metni": "bd4f6c595fbf36d2",
@@ -585,8 +587,8 @@ PINNED = {
         "duyuru.write_note.nobody": "ba91cd35cf475bcb",
         "hafiza_saglik.metin": "39e67f4951da3a85",
         "hafiza_saglik.metin.clean": "7cede04b6a2d93f7",
-        "sorumlu.not_metni": "6a83ed1c09a12b09",
-        "sorumlu.not_metni.bare": "2800c1fc5669b8e9",
+        "sorumlu.not_metni": "544e6898acc5a555",
+        "sorumlu.not_metni.bare": "af138e2a4f00f726",
         "hafiza.not_metni": "b4c384f0393ae87a",
         "hafiza.not_metni.empty": "32f27ca67fbbaf42",
         "uzmanlik.not_metni": "ff5a31c6a68e1831",

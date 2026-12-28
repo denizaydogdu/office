@@ -7,7 +7,7 @@
   <title>Ofis</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -22,11 +22,13 @@
            the usage popup (GET /api/kullanim, web/limitler.js kullanimGorunumu; owner decision 2026-11-16) -->
       <span class="uyari-kap limit-kap">
         <button class="pill pill-btn limit-pill" id="limit-pill" type="button" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="limit-pill-detay"></button>
-        <div class="uyari-detay limit-detay" id="limit-pill-detay" role="dialog" aria-label="Claude kullanım sınırı" data-t-aria-label="Claude kullanım sınırı" hidden>
-          <p class="limit-baslik" data-t="Claude kullanım sınırı">Claude kullanım sınırı</p>
+        <div class="uyari-detay limit-detay" id="limit-pill-detay" role="dialog" aria-label="Kullanım sınırları" data-t-aria-label="Kullanım sınırları" hidden>
+          <p class="limit-baslik">Claude</p>
+          <p class="guven-metin" id="limit-odeme"></p>
           <div class="limit-pencereler" id="limit-pencereler"></div>
           <p class="limit-olcum" id="limit-olcum"></p>
-          <p class="limit-baslik" data-t="En çok kullananlar">En çok kullananlar</p>
+          <div id="limit-planlar"></div>
+          <p class="limit-baslik" data-t="Claude'u en çok kullananlar">Claude'u en çok kullananlar</p>
           <div class="limit-sekmeler" role="tablist" aria-label="Aralık" data-t-aria-label="Aralık">
             <button type="button" class="limit-sekme is-active" data-sekme="bes_saat" role="tab" aria-selected="true" data-t="Bu 5 saat">Bu 5 saat</button>
             <button type="button" class="limit-sekme" data-sekme="haftalik" role="tab" aria-selected="false" data-t="Bu hafta">Bu hafta</button>
@@ -42,6 +44,11 @@
       <button class="pill pill-btn karar-bildirim" id="karar-bildirim" type="button" hidden aria-live="polite"><svg class="karar-zil" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg><span class="karar-sayi" id="karar-bildirim-sayi"></span><span class="karar-metin" id="karar-bildirim-metin"></span></button>
       <!-- the two warning chips (owner decision 2026-11-13: moved out of the right panel): hidden while there is nothing to say;
            a click opens the same detail text under the chip -->
+      <!-- the folders Claude does not trust yet (GET /api/guven, bin/trust.py): no job starts there before the owner's yes -->
+      <span class="uyari-kap">
+        <button class="pill pill-btn uyari-cip" id="guven-cip" type="button" hidden aria-live="polite" aria-expanded="false" aria-controls="guven-cip-detay"><span class="uyari-isaret" aria-hidden="true">!</span><span id="guven-cip-etiket"></span></button>
+        <div class="uyari-detay guven-detay" id="guven-cip-detay" role="dialog" aria-label="Klasör onayı" data-t-aria-label="Klasör onayı" hidden></div>
+      </span>
       <span class="uyari-kap">
         <button class="pill pill-btn uyari-cip" id="onay-birikti" type="button" hidden aria-live="polite" aria-expanded="false" aria-controls="onay-birikti-detay"><span class="uyari-isaret" aria-hidden="true">!</span><span id="onay-birikti-etiket">Onay birikti</span></button>
         <div class="uyari-detay" id="onay-birikti-detay" role="dialog" aria-label="Onay birikti" data-t-aria-label="Onay birikti" hidden>
@@ -68,9 +75,10 @@
       <button class="tab" role="tab" data-tab="raporlar" aria-selected="false" data-t="Raporlar">Raporlar</button>
       <button class="tab" role="tab" data-tab="kalite" aria-selected="false" data-t="Kalite">Kalite</button>
       <button class="tab" role="tab" data-tab="zamanlanmis" aria-selected="false"><span data-t="Zamanlanmış">Zamanlanmış</span> <span class="tab-count" id="tab-count-zamanlanmis" hidden></span></button>
-      <button class="tab" role="tab" data-tab="studyo" aria-selected="false" data-t="Stüdyo">Stüdyo</button>
+      <button class="tab" role="tab" data-tab="studyo" aria-selected="false"><span data-t="Stüdyo">Stüdyo</span> <span class="tab-kapali" id="studyo-kapali" hidden data-t="kapalı">kapalı</span></button>
       <button class="tab" role="tab" data-tab="olaylar" aria-selected="false" data-t="Son olanlar">Son olanlar</button>
       <button class="tab tab-ayarlar" role="tab" data-tab="ayarlar" aria-selected="false"><svg class="tab-ikon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1L11 21h4l.4-2.9a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg><span data-t="Ayarlar">Ayarlar</span></button>
+      <button class="menu-tur" id="menu-tur" type="button" data-t="Ofis turu">Ofis turu</button>
     </nav>
 
   <main class="stage">
@@ -139,7 +147,7 @@
     <section class="overlay" id="overlay-kararlar" hidden>
       <div class="overlay-inner card">
         <h2 data-t="Bekleyen kararlar">Bekleyen kararlar</h2>
-        <p class="muted"><span data-t="Cevaplanan kararlar Obsidian'da">Cevaplanan kararlar Obsidian'da</span> <code>OFIS/Kararlar</code> <span data-t="klasöründe durur.">klasöründe durur.</span></p>
+        <p class="muted"><span data-t="Cevaplanan kararlar notlarda">Cevaplanan kararlar notlarda</span> <code>OFIS/Kararlar</code> <span data-t="klasöründe durur.">klasöründe durur.</span></p>
         <div class="ask-list wide" id="ask-list-wide"></div>
         <p class="empty" id="ask-empty-wide" data-t="Bekleyen karar yok.">Bekleyen karar yok.</p>
       </div>
@@ -193,7 +201,7 @@
     <section class="overlay overlay-wide" id="overlay-raporlar" hidden>
       <div class="overlay-inner card">
         <h2 data-t="Raporlar">Raporlar</h2>
-        <p class="muted"><span data-t="Birlikte verilen işlerin hepsi bitince Ofis tek bir rapor yazar (Obsidian'da">Birlikte verilen işlerin hepsi bitince Ofis tek bir rapor yazar (Obsidian'da</span> <code>OFIS/Raporlar</code><span data-t="). Birine tıklayınca raporun tamamı açılır.">). Birine tıklayınca raporun tamamı açılır.</span></p>
+        <p class="muted"><span data-t="Birlikte verilen işlerin hepsi bitince Ofis tek bir rapor yazar (notlarda">Birlikte verilen işlerin hepsi bitince Ofis tek bir rapor yazar (notlarda</span> <code>Office/Reports</code><span data-t="). Birine tıklayınca raporun tamamı açılır.">). Birine tıklayınca raporun tamamı açılır.</span></p>
         <div class="report-list" id="report-list"></div>
         <p class="empty" id="report-empty" hidden data-t="Henüz rapor yok.">Henüz rapor yok.</p>
       </div>
@@ -234,7 +242,7 @@
     <section class="overlay overlay-wide" id="overlay-zamanlanmis" hidden>
       <div class="overlay-inner card">
         <h2 data-t="Zamanlanmış işler">Zamanlanmış işler</h2>
-        <p class="muted" data-t="Ofis bu işleri belirtilen gün ve saatte kendiliğinden ekler. Değişiklik için CEO'ya söyle. Bir koşuya tıklayınca işin notu Obsidian'da açılır.">Ofis bu işleri belirtilen gün ve saatte kendiliğinden ekler. Değişiklik için CEO'ya söyle. Bir koşuya tıklayınca işin notu Obsidian'da açılır.</p>
+        <p class="muted" data-t="Ofis bu işleri belirtilen gün ve saatte kendiliğinden ekler. Değişiklik için CEO'ya söyle. Bir koşuya tıklayınca işin notu açılır.">Ofis bu işleri belirtilen gün ve saatte kendiliğinden ekler. Değişiklik için CEO'ya söyle. Bir koşuya tıklayınca işin notu açılır.</p>
         <div class="table-wrap">
           <table class="tasks sched-table">
             <thead><tr><th scope="col" data-t="Ad">Ad</th><th scope="col" data-t="Proje">Proje</th><th scope="col" data-t="Ne zaman">Ne zaman</th><th scope="col" data-t="Sonraki">Sonraki</th><th scope="col" data-t="Durum">Durum</th><th scope="col" data-t="Son koşu">Son koşu</th></tr></thead>
@@ -272,7 +280,7 @@
          pure helpers in web/ayarlar.js). Drawn only when the tab opens and after a save, never on a state push. -->
     <section class="overlay overlay-wide" id="overlay-ayarlar" hidden>
       <div class="overlay-inner card ayarlar">
-        <h2 data-t="Ayarlar">Ayarlar</h2>
+        <div class="ayar-bolum-bas"><h2 data-t="Ayarlar">Ayarlar</h2> <button class="btn btn-soft btn-sm" id="ayar-tur" type="button" data-t="Turu göster">Turu göster</button></div>
         <p class="muted" data-t="Ofisin adı, senin adın ve ofiste çalışan projeler. Buradaki değişiklikler hemen geçerli olur; sunucuyu yeniden başlatmak gerekmez.">Ofisin adı, senin adın ve ofiste çalışan projeler. Buradaki değişiklikler hemen geçerli olur; sunucuyu yeniden başlatmak gerekmez.</p>
 
         <section class="ayar-bolum" aria-labelledby="ayar-genel-baslik">
@@ -306,6 +314,14 @@
             <p class="ayar-ipucu" id="ayar-npc-ipucu" data-t="Açıkken ofisteki çalışanlara (Sekreter, müdürler, Muhasebeci, İK, doktor, psikolog, proje sorumluları…) kartlarından kısa bir soru sorabilirsin. Her soru Stajyer ile bir kısa çağrıdır; ofisin kendi verisiyle cevap verir, hiçbir şeyi değiştirmez. Kullanımı düşüktür ama sıfır değildir.">Açıkken ofisteki çalışanlara (Sekreter, müdürler, Muhasebeci, İK, doktor, psikolog, proje sorumluları…) kartlarından kısa bir soru sorabilirsin. Her soru Stajyer ile bir kısa çağrıdır; ofisin kendi verisiyle cevap verir, hiçbir şeyi değiştirmez. Kullanımı düşüktür ama sıfır değildir.</p>
             <p class="ayar-hata" id="ayar-npc-hata" hidden></p>
           </form>
+          <!-- the CEO's stand-in on quota (bin/ceo_yedegi.py, office.json ceo_backup): saved at once through the same genel path -->
+          <form class="ayar-genel ayar-npc" id="ayar-yedek-form" autocomplete="off" novalidate>
+            <label class="ayar-etiket ayar-secim" for="ayar-yedek-acik">
+              <input type="checkbox" id="ayar-yedek-acik" aria-describedby="ayar-yedek-ipucu ayar-yedek-hata"> <span data-t="Claude kotadayken durumu Codex anlatsın">Claude kotadayken durumu Codex anlatsın</span>
+            </label>
+            <p class="ayar-ipucu" id="ayar-yedek-ipucu" data-t="Açıkken CEO'nun kotası dolunca mesajların kaybolmaz, sırada bekler. Bu arada Codex ofisin durumunu kısaca anlatır: ne çalışıyor, ne bitti, ne senin kararını bekliyor. İş başlatmaz, karar vermez. Sorun ve ofisin kısa özeti ChatGPT hesabına gider; Codex üyeliği gerekir.">Açıkken CEO'nun kotası dolunca mesajların kaybolmaz, sırada bekler. Bu arada Codex ofisin durumunu kısaca anlatır: ne çalışıyor, ne bitti, ne senin kararını bekliyor. İş başlatmaz, karar vermez. Sorun ve ofisin kısa özeti ChatGPT hesabına gider; Codex üyeliği gerekir.</p>
+            <p class="ayar-hata" id="ayar-yedek-hata" hidden></p>
+          </form>
           <!-- the display language (ofis.json dil, bin/dil.py; web/i18n.js): saved at once through the same genel path -->
           <form class="ayar-genel ayar-dil" id="ayar-dil-form" autocomplete="off" novalidate>
             <label class="ayar-etiket" for="ayar-dil">Dil / Language</label>
@@ -332,6 +348,14 @@
             <div class="uyelikler" id="ayar-w-uyelikler"></div>
             <div id="ayar-w-secim"></div>
             <div class="secim-model" id="ayar-w-model-kap" hidden></div>
+            <fieldset class="secim-projeler" id="ayar-w-katmanlar-kap" hidden>
+              <legend class="ayar-etiket" data-t="Hangi işi kim yapsın?">Hangi işi kim yapsın?</legend>
+              <p class="ayar-ipucu" data-t="Her iş türü için ayrı bir program seçebilirsin. Seçmezsen bugünkü gibi sürer.">Her iş türü için ayrı bir program seçebilirsin. Seçmezsen bugünkü gibi sürer.</p>
+              <div class="katmanlar" id="ayar-w-katmanlar"></div>
+              <p class="ayar-ipucu" data-t="Bir satırda Claude'u seçersen o işi başka program kendiliğinden devralmaz: Claude'un kotası dolarsa iş onu bekler.">Bir satırda Claude'u seçersen o işi başka program kendiliğinden devralmaz: Claude'un kotası dolarsa iş onu bekler.</p>
+              <p class="ayar-ipucu" data-t="CEO, müdürler ve hakem yine Claude ile çalışır; planı da Claude denetler.">CEO, müdürler ve hakem yine Claude ile çalışır; planı da Claude denetler.</p>
+              <p class="ayar-hata" id="ayar-w-katmanlar-hata" role="alert" hidden></p>
+            </fieldset>
             <fieldset class="secim-projeler" id="ayar-w-projeler-kap">
               <legend class="ayar-etiket" id="ayar-w-projeler-baslik"></legend>
               <div class="secim-liste" id="ayar-w-projeler"></div>
@@ -472,15 +496,58 @@
           <h3 class="ayar-baslik" id="ayar-gizli-baslik" data-t="Gizlilik">Gizlilik</h3>
           <form class="ayar-genel" id="ayar-gizli-form" autocomplete="off" novalidate>
             <div class="gizlilik" id="ayar-gizlilik"></div>
-            <p class="ayar-ipucu"><span data-t="Ofisin Obsidian'daki klasörü (buradan değiştirilemez):">Ofisin Obsidian'daki klasörü (buradan değiştirilemez):</span> <code id="ayar-notlar"></code></p>
+            <p class="ayar-ipucu"><span data-t="Ofisin not klasörü (buradan değiştirilemez):">Ofisin not klasörü (buradan değiştirilemez):</span> <code id="ayar-notlar"></code></p>
             <p class="ayar-hata" id="ayar-gizli-hata" role="alert" hidden></p>
             <button class="btn btn-primary" type="submit" id="ayar-gizli-kaydet" data-t="Kaydet">Kaydet</button>
+          </form>
+        </section>
+        <!-- the one-way Notion copy (bin/notion.py): POST islem notion; the key is only ever sent, never shown again -->
+        <section class="ayar-bolum" aria-labelledby="ayar-notion-baslik">
+          <h3 class="ayar-baslik" id="ayar-notion-baslik" data-t="Notion'a kopya">Notion'a kopya</h3>
+          <p class="ayar-ipucu" data-t="Notların bu bilgisayarda kalır; ofis raporların ve kararların bir kopyasını Notion'a gönderir. Notion'da yaptığın değişiklik ofise gelmez, not değişince silinir.">Notların bu bilgisayarda kalır; ofis raporların ve kararların bir kopyasını Notion'a gönderir. Notion'da yaptığın değişiklik ofise gelmez, not değişince silinir.</p>
+          <form class="ayar-genel" id="ayar-notion-form" autocomplete="off" novalidate>
+            <label class="ayar-etiket ayar-secim" for="ayar-n-acik">
+              <input type="checkbox" id="ayar-n-acik" aria-describedby="ayar-n-uyari"> <span data-t="Kopyaları Notion'a gönder">Kopyaları Notion'a gönder</span>
+            </label>
+            <p class="ayar-ipucu" id="ayar-n-uyari"><strong data-t="Açıkken seçtiğin notlar bu bilgisayardan çıkar ve Notion'un sunucularında durur.">Açıkken seçtiğin notlar bu bilgisayardan çıkar ve Notion'un sunucularında durur.</strong> <span data-t="Raporlar ve kararlar kısa alıntılar, dosya adları ve inceleme bulguları içerebilir. İş notları ve raporların Düzeltmeler bölümü (komut çıktısı) gitmez; Gizlilik listendeki bir ad ya da kelime geçen not da gitmez.">Raporlar ve kararlar kısa alıntılar, dosya adları ve inceleme bulguları içerebilir. İş notları ve raporların Düzeltmeler bölümü (komut çıktısı) gitmez; Gizlilik listendeki bir ad ya da kelime geçen not da gitmez.</span></p>
+            <div id="ayar-n-alanlar" hidden>
+              <ol class="ayar-ipucu">
+                <li><a href="https://www.notion.so/profile/integrations" target="_blank" rel="noopener noreferrer" data-t="Notion'da bir bağlantı oluştur">Notion'da bir bağlantı oluştur</a><span data-t=" (içerik okuma, ekleme ve güncelleme izinleriyle) ve anahtarını kopyala."> (içerik okuma, ekleme ve güncelleme izinleriyle) ve anahtarını kopyala.</span></li>
+                <li data-t="Kopyalar için boş bir sayfa aç; sayfanın ••• menüsünden Bağlantılar'a girip bu bağlantıyı ekle.">Kopyalar için boş bir sayfa aç; sayfanın ••• menüsünden Bağlantılar'a girip bu bağlantıyı ekle.</li>
+                <li data-t="Sayfanın bağlantısını ve anahtarı buraya yapıştır.">Sayfanın bağlantısını ve anahtarı buraya yapıştır.</li>
+              </ol>
+              <div class="ayar-alan">
+                <label class="ayar-etiket" for="ayar-n-sayfa" data-t="Notion sayfasının bağlantısı">Notion sayfasının bağlantısı</label>
+                <input class="input" id="ayar-n-sayfa" type="url" maxlength="1000" spellcheck="false" placeholder="https://www.notion.so/…" aria-describedby="ayar-n-sayfa-hata">
+                <p class="ayar-hata" id="ayar-n-sayfa-hata" hidden></p>
+              </div>
+              <div class="ayar-alan">
+                <label class="ayar-etiket" for="ayar-n-anahtar" data-t="Notion anahtarı">Notion anahtarı</label>
+                <input class="input" id="ayar-n-anahtar" type="password" maxlength="250" spellcheck="false" autocomplete="off" aria-describedby="ayar-n-anahtar-ipucu ayar-n-anahtar-hata">
+                <p class="ayar-ipucu" id="ayar-n-anahtar-ipucu" data-t="Bu bilgisayarın Anahtar Zinciri'nde saklanır, bir daha gösterilmez. Kayıtlıysa boş bırak. Kopyalamayı kapatınca silinir.">Bu bilgisayarın Anahtar Zinciri'nde saklanır, bir daha gösterilmez. Kayıtlıysa boş bırak. Kopyalamayı kapatınca silinir.</p>
+                <p class="ayar-hata" id="ayar-n-anahtar-hata" hidden></p>
+              </div>
+              <fieldset class="secim-projeler">
+                <legend class="ayar-etiket" data-t="Raporları ve kararları gönderilecek projeler">Raporları ve kararları gönderilecek projeler</legend>
+                <p class="ayar-ipucu" data-t="Yalnız işaretledikten sonra yazılan notlar gider; eskiler gitmez.">Yalnız işaretledikten sonra yazılan notlar gider; eskiler gitmez.</p>
+                <div class="secim-liste" id="ayar-n-projeler"></div>
+                <p class="ayar-hata" id="ayar-n-projeler-hata" hidden></p>
+              </fieldset>
+              <label class="ayar-etiket ayar-secim" for="ayar-n-ozetler">
+                <input type="checkbox" id="ayar-n-ozetler"> <span data-t="Sabah özetini de gönder (bütün projeleri anlatır)">Sabah özetini de gönder (bütün projeleri anlatır)</span>
+              </label>
+              <p class="ayar-hata" id="ayar-n-ozetler-hata" hidden></p>
+              <p class="ayar-ipucu" id="ayar-n-durum" role="status"></p>
+            </div>
+            <p class="ayar-hata" id="ayar-notion-hata" role="alert" hidden></p>
+            <button class="btn btn-primary" type="submit" id="ayar-notion-kaydet" data-t="Kaydet">Kaydet</button>
           </form>
         </section>
         <!-- the Video Studio's per-project profiles (bin/ayarlar.py studyo_profili_dogrula; web/studyo.js) -->
         <section class="ayar-bolum" aria-labelledby="ayar-studyo-baslik">
           <h3 class="ayar-baslik" id="ayar-studyo-baslik" data-t="Video stüdyosu profilleri">Video stüdyosu profilleri</h3>
           <p class="ayar-ipucu" data-t="Bir proje ancak profili varsa video isteyebilir. İçerik türleri projenin hangi videoları yapacağını söyler; YouTube kanalı şimdilik yalnız saklanır (yükleme sonraki sürümde).">Bir proje ancak profili varsa video isteyebilir. İçerik türleri projenin hangi videoları yapacağını söyler; YouTube kanalı şimdilik yalnız saklanır (yükleme sonraki sürümde).</p>
+          <p class="ayar-uyari" id="ayar-studyo-kapali" hidden data-t="Video stüdyosu şu an kapalı: çalışmıyor ve para harcamıyor. Açılınca profiller burada görünecek.">Video stüdyosu şu an kapalı: çalışmıyor ve para harcamıyor. Açılınca profiller burada görünecek.</p>
           <div class="ayar-projeler" id="ayar-studyo-liste"></div>
           <form class="ayar-form" id="ayar-studyo-form" autocomplete="off" novalidate hidden aria-labelledby="ayar-studyo-form-baslik">
             <h4 class="ayar-form-baslik" id="ayar-studyo-form-baslik"></h4>
@@ -514,6 +581,12 @@
           </form>
         </section>
         <p class="ayar-durum" id="ayar-durum" role="status" aria-live="polite"></p>
+        <!-- unsaved edits anywhere on the tab: always in sight, one save for all of them (app.js ayarCubugu) -->
+        <div class="ayar-cubuk" id="ayar-cubuk" role="region" aria-label="Kaydedilmemiş değişiklikler" data-t-aria-label="Kaydedilmemiş değişiklikler" hidden>
+          <span id="ayar-cubuk-metin" role="status"></span>
+          <button class="btn btn-ghost" id="ayar-cubuk-vazgec" type="button" data-t="Vazgeç">Vazgeç</button>
+          <button class="btn btn-primary" id="ayar-cubuk-kaydet" type="button" data-t="Kaydet">Kaydet</button>
+        </div>
       </div>
     </section>
 
@@ -563,22 +636,26 @@
           <p class="empty" id="suan-empty" hidden data-t="Şu an çalışan ya da sırada bekleyen iş yok.">Şu an çalışan ya da sırada bekleyen iş yok.</p>
         </section>
         <section class="komuta-col komuta-sohbet" id="komuta-sohbet" role="tabpanel" aria-labelledby="komuta-tab-sohbet">
+          <div class="ceo-ust">
           <div class="ceo-simdi" id="ceo-simdi" aria-live="polite">CEO şu an: —</div>
           <details class="ceo-adimlar" id="ceo-adimlar">
             <summary><span data-t="Son adımlar">Son adımlar</span> <span class="muted" id="ceo-adimlar-sayi"></span></summary>
             <ol class="ceo-adim-list" id="ceo-adim-list"></ol>
           </details>
+          </div>
           <div class="messages komuta-messages" id="komuta-messages" aria-live="polite"></div>
           <p class="komuta-sirada" id="komuta-sirada" hidden></p>
+          <button class="btn btn-soft btn-sm" type="button" id="komuta-dene" hidden data-t="Şimdi dene" data-t-title="Kotan açıldıysa bekleyen mesajları hemen CEO'ya gönderir." title="Kotan açıldıysa bekleyen mesajları hemen CEO'ya gönderir.">Şimdi dene</button>
           <form class="komuta-form" id="komuta-form" autocomplete="off">
             <div class="hazir-sorular" id="hazir-sorular" role="group" aria-label="Hazır sorular" data-t-aria-label="Hazır sorular"></div>
             <div class="baglam-list" id="baglam-list" role="group" aria-label="Mesaja eklenen işler" data-t-aria-label="Mesaja eklenen işler"></div>
-            <textarea class="input" id="komuta-input" rows="3" maxlength="4000" placeholder="CEO'ya yaz… (Enter gönderir, Shift+Enter satır)" data-t-placeholder="CEO'ya yaz… (Enter gönderir, Shift+Enter satır)" aria-label="Mesaj" data-t-aria-label="Mesaj"></textarea>
-            <div class="drawer-actions">
-              <span class="muted" id="komuta-queue-note"></span>
+            <div class="komuta-yaz">
+              <textarea class="input" id="komuta-input" rows="1" maxlength="4000" placeholder="CEO'ya yaz… (Enter gönderir, Shift+Enter satır)" data-t-placeholder="CEO'ya yaz… (Enter gönderir, Shift+Enter satır)" aria-label="Mesaj" data-t-aria-label="Mesaj"></textarea>
               <button class="btn btn-primary" type="submit" data-t="Gönder">Gönder</button>
             </div>
+            <span class="muted" id="komuta-queue-note"></span>
           </form>
+          <div class="komuta-ekler">
           <details class="duyuru-yap" id="duyuru-yap">
             <summary data-t="Duyuru yap">Duyuru yap</summary>
             <form class="duyuru-form" id="duyuru-form" autocomplete="off">
@@ -612,6 +689,7 @@
               <ul class="yakala-son" id="yakala-son"></ul>
             </form>
           </details>
+          </div>
         </section>
         <section class="komuta-col komuta-kararlar" id="komuta-kararlar" role="tabpanel" aria-labelledby="komuta-tab-kararlar">
           <h3 class="komuta-col-title"><span data-t="Bekleyen kararlar">Bekleyen kararlar</span> <span class="count" id="komuta-ask-count"></span></h3>

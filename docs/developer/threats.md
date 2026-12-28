@@ -45,7 +45,7 @@ What the office protects, from whom, and which test shows it. The rules themselv
 | The API key leaks | Keychain, masking, deny rules | Fake: `test_api_kredisi`. Process: `test_guard` |
 | An outside reviewer changes the project | It works on a copy | Fake: `test_denetci` |
 | A video or an API run spends too much | Caps, the owner's approval card | Fake: `test_studyo`, `test_api_kredisi` |
-| OpenRouter spends money nobody chose | Its membership must be on, no takeover at quota, a token cap per job | Fake: `test_workers` |
+| OpenRouter or another provider spends money nobody chose | Its membership must be on, no takeover at quota, a token cap per job | Fake: `test_workers` |
 
 ## Forged messages and a real model
 
@@ -75,7 +75,7 @@ one fails.
   and `gh api` are forbidden only by the contract ([integrations](integrations.md#today)).
 - Without [project isolation](security.md#optional-project-isolation) OpenCode as the external coder can send the project's
   code to any host. Codex's commands have no network, but the code it reads goes to OpenAI. With OpenRouter the code goes to
-  OpenRouter and the maker of the chosen model.
+  OpenRouter and the maker of the chosen model, with any other provider to that provider.
 - A secret committed to git stays readable in the project's history, and a secret in a file with another name is not
   hidden.
 - The Codex reviewer works in the real project folder under its own read-only sandbox.

@@ -121,7 +121,7 @@ names one; `add` / `workflow` / `schedule add` print it with its short reason (`
 for the session's role, never a gate. `--external-coder` (brief field `external_coder: true`; owner decisions
 2026-11-27, bin/dis_kodlayici.py): the job (for `workflow`: its code step) is done by the external coder, Codex or
 an OpenCode model, instead of a Claude session — REFUSED unless office.json `external_coder` is on and lists the project
-and the tier. Without the flag the owner's first choice decides (`external_coder.role`); `external_coder: false` in the
+and the tier. Without the flag the owner's choice decides (`external_coder.tier_models`, `role`); `external_coder: false` in the
 brief keeps the job with Claude. `cancel` / `finish` stop its running process. `--api-credit` (brief field
 `api_credit: true`; owner decisions 2026-12-07, bin/api_kredisi.py) on `add`, `workflow`, `schedule add` (and
 `api_credit: true` in a `parallel request` file): the job's Claude session is paid from the API credit through the Agent
@@ -1637,7 +1637,7 @@ def build_parser():
          help=f"the job's Claude session is paid from the API credit ({names.CONFIG_FILE} {names.CONFIG.API_CREDIT}), not the "
               "subscription")
     flag(e, fe["EXTERNAL_CODER"], action="store_true", default=None,
-         help=f"the external coder (Codex, OpenCode Go or OpenRouter, {names.CONFIG_FILE} {names.CONFIG.EXTERNAL_CODER}) does the job; "
+         help=f"the external coder (Codex, or a model through OpenCode, {names.CONFIG_FILE} {names.CONFIG.EXTERNAL_CODER}) does the job; "
               "only in the projects the owner chose. Without it the owner's first choice does the job; "
               f'"{names.BRIEF_KEYS.EXTERNAL_CODER}": false in the brief file keeps it on Claude')
     b = command(sub, entries["START"], help="start a queued job")
@@ -1681,7 +1681,7 @@ def build_parser():
     flag(a, fe["API_CREDIT"], action="store_true",
          help=f"every step's Claude session is paid from the API credit ({names.CONFIG_FILE} {names.CONFIG.API_CREDIT})")
     flag(a, fe["EXTERNAL_CODER"], action="store_true", default=None,
-         help=f"the external coder (Codex, OpenCode Go or OpenRouter) does the {names.TIER.CODE} step; only in the projects the "
+         help=f"the external coder (Codex, or a model through OpenCode) does the {names.TIER.CODE} step; only in the projects the "
               "owner chose (without it: the owner's first choice)")
     wd = entries["WORKFLOW_DECISION"]
     ak = command(sub, wd, help="the owner's decision on a stopped workflow")

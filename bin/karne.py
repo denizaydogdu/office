@@ -763,7 +763,7 @@ def summary_text(vault, cfg="tr"):
     external = sorted((k, v) for k, v in groups.items() if "/" in k[2])
     if external:
         lines += ["", "## " + dil.t("Dış kodlayıcı", cfg), "",
-                  dil.t("Dış kodlayıcının (Codex, OpenCode Go ya da OpenRouter) yaptığı işler; yalnız seçilen projelerde. Claude "
+                  dil.t("Dış kodlayıcının (Codex ya da OpenCode üzerinden bir model) yaptığı işler; yalnız seçilen projelerde. Claude "
                         "kullanımı yoktur; Dış token, onun kendi hesabının token sayısıdır ve Claude "
                         "tokenlarıyla toplanmaz. Aynı proje ve katmandaki Claude satırlarıyla yukarıdaki tabloda "
                         "karşılaştırılır.", cfg), "",

@@ -168,7 +168,7 @@ class ServerTest(unittest.TestCase):
         resp, data = self.get("/api/kullanim")
         self.assertEqual(resp.status, 200)
         body = json.loads(data)
-        self.assertEqual(set(body), {"limitler", "dagilim", "not", "hesaplandi"})
+        self.assertEqual(set(body), {"limitler", "dagilim", "not", "hesaplandi", "planlar", "programlar"})
         self.assertEqual(set(body["dagilim"]), {"bes_saat", "haftalik"})
         self.assertEqual(body["dagilim"]["bes_saat"]["satirlar"], [])
         for bad in (ZIM_SID.encode(), b"zim", self.tmp.name.encode()):
@@ -513,7 +513,11 @@ class ServerTest(unittest.TestCase):
             f.write("özet")
         resp, data = self.get("/api/not-yolu?ad=2026-11-13&tercih=Ozetler")
         self.assertEqual(resp.status, 200)
-        self.assertEqual(json.loads(data), {"yol": "OFIS/Ozetler/2026-11-13", "kasa": "vault"})
+        self.assertEqual(json.loads(data), {"yol": "OFIS/Ozetler/2026-11-13", "kasa": "vault", "obsidian": False})
+        resp, data = self.get("/api/not?ad=2026-11-13&tercih=Ozetler")
+        self.assertEqual((resp.status, json.loads(data)["metin"]), (200, "özet"))
+        self.assertEqual(self.get("/api/not?ad=..%2Fdisarida")[0].status, 404)
+        self.assertEqual(self.get("/api/not?ad=2026-11-13", host="evil.example:80")[0].status, 403)
         resp, data = self.get("/api/not-yolu?ad=2026-11-10-blog-x")
         self.assertEqual(json.loads(data)["yol"], "OFIS/Kararlar/2026-11-10-blog-x")
         with open(os.path.join(os.path.dirname(self.vault), "disarida.md"), "w") as f:

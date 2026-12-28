@@ -74,6 +74,13 @@ class CheckTest(Base):
         self.assertEqual(self.fields("sinirlar", sinirlar={"es_zamanli": None}), ["es_zamanli"])
         self.assertEqual(self.fields("ozet", otomatik="evet"), ["otomatik"])
 
+    def test_a_provider_without_a_default_needs_a_model(self):
+        have = {"codex": False, "opencode_go": False, "openrouter": False, "deepseek": True}
+        self.assertEqual(self.fields("secim", uyelikler=have, ikinci="deepseek"), ["model"])
+        self.assertEqual(self.fields("secim", uyelikler=have, ikinci="deepseek", model="deepseek/pro"), [])
+        cfg = first_run.build(self.answers(uyelikler=have, ikinci="deepseek", model="deepseek/pro"))
+        self.assertEqual(cfg[C.EXTERNAL_CODER]["model"], "deepseek/pro")
+
     def test_the_membership_step_does_not_judge_the_later_choice(self):
         # Codex unticked after it was chosen: the choice step says so, not this one
         self.assertEqual(self.fields("uyelik", uyelikler={"codex": False, "opencode_go": False, "openrouter": False}), [])
@@ -117,6 +124,8 @@ class CheckTest(Base):
 
     def test_the_open_vault_is_suggested_first(self):
         self.assertEqual(first_run.vaults(), [])
+        self.assertEqual(first_run.start_values()["notlar"], "~/Documents/Notes/" + names.VAULT_FOLDER)
+        self.assertEqual(self.fields("notlar", notlar=first_run.start_values()["notlar"]), [])
         folder = self.home / "Library" / "Application Support" / "obsidian"
         folder.mkdir(parents=True)
         (folder / "obsidian.json").write_text(json.dumps({"vaults": {
@@ -249,6 +258,68 @@ class ServerTest(Base):
         self.assertEqual(ask("tr"), "Adın boş olamaz.")
         self.assertNotEqual(ask("en"), ask("tr"))
 
+    def test_a_folder_is_chosen_in_the_computers_own_window(self):
+        vault = self.home / "Notlar" / "Vault"
+        (vault / ".obsidian").mkdir(parents=True)
+        (self.home / "arge").mkdir()
+        asked = []
+
+        def window(path, code=0, said=""):
+            def run(args, **kw):
+                asked.append(args)
+                return mock.Mock(returncode=code, stdout=json.dumps([str(path)] if path else []) + "\n", stderr=said)
+            return run
+        choose = lambda field, path, code=0: first_run.choose_folder(field, "~/Notlar/Vault/Yok/Office", "tr", window(path, code))
+        self.assertEqual(choose("notlar", vault), "~/Notlar/Vault/" + names.VAULT_FOLDER)  # the vault itself: a folder in it
+        self.assertEqual(choose("notlar", vault / "Ofisim"), "~/Notlar/Vault/Ofisim")
+        (self.home / "Documents" / "Notes").mkdir(parents=True)  # no Obsidian: a plain notes folder works the same way
+        self.assertEqual(choose("notlar", self.home / "Documents" / "Notes"), "~/Documents/Notes/" + names.VAULT_FOLDER)
+        (self.home / "Baska" / "Yer").mkdir(parents=True)
+        (self.home / "Documents" / "Notes" / names.VAULT_FOLDER).symlink_to(self.home / "Baska" / "Yer")
+        self.assertEqual(choose("notlar", self.home / "Documents" / "Notes"), "~/Baska/Yer")  # the real place is shown
+        self.assertEqual(choose("arge", self.home / "arge"), "~/arge")
+        self.assertEqual(choose("arge", None), "")  # closed without a choice
+        for broken in (window("", 1, "execution error: no window server (-1713)"), mock.Mock(side_effect=OSError),
+                       lambda *a, **kw: mock.Mock(returncode=0, stdout="?", stderr=""), mock.Mock(side_effect=subprocess.TimeoutExpired("osascript", 1))):
+            self.assertIsNone(first_run.choose_folder("arge", "", "tr", broken))
+        self.assertEqual(asked[0][-2:], [str(vault), "one"])  # it opens at the nearest folder that exists
+        self.assertNotIn(str(vault), asked[0][4])  # an argument, never part of the script
+        with mock.patch.object(first_run, "can_choose", return_value=True), \
+                mock.patch.object(first_run, "choose_folder", return_value="~/arge"):
+            ask = lambda **over: self.ask("POST", "/api/setup/folder", {"alan": "arge", "simdi": "", "dil": "tr", **over})
+            status, body, _ = ask()
+            self.assertEqual((status, json.loads(body)), (200, {"yol": "~/arge"}))
+            self.assertEqual([ask(alan="dil")[0], ask(simdi=5)[0]], [400, 400])
+            self.assertEqual(self.ask("POST", "/api/setup/folder", {"alan": "arge", "simdi": ""}, X_Ofis_Token="x")[0], 403)
+            with mock.patch.object(first_run, "choose_folder", return_value=None):
+                self.assertEqual(ask()[0], 500)
+            with self.page.choosing:
+                self.assertEqual(ask()[0], 409)
+
+    def test_several_folders_are_chosen_for_the_privacy_lists(self):
+        (self.home / "Notlar" / "Office").mkdir(parents=True)
+        asked = []
+
+        def window(paths, code=0, said=""):
+            def run(args, **kw):
+                asked.append(args)
+                return mock.Mock(returncode=code, stdout=json.dumps(paths), stderr=said)
+            return run
+        choose = lambda field, *a: first_run.choose_names(field, "~/Notlar/Office", "tr", window(*a))
+        self.assertEqual(choose("yasak_yollar", ["/x/is yeri", "/y/AİLE", "/z/is yeri"]), ["is yeri", "AİLE"])
+        self.assertEqual(choose("ozel_klasorler", ["/"]), [])  # the disk itself has no name to list
+        self.assertEqual([a[-2:] for a in asked], [[os.path.realpath(self.home), "many"],
+                                                   [os.path.realpath(self.home / "Notlar"), "many"]])
+        self.assertIsNone(choose("yasak_yollar", ["/x/a\nb"]))  # a line break in a name: said, never a wrong rule
+        self.assertEqual(choose("yasak_yollar", []), [])  # closed without a choice
+        self.assertIsNone(choose("yasak_yollar", [], 1, "no window server (-1713)"))
+        with mock.patch.object(first_run, "can_choose", return_value=True), \
+                mock.patch.object(first_run, "choose_names", return_value=["a", "b"]):
+            status, body, _ = self.ask("POST", "/api/setup/folder", {"alan": "ozel_klasorler", "simdi": "", "dil": "tr"})
+            self.assertEqual((status, json.loads(body)), (200, {"adlar": ["a", "b"]}))
+            with mock.patch.object(first_run, "choose_names", return_value=None):
+                self.assertEqual(self.ask("POST", "/api/setup/folder", {"alan": "yasak_yollar", "simdi": ""})[0], 500)
+
     def test_finishing_ends_the_setup_server(self):
         status, body, _ = self.ask("POST", "/api/setup/finish", {"veri": self.answers()})
         self.assertEqual((status, json.loads(body)["tamam"]), (200, True))
@@ -307,6 +378,17 @@ class ChoiceTextTest(unittest.TestCase):
         return self.run_js("(({birinci, ikinci}) => [birinci, ikinci])(c.duzelt(" + json.dumps(
             {"uyelikler": {"codex": codex, "opencode_go": False, "openrouter": False}, "birinci": first, "ikinci": second}) + "))")
 
+    def test_the_closed_words_split_into_boxes_and_the_owners_own(self):
+        out = self.run_js("[c.kelimeleriAyir(['sifre', 'şifre', 'password', 'müşteri']), c.kelimeleriBirlestir([true, true], ['x', 'parola'])]")
+        self.assertEqual(out[0]["kutular"][:4], [True, False, False, False])  # one word of a box is the owner's own word
+        self.assertEqual(out[0]["kendi"], ["password", "müşteri"])
+        self.assertEqual(out[1], ["sifre", "şifre", "parola", "x"])
+
+    def test_the_default_words_are_the_first_boxes(self):
+        words = first_run.start_values()["gizlilik"]["yasak_kelimeler"]
+        out = self.run_js(f"c.kelimeleriAyir({json.dumps(words)})")
+        self.assertEqual((out["kutular"][:5], out["kendi"]), ([True] * 4 + [False], []))
+
     def test_one_of_the_two_is_always_claude(self):
         self.assertEqual(self.fix("codex", "yok"), ["codex", "claude"])
         self.assertEqual(self.fix("claude", "claude"), ["claude", "yok"])
@@ -320,6 +402,25 @@ class ChoiceTextTest(unittest.TestCase):
         self.assertIn("Codex", self.run_js("c.projesizUyarisi({birinci: 'claude', ikinci: 'codex'}, [])"))
         self.assertEqual(self.run_js("[c.projesizUyarisi({birinci: 'claude', ikinci: 'codex'}, ['a']), "
                                      "c.projesizUyarisi({birinci: 'claude', ikinci: 'yok'}, [])]"), ["", ""])
+
+    def test_the_table_of_who_does_what(self):
+        v = {"uyelikler": {"codex": True, "opencode_go": False}, "birinci": "codex", "ikinci": "claude",
+             "genel_katmanlar": ["code", "general"], "katmanlar": {"planning": "", "code": "openrouter/a/b", "easy": "claude"}}
+        who, used, fixed, rows, said, plain = self.run_js(
+            f"((v) => [['planning', 'code', 'easy'].map((k) => c.varsayilanCalisan(v, k)), c.disCalisanlar(v), "
+            "c.duzelt(v).katmanlar, [c.satirModeli('codex', '', 'codex/default'), c.satirModeli('codex', 'gpt-6'), "
+            "c.satirModeli('deepseek', ''), c.satirModeli('opencode_go', 'kimi'), c.satirModeli('openrouter', 'openrouter/a/b'), "
+            "c.satirModeli('openrouter', 'z-ai/glm')], c.secimOzeti(v), c.secimOzeti({...v, katmanlar: undefined})])"
+            f"({json.dumps(v)})")
+        self.assertEqual(who, ["claude", "codex", "claude"])
+        self.assertEqual(used, ["codex", "openrouter"])
+        self.assertEqual(fixed, {"planning": "", "code": "", "easy": "claude"})  # OpenRouter is not ticked
+        self.assertEqual(rows, ["codex/default", "codex/gpt-6", "deepseek/", "opencode-go/kimi", "openrouter/a/b",
+                                "openrouter/z-ai/glm"])
+        self.assertIn("tabloya göre", said)
+        self.assertNotIn("tablo", plain)
+        warned = self.run_js("c.projesizUyarisi({birinci: 'claude', ikinci: 'yok', katmanlar: {easy: 'codex/default'}}, [])")
+        self.assertIn("Codex", warned)
 
     def test_the_models_are_grouped_by_maker_with_their_prices(self):
         liste = [{"model": "openrouter/google/g", "girdi": 0.825, "cikti": 4.125}, {"model": "openrouter/z/f:free", "girdi": 0, "cikti": 0}]
@@ -345,6 +446,23 @@ class ChoiceTextTest(unittest.TestCase):
     def test_the_price_is_never_left_unsaid(self):
         for liste in ("undefined", "null"):
             self.assertIn("gerçek para", self.run_js(f"c.modelNotu('openrouter', 'openrouter/a/b', {liste})"))
+
+    def test_other_providers_come_from_the_computer(self):
+        found = {"opencode_go": {"kurulu": True}, "saglayicilar": {"deepseek": {"isim": "DeepSeek", "anahtar": True},
+                                                                     "openai": {"isim": "OpenAI", "anahtar": False},
+                                                                     "azure": {"isim": "Azure", "anahtar": True, "eksik": True}}}
+        have = {"codex": True, "deepseek": True, "mistral": True, "groq": False}
+        rows, tones, choices, coder = self.run_js(
+            f"[c.digerSaglayicilar({json.dumps(found)}, {json.dumps(have)}).map((p) => p.isim), "
+            f"['deepseek', 'openai', 'mistral', 'azure'].map((ad) => c.saglayiciDurumu(ad, {json.dumps(found)}).ton), "
+            f"c.secenekler({json.dumps(have)}).map((o) => o.deger), "
+            "['deepseek/x', 'opencode/x', 'opencode-go/x', 'openrouter/a/b', 'codex/default', 'x'].map(c.modelinCalisani)]")
+        self.assertEqual(rows, ["Azure", "DeepSeek", "mistral", "OpenAI"])
+        self.assertEqual(tones, ["ok", "uyari", "uyari", "uyari"])
+        self.assertEqual(choices, ["claude", "codex", "deepseek", "mistral"])
+        self.assertEqual(coder, ["deepseek", "opencode_go", "opencode_go", "openrouter", "codex", "opencode_go"])
+        self.assertIn("kendiliğinden devralmaz", self.run_js("c.secimOzeti({birinci: 'claude', ikinci: 'deepseek', kendiliginden: true})"))
+        self.assertIn("gerçek para", self.run_js("c.modelNotu('deepseek', '', [])"))
 
     def test_an_api_key_login_is_a_warning(self):
         got = self.run_js("[c.programDurumu('codex', {kurulu: true, giris: true, plan: 'api'}), "

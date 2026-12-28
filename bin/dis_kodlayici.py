@@ -11,7 +11,7 @@ start (quota, auth, a missing binary or sandbox), the job does not wait: it star
 in its note; (3) the page and the notes call the worker "Dış kodlayıcı (<model>)".
 
 Marking: `ofis.py ekle --dis-kodlayici` (brief file `dis_kodlayici: true`; `akis --dis-kodlayici` marks the workflow's
-kod step). izin_reddi() refuses (REFUSED) a project or tier the config does not allow, and everything while the
+kod step; the plan step follows the owner's `tier_models`, bin/workers.py). izin_reddi() refuses (REFUSED) a project or tier the config does not allow, and everything while the
 switch is off. The server record gets `dis_kodlayici` = the model (trusted; the note carries it for reading) and
 `model_kaynagi: dis` (model selection never counts such a row as Claude evidence). The record keeps the Claude model
 of the tier as `model`: a fallback starts with it.
@@ -93,7 +93,8 @@ UNVAN = dil.N_("Dış kodlayıcı")  # the role's name (Turkish source; unvan(mo
 FOLDER = names.STATE_DIRS.EXTERNAL_CODER  # durum/dis_kodlayici/<job stem>/; every spelling is read (folder)
 # model_kaynagi of such a job (bin/model_secimi.py never counts it as Claude evidence)
 MODEL_SOURCE = names.MODEL_SOURCE.EXTERNAL
-ALLOWED_TIERS = (names.TIER.EASY, names.TIER.GENERAL, names.TIER.CODE)  # never inceleme / planlama
+# never inceleme; planlama only through its own entry in `tier_models`, and then its run writes nothing (salt_okunur)
+ALLOWED_TIERS = (names.TIER.EASY, names.TIER.GENERAL, names.TIER.CODE)
 DEFAULT_TIMEOUT = 1800
 MIN_TIMEOUT, MAX_TIMEOUT = 60, 7200
 # the whole job's cap, every run together, until the owner lets it go on (`office.py resume` gives it a new share)
@@ -184,19 +185,27 @@ _CONTRACT_TEMPLATE = """This session was started by the office (Ofis) of {owner}
   finding is not), "<<OWNER_ANSWER>>" or "<<MANAGER_ANSWER>> · ...]" (the answer to your question:
   continue) or "<<RESUME>>" (go on with the stopped job). Every such message ends with a new report in the
   same form.
+- When something other than the task itself held you up (a blocked command, a wrong or missing instruction, a broken
+  tool or test setup, missing information), add a short section "<<FRICTION>>" to your <<DONE>> or <<STUCK>> report: at
+  most 3 bullet lines, each starting with "office:" or "project:" (whose problem it is), then what you tried, what
+  happened and what would fix it. Leave it out when nothing did; the task's own difficulty does not belong there.
 - Optionally end a <<DONE>> report with a short section "<<LESSONS>>": 1–5 bullet lines on what the next person doing
   similar work in this project should know (facts only)."""
 _KOD_CONTRACT_TEMPLATE = """
 - This is a code job. Your <<DONE>> report must also contain a short section "<<DECISIONS_ASSUMPTIONS>>": the
   defaults you chose, what you treated as out of scope, and how you read requirements that conflicted or were unclear
   ("yok" if there were none). Run the tests yourself before reporting."""
+_PLAN_CONTRACT_TEMPLATE = """
+- This is a planning job: read the project and report, change nothing. The folder is read-only for you; write a
+  scratch file only in $TMPDIR. Your <<DONE>> report is the whole plan in the form the task asks for (not one
+  paragraph), with nothing left out: nobody sees your other messages."""
 # The <<…>> marks are the names a session must recognise or type (bin/names.py), filled in at import; {owner},
 # {project} and {session} are format fields filled per run (gorev_metni).
 def _contract_names():
     return {"REPORT": names.COMMANDS.REPORT, "CMD_FILE": names.CMD_FILE, "KIND_FLAG": names.FLAGS.KIND,
             "CHECK_FAILED": names.PREFIXES.CHECK_FAILED, "REVIEW_FINDINGS": names.PREFIXES.REVIEW_FINDINGS,
             "OWNER_ANSWER": names.PREFIXES.OWNER_ANSWER, "MANAGER_ANSWER": names.PREFIXES.MANAGER_ANSWER,
-            "RESUME": names.PREFIXES.RESUME, "LESSONS": names.HEADINGS.LESSONS,
+            "RESUME": names.PREFIXES.RESUME, "LESSONS": names.HEADINGS.LESSONS, "FRICTION": names.HEADINGS.FRICTION,
             "DECISIONS_ASSUMPTIONS": names.HEADINGS.DECISIONS_ASSUMPTIONS, "DONE": names.REPORT_KINDS.DONE,
             "STUCK": names.REPORT_KINDS.STUCK, "QUESTION": names.REPORT_KINDS.QUESTION,
             "REPORT_HEAD": names.VERDICTS.REPORT_HEAD}
@@ -211,6 +220,7 @@ def _named(template):
 
 OPENCODE_CONTRACT = _named(_CONTRACT_TEMPLATE)
 OPENCODE_KOD_CONTRACT = _named(_KOD_CONTRACT_TEMPLATE)
+OPENCODE_PLAN_CONTRACT = _named(_PLAN_CONTRACT_TEMPLATE)  # the same in both languages
 _HEAD = names.VERDICTS.REPORT_HEAD
 RESUME_REMINDER = (f"\n\n(Bitince raporunu yine son mesajında ilk satırı `{_HEAD}: {names.REPORT_KINDS.DONE}`, "
                    f"`{_HEAD}: {names.REPORT_KINDS.STUCK}` ya da `{_HEAD}: {names.REPORT_KINDS.QUESTION}` olacak "
@@ -265,15 +275,19 @@ def _config(cfg, key):
 
 
 def ayarlar(cfg):
-    """The validated `dis_kodlayici` block, or None while it is off or unusable: {model, projeler, katmanlar,
-    zaman_asimi_s, is_suresi_s, is_token}. The block and its keys and tiers are read in any spelling (names.CONFIG.EXTERNAL_CODER); the
-    returned keys are this module's own."""
+    """The validated `dis_kodlayici` block, or None while it is off or unusable: {model ("" with `role: none`), projeler,
+    katmanlar (the tiers it may take now, also through `tier_models`), zaman_asimi_s, is_suresi_s, is_token}. The block
+    and its keys and tiers are read in any spelling (names.CONFIG.EXTERNAL_CODER); the returned keys are this module's
+    own."""
     c = names.CONFIG.EXTERNAL_CODER
     raw = _config(cfg, c)
     if not isinstance(raw, dict) or raw.get(c.ENABLED) is not True:
         return None
     model = raw.get(c.MODEL)
-    if not isinstance(model, str) or not MODEL.fullmatch(model):
+    own = workers.external(workers.tier_models(cfg))
+    if workers.role(cfg) == workers.ONLY_TIERS or not isinstance(model, str) or not MODEL.fullmatch(model):
+        model = ""
+    if not model and not own:
         return None
     projects = raw.get(c.PROJECTS)
     projects = [p for p in projects if isinstance(p, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", p)] \
@@ -287,7 +301,8 @@ def ayarlar(cfg):
         value = raw.get(key)
         ok = isinstance(value, (int, float)) and not isinstance(value, bool) and value >= low
         return int(value) if ok else int(default)
-    return {"model": model, "projeler": projects, "katmanlar": tiers, "zaman_asimi_s": int(timeout),
+    return {"model": model, "projeler": projects, "katmanlar": [*(tiers if model else []), *(
+                t for t in own if not model or t not in tiers)], "zaman_asimi_s": int(timeout),
             "is_suresi_s": max(cap(c.JOB_TIMEOUT_S, timeout * JOB_TIMEOUTS, 1), MIN_TIMEOUT),
             "is_token": cap(c.JOB_TOKENS, DEFAULT_JOB_TOKENS, 1)}
 
@@ -300,22 +315,41 @@ def pilot_projeleri(cfg):
     return [p for p in items if isinstance(p, str)] if isinstance(items, list) else []
 
 
-def uyelik_reddi(cfg, model):
+def uyelik_reddi(cfg, model, project):
+    """Why this model may not work in this project now: no membership, or an isolated project and a provider whose host
+    the office does not know (its one allowed host could not be checked)."""
+    import launch
     coder = workers.coder_of(model)
+    if workers.other(coder) and launch.isolated(cfg, project):
+        return f"the project is isolated and {workers.name_of(coder)} cannot work in an isolated project"
     return "" if workers.member(cfg, coder) else \
-        f"the owner has no {workers.NAMES[coder]} membership (the Settings page)"
+        f"the owner has no {workers.name_of(coder)} membership (the Settings page)"
 
 
-def izin_reddi(cfg, project, tier):
-    """Why a job of this project and tier may not go to the external coder ("" when it may)."""
+def katman_modeli(cfg, tier):
+    """The model a new job of this tier gets from the external coder: the tier's own (`tier_models`), else the block's
+    ("" when it has none)."""
+    own = workers.external(workers.tier_models(cfg)).get(names.canon(names.TIER, tier))
+    return own or (ayarlar(cfg) or {}).get("model") or ""
+
+
+def izin_reddi(cfg, project, tier, model=None):
+    """Why a job of this project and tier may not go to the external coder ("" when it may). model: the one a job was
+    added with; else the one a new job would get."""
     import launch  # lazy: launch imports this module
     s = ayarlar(cfg)
     tier = names.canon(names.TIER, tier)
     if s is None:
         return f"the external coder ({names.CONFIG.EXTERNAL_CODER}) is off in {names.CONFIG_FILE}"
-    reason = uyelik_reddi(cfg, s["model"])
+    chosen = model or katman_modeli(cfg, tier)
+    reason = uyelik_reddi(cfg, chosen, project) if chosen else ""
     if reason:
         return reason
+    coder = workers.coder_of(chosen) if chosen else ""
+    # the block's own model is checked at the job's start, when its model is passed
+    if coder and (model or tier in workers.external(workers.tier_models(cfg))) and not workers.reaches(cfg, project, coder):
+        return f"the project is isolated and its model host is not {workers.HOSTS.get(coder)}, the one of " \
+               f"{workers.name_of(coder)}"
     if project not in s["projeler"]:
         allowed = ", ".join(s["projeler"]) or "no project"
         return f"the external coder is allowed only in: {allowed} (the owner chooses the projects on the Settings page)"
@@ -329,21 +363,44 @@ def izin_reddi(cfg, project, tier):
 
 
 def ilk_secenek(cfg, project, tier):
-    """True when the owner made the external coder the first choice and it may take this job: `office.py add` then
-    gives it the job without being asked for it."""
-    return workers.role(cfg) == workers.FIRST and not izin_reddi(cfg, project, tier)
+    """True when the owner made the external coder the first choice for this kind of task and it may take this job:
+    `office.py add` then gives it the job without being asked for it."""
+    return once_dis(cfg, tier) and not izin_reddi(cfg, project, tier)
+
+
+def once_dis(cfg, tier):
+    """True when the external coder comes first for this tier: its own entry decides, else the block's `role`."""
+    own = workers.tier_models(cfg).get(names.canon(names.TIER, tier))
+    return own != workers.CLAUDE if own else workers.role(cfg) == workers.FIRST
+
+
+def planlar(cfg, project, tier):
+    """True when a planning job or a workflow's plan step goes to the external coder: only the tier's own entry sends
+    it there, never the first choice alone."""
+    return names.canon(names.TIER, tier) in workers.external(workers.tier_models(cfg)) and not izin_reddi(cfg, project, tier)
+
+
+def salt_okunur(rec):
+    """True for a job that only reads and reports (planning, a workflow's plan step): its run cannot write in the
+    project's folder."""
+    rec = rec or {}
+    return names.canon(names.TIER, rec.get(K.TIER)) == names.TIER.PLANNING or \
+        names.canon("step", rec.get(K.STEP_KIND)) == names.STEP.PLAN
 
 
 def yedek(cfg, durum_dir, project, tier):
     """True when it may take a queued job because Claude and its backup are both on quota: the owner made it the second
-    choice that takes over by itself, it is ready, no run of it hit a limit or failed to begin within the last hour, and
-    it runs on a plan (OpenRouter and Codex with an API key bill every token: that waits for the owner's word)."""
+    choice that takes over by itself and did not name Claude for this kind of task, it is ready, no run of it hit a limit
+    or failed to begin within the last hour, and it runs on a plan (OpenRouter, any other provider and Codex with an API
+    key may bill every token: that waits for the owner's word)."""
     if workers.role(cfg) != workers.SECOND or not workers.auto(cfg) or izin_reddi(cfg, project, tier):
+        return False
+    if workers.tier_models(cfg).get(names.canon(names.TIER, tier)) == workers.CLAUDE:
         return False
     if dinleniyor(durum_dir) or hazirlik(cfg, project, tier):
         return False
-    model = ayarlar(cfg)["model"]
-    if workers.coder_of(model) == workers.OPENROUTER:
+    model = katman_modeli(cfg, tier)
+    if workers.per_token(workers.coder_of(model)):
         return False
     return not codex_runner.mine(model) or codex_runner.login(program(cfg, model)[1]) == "chatgpt"
 
@@ -397,11 +454,11 @@ def sandbox_binary(isolated=False):
 def hazirlik(cfg, project, tier, model=None):
     """Why the external coder cannot start this job now ("" when it can): the switch, the project / tier, the
     membership, program and login of the job's own model (it keeps the one it was added with), and sandbox-exec. A reason means the job starts as a Claude job (decision 2)."""
-    reason = izin_reddi(cfg, project, tier)
+    reason = izin_reddi(cfg, project, tier, model)
     if reason:
         return f"pilot artık izin vermiyor ({reason})"
-    model = model or ayarlar(cfg)["model"]
-    reason = uyelik_reddi(cfg, model)
+    model = model or katman_modeli(cfg, tier)
+    reason = uyelik_reddi(cfg, model, project)
     if reason:
         return reason
     name, path = program(cfg, model)
@@ -412,8 +469,10 @@ def hazirlik(cfg, project, tier, model=None):
         return "sandbox-exec bulunamadı"
     if codex_runner.mine(model) and codex_runner.login(path) == "":
         return dil.t("Codex'e giriş yapılmamış (Terminal'de: codex login)", cfg)
-    if saglayici(model) == workers.OPENROUTER and not anahtar(workers.OPENROUTER):
-        return dil.t("OpenRouter anahtarı yok (Terminal'de: opencode auth login openrouter)", cfg)
+    coder = workers.coder_of(model)
+    if workers.per_token(coder) and not anahtar(coder):
+        return dil.t("{ad} anahtarı yok (Terminal'de: opencode auth login {kimlik})", cfg, ad=workers.name_of(coder),
+                     kimlik=coder)
     return ""
 
 
@@ -602,14 +661,15 @@ def gizli_yerler(cfg, cwd, home=None):
 
 
 def sandbox_profili(cwd, cfg, alan, opencode=None, home=None, korunan=(), port=None, isolated=False, proxy_port=None,
-                    maven=None, yeni=None, jdk=None, kapali=None):
+                    maven=None, yeni=None, jdk=None, kapali=None, salt=False):
     """The SBPL profile of a run or of a Kontrol in a pilot project (later rules win): reads only the job's folder,
     the job's own area (opencode's data, cache, state, config, temp — never the shared opencode data) and opencode's
     program outside the system folders; writes only in the job's folder (never GUARDED_IN_FOLDER, GUARDED_ANYWHERE at
     any depth, the project's `korunan` paths) and the job's area; no Unix socket but DNS, no loopback, no keychain,
     clipboard or LaunchServices, no Apple events; this office folder, the vault, forbidden / private / credential paths
     and the secret stores hidden. Raises Hata when a path cannot be written into the profile or cwd lies inside a
-    hidden place. kapali: a Check that may use local ports gets all of them but these (kapali_portlar)."""
+    hidden place. kapali: a Check that may use local ports gets all of them but these (kapali_portlar). salt: a run that
+    only reads (salt_okunur) writes nothing in the job's folder."""
     home = os.path.realpath(home or os.path.expanduser("~"))
     cwd = os.path.realpath(cwd)
     alan = os.path.realpath(alan)
@@ -702,47 +762,79 @@ def sandbox_profili(cwd, cfg, alan, opencode=None, home=None, korunan=(), port=N
     for word in rules.kelimeler:  # a credential word in a name under the home folder, outside the job's folder
         lines.append(f'(deny file-read* file-write* (require-all (subpath {_q(home)}) (regex #"{_ci(word)}") '
                      f"(require-not (subpath {_q(cwd)}))))")
+    if salt:  # last, so no rule above opens the folder again
+        lines.append(f"(deny file-write* (subpath {_q(cwd)}))")
     return "\n".join(lines) + "\n"
 
 
 GO_INTEGRATION = "opencode-go"
 # The providers OpenCode uses with a key, and each one's variable (models.dev)
 KEY_VARS = {GO_INTEGRATION: "OPENCODE_API_KEY", workers.OPENROUTER: "OPENROUTER_API_KEY"}
+OTHER_KEY_VAR = "OFIS_PROVIDER_API_KEY"  # any other provider: the run's opencode config names it (saglayici_ortami)
 
 
 def saglayici(model):
     return str(model or "").partition("/")[0]
 
 
-def anahtar(integration=GO_INTEGRATION, home=None):
-    """A provider's key from opencode's own credential store (read-only, outside the sandbox), or "": the run gets only
-    the key of its model's provider (KEY_VARS) and its own empty data folder."""
-    if integration not in KEY_VARS:
-        return ""
+def _girisler(home=None):
+    """{provider id: its login} from opencode's own credential store (read-only, outside the sandbox): the active one of
+    each provider, {} when the store cannot be read."""
     import sqlite3
     home = os.path.realpath(home or os.path.expanduser("~"))
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
     db = os.path.join(data, "opencode", "opencode.db")
     if not os.path.isfile(db):
-        return ""
+        return {}
     try:
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
         try:
-            row = con.execute("select value from credential where integration_id = ? order by active desc, "
-                              "time_updated desc limit 1", (integration,)).fetchone()
+            rows = con.execute("select integration_id, value from credential order by active desc, "
+                               "time_updated desc").fetchall()
         finally:
             con.close()
-        value = json.loads(row[0]) if row else {}
-    except (sqlite3.Error, ValueError, TypeError):
-        return ""
-    key = value.get("key") if isinstance(value, dict) else None
+    except sqlite3.Error:
+        return {}
+    out = {}
+    for provider, value in rows:
+        if isinstance(provider, str) and provider not in out:
+            try:
+                out[provider] = json.loads(value)
+            except (ValueError, TypeError):
+                out[provider] = None
+    return out
+
+
+def _anahtari(login):
+    key = login.get("key") if isinstance(login, dict) else None
     return key if isinstance(key, str) and re.fullmatch(r"[\x21-\x7e]{8,512}", key) else ""
 
 
+def anahtar(integration=GO_INTEGRATION, home=None):
+    """A provider's key, or "": the run gets only the key of its model's provider and its own empty data folder."""
+    if integration not in KEY_VARS and not workers.other(integration):
+        return ""
+    return _anahtari(_girisler(home).get(integration))
+
+
+def girisler(home=None):
+    """{provider id: True with a key, False with an account login}; never a key itself. A damaged entry or key is no login."""
+    return {provider: bool(_anahtari(login)) for provider, login in _girisler(home).items()
+            if _anahtari(login) or (isinstance(login, dict) and login and "key" not in login)}
+
+
 def saglayici_ortami(model):
-    """{the variable: the key} of the model's provider, never of another one; {} without a saved key."""
-    found = anahtar(saglayici(model))
-    return {KEY_VARS[saglayici(model)]: found} if found else {}
+    """What a run's environment gets for its model's provider, never for another one; {} without a saved key: {the
+    variable: the key}. OpenCode knows a variable of its own for each provider; for one without an entry in KEY_VARS the
+    config of the run names ours instead, so a new provider needs no code (checked with opencode 2.4.3)."""
+    provider = saglayici(model)
+    found = anahtar(provider)
+    if not found:
+        return {}
+    if provider in KEY_VARS:
+        return {KEY_VARS[provider]: found}
+    config = {**permissions(), "provider": {provider: {"options": {"apiKey": f"{{env:{OTHER_KEY_VAR}}}"}}}}
+    return {OTHER_KEY_VAR: found, "OPENCODE_CONFIG_CONTENT": json.dumps(config)}
 
 
 # The page's ports (server.PORTS) and those of the model tunnels: closed to a Check also while nothing listens there.
@@ -1162,7 +1254,7 @@ def argv(sandbox, profile, opencode, model, session, prompt, opencode_session=""
 # --- the prompt ---
 
 def gorev_metni(project, session, tier, task, kurallar="", rol="", dersler="", duyurular=None, dosyalar=False,
-                owner=None):
+                owner=None, salt=False):
     """The first message of a run: the contract, the same project / role / lesson / announcement / file sections a
     Claude session gets, then the task."""
     import duyuru
@@ -1171,7 +1263,9 @@ def gorev_metni(project, session, tier, task, kurallar="", rol="", dersler="", d
     en = dil.kod() == "en"
     text = (OPENCODE_CONTRACT_EN if en else OPENCODE_CONTRACT).format(owner=owner or sahip.ad(), project=project,
                                                                       session=session)
-    if tier == launch.KOD_TIER:
+    if salt:  # a plan step of the code tier too: never both
+        text += OPENCODE_PLAN_CONTRACT
+    elif tier == launch.KOD_TIER:
         text += OPENCODE_KOD_CONTRACT_EN if en else OPENCODE_KOD_CONTRACT
     if dosyalar:
         text += launch.DOSYA_CONTRACT
@@ -1345,7 +1439,7 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
         if not ilk and not SESSION_ID.fullmatch(opencode_session):
             raise Hata("dış kodlayıcının oturum kimliği yok; devam ettirilemez", ariza.MISSING)
         text = mesaj if ilk else mesaj.strip() + resume_reminder()
-        refusal = uyelik_reddi(cfg, rec.get(KEY))  # switched off since: a waiting message spends nothing either
+        refusal = uyelik_reddi(cfg, rec.get(KEY), rec.get(K.PROJECT))  # switched off since: a waiting message spends nothing either
         if refusal:
             raise Hata(refusal, ariza.MISSING)
         name, path = program(cfg, rec.get(KEY))
@@ -1356,8 +1450,10 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
             model_host = launch.checked_host(cfg, rec.get(K.PROJECT), rec)
         except launch.Refused as e:
             raise Hata(str(e), ariza.REFUSED) from e
-        if model_host and name == "codex" and model_host != codex_runner.HOST:
-            raise Hata(f"isolation.model_host must be {codex_runner.HOST} for Codex", ariza.REFUSED)
+        coder = workers.coder_of(rec.get(KEY))
+        if model_host and not workers.fits(coder, model_host):  # at every run: the job's own model, the host it will use
+            raise Hata(f"isolation.model_host must be {workers.HOSTS.get(coder)} for {workers.name_of(coder)}",
+                       ariza.REFUSED)
         pay = _pay(durum_dir, job_name, n, s, yeni_pay)
         # the wrapper reads only this trusted request (never ofis.json): the binary and the vault as the server saw them
         _write_json(_path(durum_dir, job_name, n, "istek.json"),
@@ -1366,6 +1462,7 @@ def baslat_calisma(cfg, durum_dir, job_name, mesaj, ilk=False, gorev="", now=Non
                      **pay, "ilk": bool(ilk), "olusturuldu": _stamp(now),
                      name: path, "kasa": _config(cfg, names.CONFIG.VAULT_FOLDER) or "",
                      "acceptance": bool(rec.get(K.ACCEPTANCE_PIN)), "model_host": model_host,
+                     "salt_okunur": salt_okunur(rec),
                      # a queued Claude job it took at quota (dispatcher._to_second): _decide gives it back
                      "kotadan": bool(ilk and rec.get(K.QUOTA_SECOND)),
                      "maven": maven_araci(cfg, rec.get(K.PROJECT)),
@@ -1760,7 +1857,7 @@ def calistir(durum_dir, job_name, n, now=None):
             port = free_port(OFFICE_PORTS + (proxy_port,))
             profile = sandbox_profili(cwd, cfg, is_alani(job_name), opencode, korunan=req.get("korunan") or (),
                                       port=port, isolated=isolated, proxy_port=proxy_port, maven=req.get("maven"),
-                                      yeni=yeni)
+                                      yeni=yeni, salt=bool(req.get("salt_okunur")))
             # Some runtimes disable stdout/stderr when fstat on inherited descriptors is denied.
             # Allow metadata only for these two logs, never their contents or the state directory.
             for stream_path in (out_path, err_path):

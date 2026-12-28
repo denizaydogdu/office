@@ -51,22 +51,23 @@ NODE = shutil.which("node")
 
 # Phase 1 (the page) and phase 2 (the scene, its cards, the demo): the page's files translated in full.
 JS_DOSYALARI = ("app.js", "ofis-text.js", "komuta.js", "ayarlar.js", "is-akisi.js", "limitler.js", "ofis-sahne.js",
-                "ofis-davranis.js", "scene.js", "demo.js", "studyo.js", "calisanlar.js", "setup.js")
+                "ofis-davranis.js", "scene.js", "demo.js", "studyo.js", "calisanlar.js", "setup.js", "tur.js", "is-karti.js",
+                "sunucu-sozu.js")
 HTML = "index.html"
 HTML_DOSYALARI = (HTML, "setup.html")  # the page and the first start's setup page
 # The server's display texts: bin/dil.py t("…") / Metin("…") / N_("…") (and ayarlar.py's M = dil.Metin). The CEO
 # notices of the job lifecycle (postoffice, kontrol, akis, mudur, dispatcher) follow ofis.json `dil` too since
 # 2026-11-19, and every other CEO notice since 2026-12-17, so they are checked here as well.
-PY_DOSYALARI = ("dil.py", "ayarlar.py", "sahip.py", "npc_sohbet.py", "server.py", "state.py", "kullanim.py", "danisman.py",
+PY_DOSYALARI = ("dil.py", "ayarlar.py", "sahip.py", "ceo_yedegi.py", "npc_sohbet.py", "server.py", "state.py", "kullanim.py", "danisman.py",
                 "limitler.py", "credit_limits.py", "sistem.py", "postoffice.py", "kontrol.py", "akis.py", "mudur.py", "dispatcher.py",
                 "studyo.py", "paralel.py", "olaylar.py",
                 # the rest of the CEO notices (since 2026-12-17): summaries, cards, reminders, Ar-Ge, Yakala, ...
-                "ozet.py", "gunsonu.py", "model_secimi.py", "arge.py", "yakala.py", "hafiza_saglik.py", "zamanla.py",
+                "ozet.py", "gunsonu.py", "model_secimi.py", "arge.py", "yakala.py", "hafiza_saglik.py", "notion.py", "zamanla.py",
                 "duyuru.py", "rapor.py", "sahipsiz.py", "bozuk.py", "ceo.py", "talimat_denetimi.py", "model_durum.py", "dis_kodlayici.py",
                 # the vault notes the server writes (since 2026-12-17): job notes, cards, reports, ...
-                "launch.py", "ofis.py", "uyarilar.py", "budget.py", "api_kredisi.py", "uzmanlik.py", "denetci.py", "risk.py", "karne.py", "sorumlu.py", "hafiza.py",
+                "launch.py", "ofis.py", "uyarilar.py", "budget.py", "api_kredisi.py", "uzmanlik.py", "denetci.py", "risk.py", "karne.py", "sorumlu.py", "hafiza.py", "surtunme.py",
                 # memberships, the first start, the Codex coder (since 2026-12-23)
-                "workers.py", "first_run.py", "codex_runner.py")
+                "workers.py", "first_run.py", "codex_runner.py", "trust.py", "plan_usage.py")
 
 _JS_LIT = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)"""
 JS_CAGRI = re.compile(r"(?<![\w.$])(?:T|N_)\(\s*" + _JS_LIT)
@@ -470,8 +471,8 @@ class SayfaTest(unittest.TestCase):
         files = ("ayarlar.js", "limitler.js", "ofis-text.js")
         expr = ("[ayarlar.acikIsMetni(1), ayarlar.acikIsMetni(3), "
                 "limitler.limitPill({haftalik: {yuzde: 54}, bes_saat: {yuzde: 12}}).metin, ofis_text.tokenMetni(182000)]")
-        self.assertEqual(run_js(expr, "en", files), ["1 open job", "3 open jobs", "Weekly 54% · 5 hours 12%", "182K tokens"])
-        self.assertEqual(run_js(expr, "tr", files), ["1 açık iş", "3 açık iş", "Haftalık %54 · 5 saat %12", "182 bin token"])
+        self.assertEqual(run_js(expr, "en", files), ["1 open job", "3 open jobs", "Subscription: Claude weekly 54% · 5-hour 12%", "182K tokens"])
+        self.assertEqual(run_js(expr, "tr", files), ["1 açık iş", "3 açık iş", "Abonelik: Claude haftalık %54 · 5 saatlik %12", "182 bin token"])
 
     def test_the_owner_suffix_in_english(self):
         files = ("ofis-davranis.js",)
@@ -724,7 +725,7 @@ def diger_bildirimleri(kod):
         ("arge", arge.bildirim(entry, None, cfg)),
         ("yakala", yakala.bildirim(item, cfg)),
         ("yakala", yakala.bildirim(dict(item, tur="dosya", dosya_adi="notes.pdf", rapor={"metin": ""}), cfg)),
-        ("diger", hafiza_saglik.bildirim("2026-12-16", [{"grup": "baglanti"}, {"grup": "eski"}, {"grup": "eski"}], 2,
+        ("saglik", hafiza_saglik.bildirim("2026-12-16", [{"grup": "baglanti"}, {"grup": "eski"}, {"grup": "eski"}], 2,
                                          cfg)),
         ("zamanlama", sp + zamanla.notice_paused(defn, 2, "2026-12-16-090000-blog.md", S.STUCK, cfg)),
         ("zamanlama", sp + zamanla.notice_check_changed(defn, cfg)),
@@ -820,6 +821,52 @@ class DigerBildirimKartiTest(unittest.TestCase):
                 f"{json.dumps([n for _, n in notices])}.map((x) => ofis_text.bildirimKarti(x))", kod,
                 ("ofis-text.js",))))
         cls.en = en_sozluk()
+
+    def test_an_old_turkish_notice_on_an_english_page_reads_like_the_english_one(self):
+        # a notice stays as it was written; after a language change the card says its fixed words in English
+        texts = [(i, text) for i, ((tur, text), _) in enumerate(self.kartlar["tr"]) if tur in ("sabah", "gunsonu", "saglik")]
+        self.assertGreaterEqual(len(texts), 3)
+        cards = run_js(f"{json.dumps([t for _, t in texts])}.map((x) => ofis_text.bildirimKarti(x))", "en", ("ofis-text.js",))
+        for (i, text), card in zip(texts, cards):
+            with self.subTest(text=text[:60]):
+                en = self.kartlar["en"][i][1]
+                self.assertEqual((card["baslik"], card["satirlar"]), (en["baslik"], en["satirlar"]))
+
+    def test_a_language_change_redraws_what_a_state_push_does_not(self):
+        app = (WEB / "app.js").read_text(encoding="utf-8")
+        body = app[app.index("dilDinle(() => {"):]
+        body = body[:body.index("\n});\n")]
+        for call in ("renderChat(false)",
+                     "renderFeed()",
+                     "renderGuven()",
+                     "renderCeoRozet()",
+                     "delete kartVeriZamani[k]",
+                     "kartGoster(false)"):
+            self.assertIn(call, body)
+        # a feed line keeps a function, not a text frozen in the language of its moment
+        self.assertNotRegex(app, r"pushFeed\((?!\(\) =>|text, )[^)]*T\(")
+
+    def test_the_servers_events_on_an_english_page(self):
+        import transcript
+        events = {transcript.HANDOFF_LINE: "The CEO goes on in a fresh session · handoff note given",
+                  "CEO yeni oturumla devam ediyor (yeni gün); devir notu verildi":
+                      "The CEO goes on in a fresh session (a new day); handoff note given",
+                  "CEO oturumu yenilenemedi (2 iş, yeni gün); mesaj eski oturuma iletiliyor":  # an error's text stays
+                      "The CEO session could not be renewed (2 iş, yeni gün); the message goes to the old session",
+                  "hata: 2 iş, 3 öneri": "hata: 2 iş, 3 öneri"}
+        cases = {"2 iş: 1 bitti, 1 takıldı": "2 jobs: 1 done, 1 stuck",
+                 "446 bin token · API karşılığı ~$1.18": "446k tokens · API equivalent ~$1.18",
+                 "1 (başlatılamayan 1: 3 iş ve 2 öneri)": "1 (could not start 1: 3 iş ve 2 öneri)",  # a title is never touched
+                 "1; değerlendirme işi eklenemedi (2 iş (3 öneri)), sunucu yeniden deniyor.":
+                     "1; the review job could not be added (2 iş (3 öneri)), the server is trying again.",
+                 "2 işlem · 2 işA · 2 iş2 · x2 iş": "2 işlem · 2 işA · 2 iş2 · x2 iş"}  # only whole words
+        files = ("sunucu-sozu.js",)
+        expr = f"{json.dumps(list(events))}.map(sunucu_sozu.olaySozu)"
+        self.assertEqual(run_js(expr, "en", files), list(events.values()))
+        self.assertEqual(run_js(expr, "tr", files), list(events))
+        expr = f"{json.dumps(list(cases))}.map(sunucu_sozu.sunucuSozu)"
+        self.assertEqual(run_js(expr, "en", files), list(cases.values()))
+        self.assertEqual(run_js(expr, "tr", files), list(cases))
 
     def test_the_english_card_matches_the_turkish_one(self):
         for ((tur, tr_text), tr), ((_, en_text), en) in zip(self.kartlar["tr"], self.kartlar["en"]):

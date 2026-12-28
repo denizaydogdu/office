@@ -225,6 +225,10 @@ const kSatir = (ad, tur, n, cikti, usd) => ({ ad, tur, token: n, cikti_token: ci
   metin: T('{tok} · API karşılığı ~${usd}', { tok: tokenMetni(n), usd: usd.toFixed(2) }),
   cikti_metni: T('çıktı {tok}', { tok: tokenMetni(cikti) }) });
 const KULLANIM = () => ({
+  planlar: [{ ad: 'Codex', pencereler: [
+    { ad: 'haftalik', etiket: T('Haftalık'), yuzde: 18, gecti: false, yenilenir: T("perşembe 22:00'de yenilenir"), kalan: T('3 gün sonra') }],
+  eski: false, olculdu: T("bugün 18:44'te ölçüldü"), eski_aciklama: '' }],
+  programlar: [],
   limitler: { pencereler: [
     { ad: 'haftalik', etiket: T('Haftalık'), yuzde: 54, gecti: false, yenilenir: T("perşembe 22:00'de yenilenir"), kalan: T('3 gün sonra') },
     { ad: 'bes_saat', etiket: T('5 saatlik'), yuzde: 62, gecti: false, yenilenir: T("bugün 21:00'de yenilenir"), kalan: T('2 sa 14 dk sonra') }],
@@ -584,10 +588,12 @@ function demoAyarlar(s) {
     notes: '', hassas_yollar: [], sorumlu: {}, sistem: {}, yerlesik: true, acik_is_sayisi: 0, guven: true, ipucu: '' });
   const ilk = s.projects[0].name;
   return { ofis_adi: (s.ofis && s.ofis.adi) || L('Ofis', 'Office'), projeler: rows,
-    calisanlar: { uyelikler: { codex: true, opencode_go: false, openrouter: false }, birinci: 'claude', ikinci: 'codex', kendiliginden: true, projeler: [ilk], ucretsiz_projeler: [], model: 'codex/default' },
+    calisanlar: { uyelikler: { codex: true, opencode_go: false, openrouter: false }, birinci: 'claude', ikinci: 'codex', kendiliginden: true, projeler: [ilk], ucretsiz_projeler: [], model: 'codex/default',
+      varsayilan_modeller: { codex: 'codex/default' }, katmanlar: { planning: '', code: '', general: '', easy: '' }, genel_katmanlar: ['code', 'general', 'easy'] },
     sinirlar: { es_zamanli: { deger: 3, en_az: 1, en_cok: 10 }, proje_basina: { deger: 1, en_az: 1, en_cok: 5 },
       sirada: { deger: 5, en_az: 1, en_cok: 50 }, onay: { deger: 2, en_az: 1, en_cok: 20 } },
     gizlilik: { yasak_yollar: [], ozel_klasorler: [], yasak_kelimeler: L(['parola'], ['password']) },
+    notion: { acik: false, sayfa: '', projeler: [], ozetler: false, yalitilmis: [], gonderilen: 0, son: '', bekleyen: 0, gizli: 0, reddedilen: 0, hata: '' },
     notlar_klasoru: '~/Documents/Obsidian Vault/Office', kurallar: {
     ad_regex: '[a-z0-9][a-z0-9-]{0,39}', ayrilmis: ['ofis'], yerlesik: ['arge'], aciklama_siniri: 300, notlar_siniri: 2000,
     ofis_adi_siniri: 40, hassas_sayisi: 20, sorumlu_alanlari: ['dur_sor', 'asla', 'teslim'],

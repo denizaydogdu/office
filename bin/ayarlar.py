@@ -52,8 +52,10 @@ from datetime import datetime
 
 import jobs
 import launch
+import ceo_yedegi
 import dil
 import names
+import notion
 import npc_sohbet
 import sahip
 import workers
@@ -110,16 +112,16 @@ SORUMLU_ANAHTARI = {"dur_sor": P.LEAD.STOP_AND_ASK, "asla": P.LEAD.NEVER, "tesli
 SISTEM_ANAHTARI = {"domainler": P.SERVER_ROOM.DOMAINS, "eposta_domaini": P.SERVER_ROOM.EMAIL_DOMAIN,
                    "cloudflare": P.SERVER_ROOM.CLOUDFLARE}
 ISLEMLER = ("proje-ekle", "proje-guncelle", "proje-sil", "genel", "studyo-profili", "calisanlar", "sinirlar",
-            "gizlilik")
-GENEL_ALANLARI = ("ofis_adi", "sahip_adi", "npc_sohbet", "dil", "api_kredisi_varsayilan", "api_kredisi_acik",
+            "gizlilik", "notion")
+GENEL_ALANLARI = ("ofis_adi", "sahip_adi", "npc_sohbet", "ceo_yedegi", "dil", "api_kredisi_varsayilan", "api_kredisi_acik",
                   "api_kredisi_bakiye_usd", "api_kredisi_bitis", "api_kredisi_sinirlar")
 API_SINIRLARI = {"day": C.API_CREDIT.DAILY_LIMIT_USD, "week": C.API_CREDIT.WEEKLY_LIMIT_USD,
                  "month": C.API_CREDIT.MONTHLY_LIMIT_USD}  # the body's api_kredisi_sinirlar -> its office.json key
 API_BAKIYE_EN_COK = 100000  # the Ayarlar tab's credit balance field: a typo guard, not a business limit
 ACIK_DURUMLAR = (names.STATUS.QUEUED,) + tuple(jobs.ACTIVE_STATUSES)
 TUTULAN_TEKRAR_TIK = 20  # post-office ticks (3 s each, ~60 s) between re-reads of an unchanged file while one is held
-CANLI_ANAHTARLAR = (C.FREE_REVIEWER_PROJECTS, C.OFFICE_NAME, C.OWNER_NAME, C.NPC_CHAT, C.LANGUAGE, C.STUDIO,
-                    C.STUDIO_PROFILES, C.API_CREDIT, C.EXTERNAL_CODER, C.MEMBERSHIPS, C.MAX_RUNNING,
+CANLI_ANAHTARLAR = (C.FREE_REVIEWER_PROJECTS, C.OFFICE_NAME, C.OWNER_NAME, C.NPC_CHAT, C.CEO_BACKUP, C.LANGUAGE, C.STUDIO,
+                    C.STUDIO_PROFILES, C.API_CREDIT, C.EXTERNAL_CODER, C.MEMBERSHIPS, C.NOTION, C.MAX_RUNNING,
                     C.MAX_RUNNING_PER_PROJECT, C.MAX_QUEUED_PER_PROJECT,
                     C.MAX_PENDING_APPROVALS)  # top-level keys the refresh takes along
 # the page's "Sınırlar" section: field -> (office.json key, least, most)
@@ -406,7 +408,7 @@ def _yol_hatalari(cfg, path, mevcut):
         return [M("Proje klasörü Ofis'in kendi klasörü olamaz, onun içinde ya da üstünde olamaz.", "path")]
     vault = _vault_koku(cfg)
     if vault and (_icinde(real, vault) or _icinde(vault, real)):
-        return [M("Proje klasörü Obsidian klasörü olamaz, onun içinde ya da üstünde olamaz.", "path")]
+        return [M("Proje klasörü notlarının durduğu klasör olamaz, onun içinde ya da üstünde olamaz.", "path")]
     if _kisisel_klasor(real):
         return [M("Bu klasör bilgisayarın kişisel ayar klasörlerinden biri (Library ya da ev klasöründeki gizli "
                   "klasörler, ör. .ssh, .claude); proje olarak eklenemez.", "path")]
@@ -811,8 +813,13 @@ def islem(config_path, durum_dir, govde):
                                + api_kredisi.canli(durum_dir, yalniz_olculen=True), 6)
 
         def degistir(data):
+            errors = ceo_yedegi.dogrula(govde["ceo_yedegi"], data) if "ceo_yedegi" in govde else []
+            if errors:
+                raise Hata(400, errors)
             onceki_dil.append(dil.kod(data))
             data.update(values)
+            if "ceo_yedegi" in govde:
+                data[C.CEO_BACKUP] = {C.CEO_BACKUP.ENABLED: govde["ceo_yedegi"]}
             api_alanlari = [k for k in GENEL_ALANLARI if k.startswith("api_kredisi_") and k in govde]
             if api_alanlari:
                 A = C.API_CREDIT
@@ -912,6 +919,10 @@ def islem(config_path, durum_dir, govde):
             data[C.PRIVACY] = gizlilik_blogu(govde)
         yaz(config_path, gizliligi_yaz)
         return {"islem": kind, "ad": ""}
+    if kind == "notion":  # the one-way copy of reports and decisions (bin/notion.py)
+        _anahtarlar(govde, ("islem",) + notion.ALANLAR)
+        tamam = notion.kaydet(config_path, durum_dir, govde)
+        return {"islem": kind, "ad": "", "acik": govde["acik"], "anahtar_tamam": tamam}
     if kind == "proje-sil":
         _anahtarlar(govde, ("islem", "ad"))
         ad = govde.get("ad")
@@ -931,6 +942,9 @@ def islem(config_path, durum_dir, govde):
                 blok = data.get(key)
                 if isinstance(blok, dict) and isinstance(blok.get(key.PROJECTS), list) and ad in blok[key.PROJECTS]:
                     blok[key.PROJECTS] = [p for p in blok[key.PROJECTS] if p != ad]
+            kopya = data.get(C.NOTION)
+            if isinstance(kopya, dict) and isinstance(kopya.get(C.NOTION.PROJECTS), dict):
+                kopya[C.NOTION.PROJECTS].pop(ad, None)
             profiles = data.get(C.STUDIO_PROFILES)
             if isinstance(profiles, dict) and ad in profiles:  # the studio profile goes with the project
                 del profiles[ad]
@@ -996,7 +1010,7 @@ def islem(config_path, durum_dir, govde):
 
 def guven(path):
     """Claude Code's trust of a project folder (launch.folder_trusted: True / False / None unknown) and the command
-    hint for an untrusted one ("" otherwise). The office never writes Claude's config."""
+    hint for an untrusted one ("" otherwise)."""
     try:
         real = _gercek(path)
     except (TypeError, ValueError):
@@ -1099,20 +1113,24 @@ def gizlilik_dogrula(cfg, govde):
         try:
             for x in yasaklar._girdiler(govde.get(alan), alan):
                 if KONTROL.search(x) or SATIR.search(x):
-                    errors.append(M("Her satıra tek bir ad yaz.", alan))
+                    errors.append(M("Her ad tek satır olmalı.", alan))
                     break
         except yasaklar.Hatali:
-            errors.append(M("Her satıra bir ad yaz; en fazla {sayi} ad, her biri en çok {uzunluk} karakter.", alan,
+            errors.append(M("En fazla {sayi} ad eklenebilir, her biri en çok {uzunluk} karakter.", alan,
                             sayi=yasaklar.MAX_GIRDI, uzunluk=yasaklar.MAX_UZUNLUK))
     if errors:
         return errors
-    kurallar = yasaklar.Kurallar({alan: yasaklar._girdiler(govde[alan], alan) for alan in GIZLILIK})
+    girdiler = yasaklar._girdiler(govde["yasak_yollar"], "yasak_yollar")
+    kurallar = {x: yasaklar.Kurallar({**{alan: [] for alan in GIZLILIK}, "yasak_yollar": [x]}) for x in girdiler}
     projects = cfg.get(C.PROJECTS) if isinstance(cfg.get(C.PROJECTS), dict) else {}
     yerler = [(ad, e.get(P.PATH)) for ad, e in projects.items() if isinstance(e, dict)] + \
         [(M("ofisin klasörü"), launch.ROOT), (M("notlar klasörü"), cfg.get(C.VAULT_FOLDER))]
-    for ad, yol in yerler:
-        if isinstance(yol, str) and yol and any(kurallar.yasak_yol(p) for p in (os.path.expanduser(yol), _gercek(yol))):
-            errors.append(M("Bu liste kullanılan bir yeri kapatıyor: {ad}. O adı listeden çıkar.", "yasak_yollar", ad=ad))
+    for x, kural in kurallar.items():  # one error a name, with the first place it closes
+        for ad, yol in yerler:
+            if isinstance(yol, str) and yol and any(kural.yasak_yol(p) for p in (os.path.expanduser(yol), _gercek(yol))):
+                errors.append(M("\"{girdi}\" adını listeden çıkar; ofisin kullandığı bir yeri kapatıyor: {ad}.",
+                                "yasak_yollar", girdi=x, ad=ad))
+                break
     return errors
 
 
@@ -1156,9 +1174,10 @@ def ozet(cfg, durum_dir=None):
             "yerlesik": ad in YERLESIK, "acik_is_sayisi": counts.get(ad, 0), "guven": trusted, "ipucu": hint})
     profiles = (cfg or {}).get(C.STUDIO_PROFILES) if isinstance((cfg or {}).get(C.STUDIO_PROFILES), dict) else {}
     return {"ofis_adi": ofis_adi(cfg), "sahip_adi": sahip.ad(cfg), "npc_sohbet": npc_sohbet.ayar(cfg),
-            "dil": dil.kod(cfg), "projeler": rows,
+            "ceo_yedegi": ceo_yedegi.acik(cfg), "dil": dil.kod(cfg), "projeler": rows,
             "calisanlar": workers.choice(cfg or {}), "sinirlar": sinirlar_ozet(cfg),
             "gizlilik": {alan: list(v) for alan, v in yasaklar.kurallar().ayar.items()},
+            "notion": notion.ozet(cfg, durum_dir),
             "notlar_klasoru": vault if isinstance(vault, str) else "",
             # the API credit (bin/api_kredisi.py): switch, default payer, balance estimate, end date
             "api_kredisi": api_kredisi_ozet(cfg, durum_dir),

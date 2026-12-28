@@ -4,7 +4,8 @@
 import { t as T, N_, aktifDil, ceviriUygula, dilAyarla } from './i18n.js';
 import {
   CLAUDE, GIZLILIK_ALANLARI, SINIR_ALANLARI, YOK, alanHatalari, disCalisan, duzelt, gizliligiCiz, gizlilikDegerleri,
-  isim, projesizUyarisi, secimiCiz, secimOzeti, sinirDegerleri, sinirlariCiz, uyelikleriCiz,
+  isim, modeliCiz, projesizUyarisi, secilenModel, secimiCiz, secimiUygula, secimOzeti, sinirDegerleri, sinirlariCiz,
+  uyelikleriCiz,
 } from './calisanlar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +43,7 @@ function ilkDegerler() {
   const [sahip, ofis] = ONCEKI_ADLAR[aktifDil()];
   return { dil: aktifDil(), sahip_adi: '', ofis_adi: ofis, varsayilanSahip: sahip,
     uyelikler: { codex: false, opencode_go: false, openrouter: false }, birinci: CLAUDE, ikinci: YOK, kendiliginden: true,
+    model: '', varsayilan_modeller: bas.modeller,
     notlar: bas.notlar, arge: bas.arge,
     projeler: bas.adaylar.map((p) => ({ ...p, sec: false, dis: false, ucretsiz: false })),
     sinirlar: Object.fromEntries(Object.entries(bas.sinirlar).map(([k, x]) => [k, x.deger])),
@@ -54,7 +56,7 @@ function govde() {
   const { dil, ofis_adi, sahip_adi, uyelikler, birinci, ikinci, kendiliginden, notlar, arge, sinirlar, gizlilik, otomatik } = v;
   const dis = !!disCalisan(v);
   return { dil, ofis_adi, sahip_adi: sahip_adi.trim() || v.varsayilanSahip, uyelikler, birinci, ikinci,
-    kendiliginden: dis && kendiliginden, notlar, arge, sinirlar, gizlilik, otomatik,
+    kendiliginden: dis && kendiliginden, model: dis ? v.model || '' : '', notlar, arge, sinirlar, gizlilik, otomatik,
     projeler: secilenler().map((p) => ({ ad: p.ad.trim(), path: p.path.trim(), description: p.description.trim(), dis: dis && !!p.dis, ucretsiz: !!p.ucretsiz })) };
 }
 
@@ -71,7 +73,22 @@ function oku() {
 
 function uyelikCiz() {
   uyelikleriCiz($('k-uyelikler'), { programlar, uyelikler: v.uyelikler, onek: 'k',
-    degisti: () => { uyelikDokunuldu = true; Object.assign(v, duzelt(v)); sakla(); } });
+    degisti: () => { uyelikDokunuldu = true; secimiUygula(v, {}); sakla(); } });
+}
+
+// The chosen external coder's model, as on the Settings tab: its list is read once, only when it is chosen here.
+const modeller = {}; // program -> {liste}: undefined = being read, null = not readable
+function modelCiz() {
+  const dis = disCalisan(v);
+  const ciz = () => modeliCiz($('k-model-kap'), { deger: v, liste: (modeller[dis] || {}).liste, onek: 'k', degisti: sakla });
+  if (dis && dis !== 'codex' && (!modeller[dis] || modeller[dis].liste === null)) {
+    modeller[dis] = { liste: undefined };
+    istek(`/api/modeller?calisan=${encodeURIComponent(dis)}`).then((r) => {
+      modeller[dis] = { liste: r.status === 200 && r.data && Array.isArray(r.data.modeller) ? r.data.modeller : null };
+      if (disCalisan(v) === dis) ciz();
+    });
+  }
+  ciz();
 }
 
 async function programlaraBak() {
@@ -101,7 +118,10 @@ function projeSatiri(p, i) {
   row.append(l);
   if (!p.sec) return row;
   const alanlar = el('div', 'kurulum-proje-alanlar');
-  for (const [k, etiket, sinir] of [['ad', T('Proje adı'), 40], ['path', T('Klasör yolu'), 1024], ['description', T('Tek cümle: proje ne yapıyor?'), 300]]) {
+  for (const [k, etiket, sinir, ipucu] of [
+    ['ad', T('Proje adı'), 40, T('Ofiste ve notlarda bu adla görünür. Küçük harf, rakam ve tire kullan.')],
+    ['path', T('Klasör yolu'), 1024, T('Projenin bu bilgisayardaki klasörü, ör. ~/Dev/projem.')],
+    ['description', T('Tek cümle: proje ne yapıyor?'), 300, T('CEO, bir isteğin hangi projeye ait olduğunu bundan anlar.')]]) {
     if (k === 'path' && !p.elle) continue;
     const a = el('div', 'ayar-alan');
     const e = el('label', 'ayar-etiket', etiket);
@@ -112,58 +132,113 @@ function projeSatiri(p, i) {
     const h = el('p', 'ayar-hata');
     h.id = `${g.id}-hata`;
     h.hidden = true;
-    g.setAttribute('aria-describedby', h.id);
-    a.append(e, g, h);
+    const n = el('p', 'ayar-ipucu', ipucu);
+    n.id = `${g.id}-ipucu`;
+    g.setAttribute('aria-describedby', `${n.id} ${h.id}`);
+    a.append(e, g, n, h);
     alanlar.append(a);
   }
-  const izin = (k, metin) => {
+  const izin = (k, metin, ipucu) => {
     const e = el('label', 'ayar-etiket ayar-secim');
     const b = el('input');
     b.type = 'checkbox';
     b.checked = !!p[k];
     b.addEventListener('change', () => { p[k] = b.checked; sakla(); });
     e.append(b, el('span', '', metin));
-    alanlar.append(e);
+    const n = el('p', 'ayar-ipucu', ipucu);
+    n.id = `k-p${i}-${k}-ipucu`;
+    b.setAttribute('aria-describedby', n.id);
+    const a = el('div', 'ayar-alan');
+    a.append(e, n);
+    alanlar.append(a);
   };
   const dis = disCalisan(v);
-  if (dis) izin('dis', T('{ad} bu projede çalışabilir', { ad: isim(dis) }));
-  izin('ucretsiz', T('Ücretsiz dış denetçiler koda bakabilir (değişiklikler bu bilgisayardan çıkar)'));
+  if (dis) izin('dis', T('{ad} bu projede iş yapabilir', { ad: isim(dis) }), dis === 'codex'
+    ? T("İşaretlersen Codex burada iş de alır. İşaretlemesen de bitmiş kodu denetler; ikisinde de okuduğu kod OpenAI'a gider.")
+    : T('İşaretlersen burada iş alır ve okuduğu kod bu sağlayıcıya gider. İşaretlemezsen bu projede iş almaz.'));
+  izin('ucretsiz', T('Ücretsiz dış denetçiler (DeepSeek, GLM, Gemini) koda bakabilir; değişiklikler onlara gönderilir'),
+    T('Kod değişikliklerine ek bir göz. Ücretsiz servisler gönderileni eğitimde kullanabilir; özel ya da müşteri projelerinde boş bırak.'));
   row.append(alanlar);
   return row;
 }
 
 function projeCiz() {
+  // names only what this owner chose: without the Codex membership the note does not speak of Codex
+  $('k-projeler-gizlilik').textContent = [
+    T("İşaretlemediğin projelerde çalışmaz. İşaretlediklerinde iş yapılırken okunan kod Claude'a, yani Anthropic'e gider."),
+    v.uyelikler.codex ? T("Codex üyeliğini işaretledin: kodu her projede o da denetler, bu yüzden okuduğu kod OpenAI'a gider.") : '',
+    T('Başka bir servis kodu yalnız projede izin verirsen görür.')].filter(Boolean).join(' ');
   $('k-projeler-giris').textContent = bas.adaylar.length
     ? T('Bilgisayarında bulduğum projeler. İstediklerini işaretle; sonradan da ekleyebilirsin.')
     : T('Bilinen klasörlerde proje bulamadım. Klasörünü elle ekleyebilir ya da bu adımı boş geçebilirsin.');
   $('k-projeler').replaceChildren(...v.projeler.map(projeSatiri));
 }
 
+let ozetten = false; // a step opened from the summary: "Devam" goes back there
+// The summary table: one block a step, with a button back to it.
 function ozetCiz() {
   const g = govde();
-  const satir = [
-    [T('Ofis'), `${g.ofis_adi} · ${g.sahip_adi}`],
-    [T('Üyelikler'), [CLAUDE, ...Object.keys(g.uyelikler).filter((k) => g.uyelikler[k])].map(isim).join(', ')],
-    [T('1. seçenek'), isim(g.birinci)],
-    [T('2. seçenek'), g.ikinci === YOK ? T('Yok') : isim(g.ikinci)],
-    ['', [secimOzeti(g), projesizUyarisi(g, g.projeler.filter((p) => p.dis))].filter(Boolean).join(' ')],
-    [T('Notlar'), g.notlar],
-    [T('Projeler'), g.projeler.map((p) => p.ad + (p.dis ? ` (${isim(disCalisan(g))})` : '')).join(', ') || T('Şimdilik yok')],
-    [T('Aynı anda çalışan iş'), String(g.sinirlar.es_zamanli)],
+  const yok = T('Yok');
+  const liste = (x) => x.join(', ') || yok;
+  const not = [secimOzeti(g), projesizUyarisi(g, g.projeler.filter((p) => p.dis))].filter(Boolean).join(' ');
+  const bolumler = [
+    ['ad', [[T('Ofis adı'), g.ofis_adi], [T('Senin adın'), g.sahip_adi]]],
+    ['uyelik', [[T('Üyelikler'), [CLAUDE, ...Object.keys(g.uyelikler).filter((k) => g.uyelikler[k])].map(isim).join(', ')]]],
+    ['secim', [[T('1. seçenek'), isim(g.birinci)], [T('2. seçenek'), g.ikinci === YOK ? yok : isim(g.ikinci), not],
+      ...(secilenModel(g) ? [[T('Model'), secilenModel(g)]] : [])]],
+    ['notlar', [[T('Ofisin not klasörü'), g.notlar], [T('Araştırma klasörü'), g.arge]]],
+    ['projeler', [[T('Projeler'), g.projeler.map((p) => p.ad + (p.dis ? ` (${isim(disCalisan(g))})` : '')).join(', ') || T('Şimdilik yok')]]],
+    ['sinirlar', [...SINIR_ALANLARI.map((a) => [T(a.etiket), String(g.sinirlar[a.alan] ?? '')]),
+      ...GIZLILIK_ALANLARI.map((a) => [T(a.etiket), liste(g.gizlilik[a.alan] || [])])]],
   ];
-  $('k-ozet').replaceChildren(...satir.flatMap(([a, b]) => [el('dt', '', a), el('dd', '', b)]));
+  $('k-ozet').replaceChildren(...bolumler.map(([ad, satirlar]) => {
+    const bolum = el('section', 'ozet-bolum');
+    const bas_ = el('div', 'ozet-bas');
+    const b = el('button', 'btn btn-ghost btn-sm', T('Değiştir'));
+    b.type = 'button';
+    b.setAttribute('aria-label', `${T('Değiştir')}: ${T(ADLAR[ad])}`);
+    b.addEventListener('click', () => { oku(); ozetten = true; adim = adimlar.indexOf(ad); goster(true); });
+    bas_.append(el('h2', '', T(ADLAR[ad])), b);
+    const dl = el('dl');
+    dl.append(...satirlar.map(([etiket, deger, aciklama]) => {
+      const satir = el('div', 'ozet-satir');
+      const dd = el('dd', '', deger);
+      if (aciklama) dd.append(el('p', 'ayar-ipucu', aciklama));
+      satir.append(el('dt', '', etiket), dd);
+      return satir;
+    }));
+    bolum.append(bas_, dl);
+    return bolum;
+  }));
+}
+
+// "Klasörleri seç…": the computer's own window, several folders at once; their names join the list, what is there stays.
+async function klasorleriSec(alan, { g, ekle, b }) {
+  const dugmeler = [...document.querySelectorAll('[data-klasorler]')];
+  for (const d of dugmeler) d.disabled = true;
+  b.textContent = T('Pencere açılıyor…');
+  const h = $(`${g.id}-hata`);
+  h.hidden = true;
+  const r = await istek('/api/setup/folder', { alan, simdi: v.notlar, dil: aktifDil() });
+  for (const d of dugmeler) d.disabled = false;
+  b.textContent = T('Klasörleri seç…');
+  if (r.status !== 200) {
+    h.textContent = T('Klasör penceresi açılamadı; adları elle yazabilirsin.');
+    h.hidden = false;
+  } else if (r.data.adlar.length) ekle(r.data.adlar);
+  b.focus();
 }
 
 const CIZ = {
   ad: () => { $('k-sahip_adi').placeholder = v.varsayilanSahip; },
   uyelik: () => { if (programlar) uyelikCiz(); else programlaraBak(); },
-  secim: () => secimiCiz($('k-secim'), { deger: v, onek: 'k', degisti: sakla }),
+  secim: () => { secimiCiz($('k-secim'), { deger: v, onek: 'k', degisti: () => { modelCiz(); sakla(); } }); modelCiz(); },
   notlar: () => $('k-obsidian').replaceChildren(...bas.obsidian.map((p) => { const o = el('option'); o.value = `${p}/Office`; return o; })),
   projeler: projeCiz,
   sinirlar: () => {
     const s = Object.fromEntries(Object.entries(bas.sinirlar).map(([k, x]) => [k, { ...x, deger: v.sinirlar[k] }]));
     sinirlariCiz($('k-sinirlar'), { sinirlar: s, onek: 'k', degisti: () => { oku(); sakla(); } });
-    gizliligiCiz($('k-gizlilik'), { gizlilik: v.gizlilik, onek: 'k', degisti: () => { oku(); sakla(); } });
+    gizliligiCiz($('k-gizlilik'), { gizlilik: v.gizlilik, onek: 'k', degisti: () => { oku(); sakla(); }, sec: bas.secilebilir ? klasorleriSec : null });
   },
   ozet: ozetCiz,
 };
@@ -192,12 +267,40 @@ function hatalar(liste) {
     const m = /^(\d+)\.(\w+)$/.exec(h.alan || '');
     return m ? { alan: `p${sirali[Number(m[1])]}-${m[2]}`, metin: h.metin } : h;
   });
-  const alanlar = ['sahip_adi', 'ofis_adi', 'notlar', 'arge', ...SINIR_ALANLARI.map((x) => x.alan), ...GIZLILIK_ALANLARI.map((x) => x.alan),
+  const alanlar = ['model', 'sahip_adi', 'ofis_adi', 'notlar', 'arge', ...SINIR_ALANLARI.map((x) => x.alan), ...GIZLILIK_ALANLARI.map((x) => x.alan),
     ...v.projeler.flatMap((_, i) => ['ad', 'path', 'description'].map((k) => `p${i}-${k}`))];
   const kalan = alanHatalari('k', alanlar, duz);
   $('k-hatalar').replaceChildren(...kalan.map((m) => el('li', '', m)));
   $('k-hatalar').hidden = !kalan.length;
+  if (duz.length) uyar(duz);
 }
+
+// The errors again in a window over the page: on a long step the line under a field is easily missed.
+function uyar(liste) {
+  const pencere = $('k-uyari');
+  $('k-uyari-liste').replaceChildren(...liste.map((h) => {
+    const li = el('li');
+    const g = h.alan && $(`k-${h.alan}-hata`) ? $(`k-${h.alan}`) : null;
+    const etiket = g && document.querySelector(`label[for="${g.id}"]`);
+    const proje = /^p(\d+)-/.exec(h.alan || '');
+    const yer = [proje && v.projeler[Number(proje[1])].ad, etiket && etiket.textContent].filter(Boolean).join(' · ');
+    if (yer) li.append(el('strong', '', yer));
+    li.append(el('p', '', h.metin));
+    if (g) {
+      const b = el('button', 'btn btn-primary btn-sm', T('Oraya git'));
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        pencere.close();
+        (g.closest('.ayar-alan') || g).scrollIntoView({ block: 'center' });
+        g.focus({ preventScroll: true });
+      });
+      li.append(b);
+    }
+    return li;
+  }));
+  if (!pencere.open) pencere.showModal();
+}
+$('k-uyari-kapat').addEventListener('click', () => $('k-uyari').close());
 
 const cevapHatalari = (r) => (r.data && Array.isArray(r.data.hatalar)
   ? r.data.hatalar.map((metin, i) => ({ metin, alan: (r.data.alanlar || [])[i] || '' }))
@@ -213,7 +316,8 @@ async function devam() {
   $('k-devam').disabled = false;
   if (r.status === 200) {
     if (son) { bitti(r.data); return; }
-    adim += 1;
+    adim = ozetten ? adimlar.indexOf('ozet') : adim + 1;
+    ozetten = false;
     goster(true);
     return;
   }
@@ -224,44 +328,128 @@ async function devam() {
 
 // --- after the last step ---
 
+// A command or path in its own box, with a button that copies it.
+function kopyaKutusu(metin, ad) {
+  const kutu = el('div', 'son-komut');
+  const kod = el('code', 'uyelik-komut', metin);
+  const b = el('button', 'btn btn-soft btn-sm', T('Kopyala'));
+  b.type = 'button';
+  b.setAttribute('aria-label', `${T('Kopyala')}: ${ad}`);
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(metin); b.textContent = T('Kopyalandı'); } catch {
+      getSelection().selectAllChildren(kod);
+      b.textContent = T('Seçildi, ⌘C\'ye bas');
+    }
+    setTimeout(() => { b.textContent = T('Kopyala'); }, 2500);
+  });
+  kutu.append(kod, b);
+  return kutu;
+}
+
+let ofisDurumu = 'aciliyor'; // then acik or acilmadi
+let sonVeri = null; // the finish answer: drawn again when the language changes
+function sonCiz() {
+  const { onizleme, tam_disk: disk } = sonVeri;
+  const klasorler = sonVeri.klasorler || [];
+  $('k-son-baslik').textContent = onizleme ? T('Önizleme bitti') : T('Ofisin kuruldu');
+  $('k-son-giris').textContent = onizleme ? T('Bu bir önizlemeydi; hiçbir şey kaydedilmedi.')
+    : klasorler.length ? T('Ayarların kaydedildi. İşlerin başlayabilmesi için aşağıdaki ilk adımı tamamla.') : T('Ayarların kaydedildi. Hemen girebilirsin.');
+  const kartlar = [];
+  const kart = (etiket, baslik, ...govde) => {
+    const k = el('section', 'son-kart');
+    const ic = el('div', 'son-kart-ic');
+    const ust = el('div', 'son-kart-ust');
+    ust.append(el('h3', '', baslik), el('span', `son-etiket${etiket === 'gerekli' ? ' is-gerekli' : ''}`, etiket === 'gerekli' ? T('Gerekli') : T('Gerekirse')));
+    ic.append(ust, ...govde);
+    k.append(el('span', 'son-no', String(kartlar.length + 1)), ic);
+    kartlar.push(k);
+  };
+  if (klasorler.length) {
+    const adimListesi = el('ol', 'son-adimlar');
+    adimListesi.append(...[T('Aşağıdaki düğmeyle ofise gir.'), T('Üstteki "klasör onayını bekliyor" uyarısına, sonra klasörün yanındaki düğmeye bas.'),
+      T('Terminal açılırsa Claude\'un sorusunda Yes (evet) seçeneğini seç, sonra /exit yaz.')].map((m) => el('li', '', m)));
+    kart('gerekli', T('Klasörleri Claude\'a tanıt'),
+      el('p', '', T('Claude, ilk kez gördüğü bir klasörde çalışmadan önce sana sorar. Bunu yapana kadar o klasörde iş başlamaz.')),
+      adimListesi, el('p', 'son-klasor', T('Onay bekleyen: {klasorler}', { klasorler: klasorler.map((k) =>
+        (k.ad === 'arge' ? T('Araştırma klasörü') : k.ad || T('Ofisin kendi klasörü'))).join(', ') })));
+  }
+  if (disk) {
+    kart('', T('Ofis notlarını okuyamazsa izin ver'),
+      el('p', '', T('Notların macOS\'un koruduğu bir klasörde. Ofis bilgisayarla birlikte başladığında onları açamazsa Sistem Ayarları > Gizlilik ve Güvenlik > Tam Disk Erişimi\'ni aç, + düğmesine bas ve bu dosyayı ekle. Pencerede ⌘⇧G ile yolu yapıştırabilirsin.')),
+      kopyaKutusu(disk, T('Tam Disk Erişimi')));
+  }
+  kart('', T('Sen başında değilken de çalışsın'),
+    el('p', '', T('İşler arka planda yürür. Claude bir komut için izin isterse iş, sen cevaplayana kadar bekler ve ofiste "izin bekliyor" görünür. Bunun olmaması için README\'deki "Oturumların sen klavye başında değilken çalışabilmesini sağla" adımını uygula.')));
+  $('k-son-kartlar').replaceChildren(...kartlar);
+  ofisDugmesi();
+}
+// Apart from the cards: the office opening must not redraw the one the owner is copying from.
+function ofisDugmesi() {
+  const git = $('k-ofise');
+  git.hidden = !!sonVeri.onizleme;
+  git.textContent = { aciliyor: T('Ofis açılıyor…'), acik: T('Ofise gir'), acilmadi: T('Ofis açılmadı') }[ofisDurumu];
+  if (ofisDurumu === 'acik') git.removeAttribute('aria-disabled');
+  $('k-izin').hidden = ofisDurumu !== 'acilmadi';
+  $('k-izin').textContent = ofisDurumu === 'acilmadi' ? T('Terminal\'deki satırlara bak; elle başlatmak için: python3 bin/server.py') : '';
+}
+
 async function bitti(data) {
   try { sessionStorage.removeItem(TASLAK); } catch { /* storage unavailable */ }
   $('k-form').hidden = true;
   $('k-ilerleme-kap').hidden = true;
-  const klasorler = data.klasorler || [];
   $('k-son').hidden = false;
-  $('k-son-baslik').textContent = data.onizleme ? T('Önizleme bitti') : T('Ofisin kuruldu');
-  $('k-son-giris').textContent = (data.onizleme ? T('Bu bir önizlemeydi; hiçbir şey kaydedilmedi.') + ' ' : '') + (klasorler.length
-    ? T('Son bir şey: Claude bu klasörlere henüz güvenmiyor. Her satırı Terminal\'de bir kez çalıştır, çıkan soruyu onayla ve /exit yaz. O zamana kadar bu klasörlerde iş başlamaz.')
-    : T('Claude bütün klasörlere güveniyor; hazırsın.'));
-  $('k-komutlar').replaceChildren(...klasorler.map((k) => {
-    const li = el('li');
-    li.append(el('span', '', k.ad || T('Ofisin kendi klasörü')), el('code', 'uyelik-komut', k.komut));
-    return li;
-  }));
-  $('k-disk').hidden = !data.tam_disk;
-  $('k-disk').textContent = data.tam_disk ? T('Notların macOS\'un koruduğu bir klasörde. Ofis girişte başlayınca onları okuyamazsa Sistem Ayarları > Gizlilik ve Güvenlik > Tam Disk Erişimi\'ne şunu ekle: {python}', { python: data.tam_disk }) : '';
-  const git = $('k-ofise');
+  sonVeri = data;
+  sonCiz();
   $('k-son-baslik').focus();
-  if (data.onizleme) { git.hidden = true; return; }
-  git.textContent = T('Ofis açılıyor…');
-  git.addEventListener('click', (e) => { if (git.getAttribute('aria-disabled') === 'true') e.preventDefault(); });
+  if (data.onizleme) return;
+  $('k-ofise').addEventListener('click', (e) => { if (ofisDurumu !== 'acik') e.preventDefault(); });
   for (let i = 0; i < 120; i += 1) {
     await new Promise((ok) => { setTimeout(ok, 1000); });
     const r = await istek('/api/ayarlar');
-    if (r.status === 200) {
-      git.textContent = T('Ofise gir');
-      git.removeAttribute('aria-disabled');
-      return;
-    }
+    if (r.status === 200) { ofisDurumu = 'acik'; ofisDugmesi(); return; }
   }
-  git.textContent = T('Ofis açılmadı');
-  $('k-izin').textContent = T('Terminal\'deki satırlara bak; elle başlatmak için: python3 bin/server.py');
+  ofisDurumu = 'acilmadi';
+  ofisDugmesi();
 }
 
-$('k-form').addEventListener('submit', (e) => { e.preventDefault(); if (!$('k-devam').disabled) devam(); });
-$('k-geri').addEventListener('click', () => { oku(); adim -= 1; goster(true); });
+// The last step saves only after its own question: a double click on "Devam" lands on "Kaydet ve ofisi başlat", which
+// takes its place. The question's first button, the one with the focus, is "Henüz değil".
+$('k-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if ($('k-devam').disabled) return;
+  if (adimlar[adim] === 'ozet') $('k-kur').showModal(); else devam();
+});
+$('k-kur-hayir').addEventListener('click', () => $('k-kur').close());
+$('k-kur-evet').addEventListener('click', () => { $('k-kur').close(); devam(); });
+$('k-geri').addEventListener('click', () => { oku(); ozetten = false; adim -= 1; goster(true); });
 $('k-yeniden-bak').addEventListener('click', programlaraBak);
+// "Seç…": the computer's own folder window, opened by the server; the field can still be typed in.
+for (const b of document.querySelectorAll('[data-klasor]')) {
+  b.addEventListener('click', async () => {
+    const alan = b.dataset.klasor;
+    const dugmeler = [...document.querySelectorAll('[data-klasor]')];
+    for (const d of dugmeler) d.disabled = true;
+    $(`k-${alan}`).readOnly = true; // the window's answer never overwrites something typed meanwhile
+    const h = $(`k-${alan}-hata`);
+    h.hidden = true;
+    const ipucu = $(`k-${alan}-ipucu`);
+    ipucu.textContent = T('Açılan pencerede klasörü seç…');
+    const r = await istek('/api/setup/folder', { alan, simdi: $(`k-${alan}`).value, dil: aktifDil() });
+    for (const d of dugmeler) d.disabled = false;
+    $(`k-${alan}`).readOnly = false;
+    ipucu.textContent = T(ipucu.dataset.t);
+    if (r.status !== 200) {
+      h.textContent = T('Klasör penceresi açılamadı; yolu elle yazabilirsin.');
+      h.hidden = false;
+    } else if (r.data.yol) {
+      $(`k-${alan}`).value = r.data.yol;
+      $(`k-${alan}`).removeAttribute('aria-invalid');
+      oku();
+      sakla();
+    }
+    b.focus();
+  });
+}
 $('k-proje-ekle').addEventListener('click', () => {
   v.projeler.push({ ad: '', path: '', description: '', sec: true, dis: false, ucretsiz: false, elle: true });
   projeCiz();
@@ -278,6 +466,11 @@ for (const b of document.querySelectorAll('[data-dil]')) {
     v.varsayilanSahip = sahip;
     if (v.ofis_adi.trim() === eski) $('k-ofis_adi').value = v.ofis_adi = ofis;
     if (!$('k-form').hidden) goster(false);
+    else if (sonVeri) {
+      ceviriUygula();
+      for (const d of document.querySelectorAll('[data-dil]')) d.setAttribute('aria-pressed', String(d.dataset.dil === aktifDil()));
+      sonCiz();
+    }
   });
 }
 
@@ -298,6 +491,7 @@ async function basla() {
   }
   for (const k of ['sahip_adi', 'ofis_adi', 'notlar', 'arge']) $(`k-${k}`).value = v[k];
   $('k-otomatik').checked = v.otomatik;
+  for (const b of document.querySelectorAll('[data-klasor]')) b.hidden = !bas.secilebilir;
   goster(false);
 }
 basla();

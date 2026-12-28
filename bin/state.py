@@ -32,6 +32,7 @@ import model_durum
 import mudur
 import names
 import npc_sohbet
+import plan_usage
 import pricing
 import rapor
 import records
@@ -762,6 +763,14 @@ def _limitler_ozeti(cfg):
         return None
 
 
+def _diger_planlar(cfg):
+    """/api/state.limitler_diger (bin/plan_usage.py page): the owner's other plans; [] when off or unreadable."""
+    try:
+        return plan_usage.page(cfg or {}, lang=dil.kod(cfg or {}))
+    except Exception:  # noqa: BLE001 — display only
+        return []
+
+
 def _api_kredisi_ozeti(cfg, durum_dir):
     try:
         import api_kredisi
@@ -1118,6 +1127,7 @@ class OfficeState:
             "npc_sohbet": npc_sohbet.sayfa(self.cfg),
             # The owner's Claude plan usage limits (bin/limitler.py sayfa; ofis.json limitler): the top bar's pill
             "limitler": _limitler_ozeti(self.cfg),
+            "limitler_diger": _diger_planlar(self.cfg),  # Codex's plan (bin/plan_usage.py)
             # the effective tier -> model mapping (global, project overrides, running pilots): the living office's
             # fallback for a job without a known model and the kadro card's "Görevi"
             "katmanlar": katmanlar(self.cfg, self.durum_dir),

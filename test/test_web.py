@@ -3180,7 +3180,7 @@ class CharacterCardTest(unittest.TestCase):
         self.assertIn("kod incelemesi", rc["Görevi"])
         self.assertEqual(rc["Durum"], "hazır")
         self.assertEqual(rc["Son incelemesi"], "Kod incelemesi: giriş · bitti · bugün 09:50")
-        self.assertEqual(rc["Karnesi"], f"Obsidian'da {names.VAULT_DIRS.SCORECARD}/Reviewers")
+        self.assertEqual(rc["Karnesi"], f"Notlarda: {names.VAULT_DIRS.SCORECARD}/Reviewers")
         self.assertEqual(codex["eylemler"], [])
         self.assertIn("ücretsiz", rg["Görevi"])
         self.assertEqual(rg["İncelediği iş"], "Kod incelemesi: giriş")
@@ -3766,14 +3766,14 @@ class OfficeStaffCardsTest(unittest.TestCase):
         r = {x["ad"]: x["metin"] for x in k["satirlar"] if x["ad"]}
         self.assertEqual(r["Sunucu"], "bugün 07:55 başladı · 2 sa 5 dk çalışıyor")
         self.assertEqual(r["Otomatik başlatma"], "kurulu: oturum açılınca kendiliğinden başlar")
-        self.assertEqual(r["Obsidian erişimi"], "sorun yok")
+        self.assertEqual(r["Notlara erişim"], "sorun yok")
         self.assertEqual(r["Günlük"], "server.log 1,2 MB · 5 MB'ı geçince kısalır")
         self.assertIn("aynı anda 3 iş", r["Sınırlar"])
         self.assertEqual(r["Zamanlanmış işler"], "Sabah · yayin · sonraki bugün 12:00")
         self.assertIn("Durdu · kasa · duraklatıldı", [x["metin"] for x in k["satirlar"]])
         bad = self.card("""(() => { const s = st(); return h.karakterKarti(one(run(s), 'sus:idari'), s, NOW,
           { veri: { idari: { obsidian: { sorun: true, python: '/opt/homebrew/bin/python3.12' } } } }); })()""")
-        self.assertEqual({x["ad"]: x["metin"] for x in bad["satirlar"]}["Obsidian erişimi"],
+        self.assertEqual({x["ad"]: x["metin"] for x in bad["satirlar"]}["Notlara erişim"],
                          "notlar okunamıyor — Sistem Ayarları > Gizlilik ve Güvenlik > Tam Disk Erişimi'ne şunu ekle: "
                          "/opt/homebrew/bin/python3.12, sonra sunucuyu yeniden başlat")
         bare = self.card("""(() => { const s = st(); return h.karakterKarti(one(run(s), 'sus:idari'), s, NOW); })()""")
@@ -4357,13 +4357,13 @@ class SidePanelAndTabsTest(unittest.TestCase):
         for gone in ('id="onay-birikti"', 'id="po-warn"', "İletişim uyarısı"):
             self.assertNotIn(gone, side)
         top = self.html[self.html.index('<div class="topbar-right">'):self.html.index("</header>")]
-        for chip in ("onay-birikti", "po-warn"):
+        for chip in ("guven-cip", "onay-birikti", "po-warn"):
             self.assertRegex(top, rf'<button class="pill pill-btn uyari-cip" id="{chip}" type="button" hidden[^>]*'
                                   rf'aria-controls="{chip}-detay"')
             self.assertRegex(top, rf'id="{chip}-detay" role="dialog"[^>]*hidden')
         self.assertIn('id="onay-birikti-text"', top)
         self.assertIn('id="po-warn-list"', top)
-        self.assertIn("const UYARI_CIPLERI = ['onay-birikti', 'po-warn', 'limit-pill'];", self.app)
+        self.assertIn("const UYARI_CIPLERI = ['guven-cip', 'onay-birikti', 'po-warn', 'limit-pill'];", self.app)
         po = self.app[self.app.index("function renderPostoffice("):]
         po = po[:po.index("\n}\n")]
         self.assertIn("box.hidden = lines.length === 0;", po)
@@ -4380,6 +4380,7 @@ class SidePanelAndTabsTest(unittest.TestCase):
         self.assertIn("hidden>", menu.split("\n")[0])
         self.assertEqual(re.findall(r'data-tab="([a-z]+)"', menu),
                          ["ofis", "kararlar", "isler", "raporlar", "kalite", "zamanlanmis", "studyo", "olaylar", "ayarlar"])
+        self.assertIn('id="menu-tur"', menu)
         self.assertIn("setTab(b.dataset.tab); menuKapat(true);", self.app)
         self.assertIn("if (e.key !== 'Escape' || $('menu').hidden) return;\n  menuKapat(true);\n  e.stopImmediatePropagation();\n}, true);", self.app)
         self.assertIn(".menu[hidden] { display: none; }", self.css)
@@ -4387,6 +4388,17 @@ class SidePanelAndTabsTest(unittest.TestCase):
         self.assertIn('class="tab tab-ayarlar"', menu)
         self.assertIn(".menu .tab-ayarlar {", self.css)
         self.assertNotIn("margin-top: auto", self.css[self.css.index(".menu .tab-ayarlar {"):])
+
+    def test_every_place_the_tours_point_at_is_on_the_page(self):
+        with open(os.path.join(WEB, "tur.js"), encoding="utf-8") as f:
+            tur = f.read()
+        ids = re.findall(r"hedef: '#([a-z-]+)", tur)
+        self.assertGreater(len(ids), 6)
+        for name in ids:
+            self.assertIn(f'id="{name}"', self.html)
+        # every section of the Settings tab has its step, in the page's order
+        self.assertEqual(re.findall(r"bolum\('([a-z-]+)'\)", tur),
+                         re.findall(r'<section class="ayar-bolum" aria-labelledby="([a-z-]+)"', self.html))
 
     def test_two_new_tabs_after_kalite_open_full_panel_views(self):
         tabs = re.findall(r'data-tab="([a-z]+)"', self.html)
@@ -4668,6 +4680,64 @@ class ProjectReportFormatterTest(unittest.TestCase):
 
 
 
+def run_kart(expr):
+    """Evaluates `expr` with web/is-karti.js imported as `k` (the job window)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        module = as_module("is-karti.js", tmp)
+        module.write_text(webkopya.mjs_yap(module.read_text(encoding="utf-8")), encoding="utf-8")
+        code = f"import * as k from {json.dumps(module.as_uri())};\nprocess.stdout.write(JSON.stringify({expr}));"
+        proc = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=30)
+    if proc.returncode != 0:
+        raise AssertionError(proc.stderr)
+    return json.loads(proc.stdout)
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class JobWindowTest(unittest.TestCase):
+    """The job window (web/is-karti.js; the owner, 2026-12-27)."""
+
+    def test_the_brief_becomes_named_rows_in_either_spelling(self):
+        for text in ("### Goal\n\nA\n\n### Context\n\nC\n\n### Why\n\nB", "### Hedef\nA\n### Bağlam\nC\n### Neden\nB"):
+            self.assertEqual(run_kart(f"k.gorevBolumleri({json.dumps(text)}).map((b) => [b.ad, b.baslik, b.metin])"),
+                             [["hedef", "İstenen", "A"], ["neden", "Neden", "B"], ["baglam", "Ön bilgi", "C"]])
+        odd = "plain text\n### Extra\nx\n```\n### Why\n```"  # nothing of a brief is ever lost
+        self.assertEqual(run_kart(f"k.gorevBolumleri({json.dumps(odd)}).map((b) => [b.ad, b.baslik, b.metin])"),
+                         [["hedef", "İstenen", "plain text"], ["", "Extra", "x\n```\n### Why\n```"]])
+        self.assertEqual(run_kart("k.gorevBolumleri(null)"), [])
+        # an unknown heading with nothing under it may be the request itself; an empty known one says nothing
+        self.assertEqual(run_kart(f"k.gorevBolumleri({json.dumps('### Fix the login' + chr(10) + '### Why' + chr(10))})"),
+                         [{"ad": "", "baslik": "Fix the login", "metin": ""}])
+
+    def test_a_numbered_paragraph_and_sentences_become_a_list(self):
+        self.assertEqual(run_kart("k.maddeler('Bak: (1) README; (2) iki (3 dosya); (3) son.')"),
+                         {"giris": "Bak:", "sirali": True, "liste": ["README", "iki (3 dosya)", "son."]})
+        self.assertIsNone(run_kart("k.maddeler('Yalnız (2) var, (4) var.')"))
+        self.assertEqual(run_kart("k.maddeler('Yalnız oku; commit yok. Testi koşma.', true).liste"),
+                         ["Yalnız oku; commit yok.", "Testi koşma."])
+        self.assertIsNone(run_kart("k.maddeler('- a\\n- b', true)"))
+        self.assertEqual(run_kart("k.ilkCumle('tools/a.mjs yazıldı. Test geçti.')"), ["tools/a.mjs yazıldı.", "Test geçti."])
+
+    def test_the_report_and_the_nearer_limit(self):
+        self.assertEqual(run_kart("k.raporBolumleri('Bitti.\\n\\nDecisions and assumptions\\n- a')"),
+                         {"metin": "Bitti.", "varsayim": "- a"})
+        self.assertEqual(run_kart("k.kullanimOrani({spent: '0.39', budget: '1.5', calls: '30', max_calls: '40'})"), 75)
+        self.assertIsNone(run_kart("k.kullanimOrani({spent: '1', budget: '', calls: '', max_calls: ''})"))
+        self.assertEqual(run_kart("k.kullanimOrani({spent: '5.98', budget: '6'})"), 99)  # full only at the limit
+        fenced = "Bitti.\n```\nDecisions and assumptions\n```\nSon."
+        self.assertEqual(run_kart(f"k.raporBolumleri({json.dumps(fenced)})"), {"metin": fenced, "varsayim": ""})
+        self.assertEqual(run_kart("k.ilkCumle('1. Birinci iş\\n2. İkinci iş')"), ["1. Birinci iş\n2. İkinci iş", ""])
+
+    def test_a_check_passed_only_by_the_servers_verdict(self):
+        cases = [({"title": "Kontrol (kanıt) — deneme 1: geçti"}, True), ({"title": "Check (evidence) — attempt 2: passed"}, True),
+                 ({"title": "Kontrol (kanıt) — deneme 1: geçmedi", "exit_code": "0"}, False), ({"title": "x: not passed"}, False),
+                 ({"title": "Bypassed"}, False), ({"exit_code": "0"}, True), ({"exit_code": "1"}, False), ({}, False)]
+        for k, want in cases:
+            self.assertEqual(run_kart(f"k.kontrolGecti({json.dumps(k)})"), want, k)
+
+    def test_the_window_builds_no_html_from_text(self):
+        self.assertNotIn("innerHTML", (WEB / "is-karti.js").read_text(encoding="utf-8"))
+
+
 def run_yol(expr):
     """Evaluates `expr` with web/is-akisi.js imported as `y` (the per-job progress line)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -4778,7 +4848,8 @@ class JobPathWiringTest(unittest.TestCase):
         footer = app[app.index("function turAlti("):app.index("// --- rendering ---")]
         self.assertIn("yolCizgisi(stateTask(j.note), { kompakt: true })", footer)
         detail = app[app.index("async function renderDetail("):]
-        self.assertIn("yolCizgisi(stateTask(t.note)", detail[:detail.index("t.kontrol ||")])
+        self.assertIn("const canli = stateTask(t.note);", detail[:detail.index("t.kontrol ||")])
+        self.assertIn("yolCizgisi(canli,", detail[:detail.index("t.kontrol ||")])
         self.assertIn("yollariYenile(document, stateTask)", app)
         js = (WEB / "is-akisi.js").read_text(encoding="utf-8")
         self.assertNotIn("innerHTML", js)

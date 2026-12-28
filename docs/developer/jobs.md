@@ -263,6 +263,20 @@ and sessions carry `specialty` (record only). No new robots.
 `karne.quality()` `uzmanliklar`. The model selection keeps its project × tier key; its rows carry the specialisation for
 later.
 
+## Where workers got stuck (the owner, 2026-12-27)
+`bin/surtunme.py`; no model call, no notice, no card, no job.
+- Both contracts (`launch.CONTRACT`, the external coder's) ask for a short section "What held me up" in a done or stuck
+  report when something other than the task itself slowed the worker down: at most 3 lines, each starting with
+  `office:` or `project:` (a line without it counts as the project's). It is a section and not a report kind of its
+  own, so it costs no extra turn and works for the external coder too.
+- The post office gives every applied done / stuck report to `kaydet()`; an error there is logged and never holds the
+  report back. Lines are masked and neutralised (`olaylar.clean`), at most 6 per job, a repeated line of the same job
+  once, self-test jobs never. Kept: `state/friction/records.json`, the newest 500.
+- The note `Developer/Worker-Friction.md` is rewritten with each done / stuck report: the last 30 days, the office's own problems
+  apart from the projects', similar lines (the same words, or 60 % of the shorter line's word stems and at least 3) under one
+  entry with every wording, its number of jobs and its first and last day. After a fix, a last day that stops moving shows it worked.
+- The lines are data. A line that asks to loosen a rule changes nothing by itself: the developer asks the owner.
+
 ## Worker memory (çalışan hafızası) (plan "Sonraki iş (9)" step 3, owner decision 2026-11-13)
 The owner's choice: automatic, evidence-based, **no extra model call**. `bin/hafiza.py`; the server's pass runs with the
 project notes every minute (`sorumlu.ProjeNotlari.yaz_hepsi` → `hafiza.guncelle`: harvest, then the notes).
@@ -568,7 +582,10 @@ starts; you are told when something needs a decision:
   `~/.claude.json` first (`launch.folder_trusted`: the folder's own `hasTrustDialogAccepted`; a trusted parent is not enough for `claude --bg`; read only,
   `$OFIS_CLAUDE_JSON` in tests; an unreadable file lets the start go on) and refuses before anything is recorded, so
   the job stays `queued` instead of `failed`. The trust state is part of the start fingerprint: once the owner accepts
-  the prompt the next pass starts the job. Open a `ask` card asking him to run `claude` once in that folder. The
+  the prompt the next pass starts the job. Open an `ask` card asking the owner to approve the folder in the page's top bar.
+  `bin/trust.py` (2026-12-27): the button opens the Terminal with Claude's own question; under a trusted parent folder Claude
+  never asks, so there the page asks and, on a yes, writes that one folder's record to `~/.claude.json` (Claude's lock, a
+  backup in `state/trust/`). The
   morning summary names jobs that never started ("başlatılamayan N: …").
 - **Claude not installed** ("işi sırada bekliyor … Bu Mac'te `claude` komutu bulunamadı", 2026-12-24): `launch.check_claude`
   refuses before anything is recorded, so the job stays `queued`; whether `claude` is found is part of the start
@@ -977,15 +994,31 @@ The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Setting
 | `first` | `ask` | `add`, `workflow` (the code step), `parallel request` and schedules give it the job without being asked (`ilk_secenek`); `external_coder: false` in the brief keeps Claude. When it cannot work, the owner is asked |
 | `first` | `auto` | the same, and Claude takes over by itself when it cannot work and has written nothing. Once it has used a tool, the owner is asked |
 
-- One of the two choices is always Claude: the CEO, planning and the referee run on it.
+- One of the two choices is always Claude: the CEO, the managers and the referee run on it.
+- **Per kind of task** (27 December, the table "Hangi işi kim yapsın?"): `tier_models` = `{"planning" | "code" | "general" |
+  "easy": "claude" or a model id}`. A missing tier follows the table above (planning: Claude). A model: new jobs of the tier
+  go to it in the listed projects, wherever `ilk_secenek` decides; `external_coder: false` still keeps Claude. `"claude"`:
+  Claude does it although the external coder is the first choice, and nothing takes it over at quota; `--external-coder`
+  still works. `katman_modeli` names the model; the membership, the isolated host, `per_token` and the login are checked for
+  that model. `role: "none"` (written when only rows are chosen): no program for the other tiers.
+- **Planning** goes to a program only through its own entry (`dis_kodlayici.planlar`): a planning job, the `plan` step of a
+  workflow and the split of a parallel job. Its report is read like a Claude one. The run cannot write in the folder
+  (`salt_okunur`, [security.md](security.md#codex-as-the-external-coder)); `plan-review` stays Claude's
+  (Codex may read the plan before it: [review.md](review.md), "The plan's second eye").
 - `memberships.<codex|opencode_go>: false` refuses that program everywhere, also as a reviewer (codex). `openrouter` works
   only when it is `true`.
 - **OpenRouter** (24 December): a model `openrouter/<maker>/<model>` (default `workers.MODELS`) runs through the OpenCode
   program with the key saved by `opencode auth login openrouter`. Every token costs real money, so it never takes over at
   Claude's quota by itself (`dis_kodlayici.yedek`), also with `takeover: auto`, and the setup page never ticks it by itself.
+- **Any other provider** (26 December): `dis_kodlayici.girisler` lists the logins in OpenCode's store, and a provider is
+  named by its OpenCode id everywhere (`memberships.deepseek`, model `deepseek/<model>`; `workers.other`). The rules are
+  OpenRouter's (`workers.per_token`). `saglayici_ortami` names the key in the run's own config, so a new provider needs
+  no code. No default model; an account login (no key) and an isolated project are refused. `workers.models` = what
+  `opencode models` offers for it, with the prices of the public list at models.dev (a price of 0 is shown as not known).
 - The `model` names the program: `codex/default` (the model Codex picks for the account) or `codex/<model>`, else an
   OpenCode id. A job keeps the model it was added with, but starts and goes on only while that model's membership is on
-  (`uyelik_reddi`). The Settings page chooses both; `workers.models` lists the
+  (`uyelik_reddi`). At its start the tier must still be allowed, and at every run an isolated project's host must be that
+  program's (`workers.fits`). The Settings page chooses both; `workers.models` lists the
   models (OpenRouter's public list, asked without a key: those that can use tools, with prices; `opencode models` for Go;
   Codex has no list, its field is free text and empty means `codex/default`).
 - Codex differs in the run itself (`bin/codex_runner.py`): `codex exec --json`, no server of its own, its own sandbox with
@@ -997,14 +1030,14 @@ The owner's decision of 2026-12-23 (`bin/workers.py`; the setup page and Setting
 
 - **Config** (`office.json`, off when missing): `"external_coder": {"enabled": true, "projects": ["alistirma"], "model":
   "opencode-go/kimi-k3", "tiers": ["easy", "general", "code"], "timeout_s": 1800, "protected_paths":
-  {"alistirma": ["kabul"]}}` (`ayarlar()`; tiers only easy / general / code; the timeout 60–7200 s, default 1800;
+  {"alistirma": ["kabul"]}}` (`ayarlar()`; tiers only easy / general / code, planning through `tier_models`; the timeout 60–7200 s, default 1800;
   `job_timeout_s` = all runs of a job together, default three times `timeout_s`; `job_tokens` likewise, default
   2,000,000;
   `protected_paths` = per project, folders it may never write, e.g. alistirma's fixed acceptance tests). The pilot is
   off until the owner chooses an external coder on the page. `codex_bin` (else `$OFIS_CODEX_BIN`, `PATH`), `opencode_bin` as for the reviewers (else
   `$OFIS_OPENCODE_BIN`, `PATH`, `~/.opencode/bin/opencode`).
 - **Marking**: `office.py add --external-coder` (brief field `external_coder: true`), `workflow … --external-coder` (only the code
-  step; plan and review steps stay Claude). `izin_reddi()` → REFUSED for a project or tier the config does not list,
+  step; the plan step follows `tier_models`, review steps stay Claude). `izin_reddi()` → REFUSED for a project or tier the config does not list,
   and for everything while `enabled` is not true. `launch.create_job` writes the record's `external_coder` (the model;
   trusted, server-only) and `model_source: dis`, the note's `external_coder` (display); the record's `model` stays the
   tier's Claude model (the fallback uses it). Such a job never takes a model-pilot or advisor-pilot slot. It is never

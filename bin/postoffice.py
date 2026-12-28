@@ -111,6 +111,7 @@ import records
 import sahip
 import sahipsiz
 import sinir_kancasi
+import surtunme
 import dil  # noqa: E402 — the CEO notices follow ofis.json `dil` (default Turkish)
 import transcript
 import workers
@@ -633,6 +634,11 @@ class PostOffice:
         except (_Reject, jobs.JobError) as e:  # JobError: a note in two folders, a bad name, a status conflict
             self._reject(path, str(e), late=isinstance(e, _Late))
             return
+        if msg["tur"] in (names.REPORT_KINDS.DONE, names.REPORT_KINDS.STUCK):
+            try:  # what held the worker up, for the developer's note; never holds the report back
+                surtunme.kaydet(self.vault, self.durum_dir, job.name, msg["metin"], self.now(), self.cfg)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"friction lines of {job.name} not kept: {type(e).__name__}: {e}")
         checking = job.meta.get(names.FM_KEYS.STATUS) == names.STATUS.CHECKING
         # the status _apply set decides: the trusted file may have gone or come back since then
         if msg["tur"] == names.REPORT_KINDS.DONE and (checking or self._has_kontrol(job) and
@@ -1165,7 +1171,7 @@ class PostOffice:
                     if not refusal and not worked and self._dis_back_to_queue(note, rec):
                         continue
                     if refusal or \
-                            yurutucu.handover(yurutucu.DIS, worked, chosen=self._dis_second()) == yurutucu.AUTO:
+                            yurutucu.handover(yurutucu.DIS, worked, chosen=self._dis_second(rec, note)) == yurutucu.AUTO:
                         self._dis_takeover(note)
                     else:
                         self._dis_ask_owner(note, rec, worked)
@@ -1175,9 +1181,10 @@ class PostOffice:
                 self.last_error = f"external coder of {note.name}: {type(e).__name__}: {e}"
                 self.log(self.last_error)
 
-    def _dis_second(self):
-        """True when the owner chose on the Settings page that Claude, the second choice, takes over by itself."""
-        return workers.role(self.cfg) == workers.FIRST and workers.auto(self.cfg)
+    def _dis_second(self, rec, note):
+        """True when the owner chose on the Settings page that Claude, the second choice for this kind of task, takes
+        over by itself."""
+        return dis_kodlayici.once_dis(self.cfg, rec.get(R.TIER) or note.meta.get(F.TIER)) and workers.auto(self.cfg)
 
     def _dis_back_to_queue(self, note, rec):
         """A job the second choice took while Claude was on quota and could not begin waits for Claude again
@@ -1626,9 +1633,15 @@ class PostOffice:
                 continue
             if status == names.STATUS.CHECKING:
                 self.kontrol.submit(note.name)
-            if status == names.STATUS.IN_REVIEW and \
-                    records.server_value(self.durum_dir, note.name, names.RECORD_KEYS.REVIEW_RUNNER) == "codex":
-                self.codex.submit(note.name)  # a workflow's Codex review (bin/akis.py)
+            if status == names.STATUS.IN_REVIEW:
+                if records.server_value(self.durum_dir, note.name, names.RECORD_KEYS.REVIEW_RUNNER) == "codex":
+                    self.codex.submit(note.name)  # a workflow's Codex review (bin/akis.py)
+                else:
+                    try:
+                        if akis.requeue_review(self.cfg, self.durum_dir, note.name):
+                            continue
+                    except (OSError, jobs.JobError) as e:
+                        self.log(f"{note.name}: {type(e).__name__}: {e}")
             if dis_kodlayici.job_active(self.durum_dir, note.name):
                 continue  # the external coder: no Claude transcript to meter, no session to stop (check_dis_kodlayici)
             try:

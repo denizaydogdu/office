@@ -2,36 +2,60 @@
 
 **English** · [Türkçe](README.tr.md)
 
+**A local office for Claude Code. You write what you want in one chat; it hands the work to sessions in your project
+folders, runs your test command before it calls a code job done, and brings the decisions back to you.**
+
+![The command desk: the chat with the CEO, the jobs at work and a decision waiting for an answer](docs/screenshots/command-desk-en.png)
+
 *"Ofis" is Turkish for "office"; the project was born in Turkish, and its page and its CEO speak English or Turkish.*
 
-Ofis runs on your Mac. You talk to a Claude Code session called the CEO in a web page.
-It turns requests into jobs, starts workers in the right project folders and brings you their questions
-and results. Claude Code is the default worker. Approved projects can also use an external coder.
+**[Open the live demo](https://denizaydogdu.github.io/office/?dil=en)** in your browser: fake data, nothing to install.
 
-The server runs a Check before closing a code job. Other jobs can finish on the worker's report alone.
-For Python command-line programs, you can require [independent acceptance tests](docs/developer/acceptance.md).
-Workflows add independent review and a final decision for you. Ofis keeps jobs, questions, answers
-and reports in your Obsidian vault.
+## At a glance
 
-Claude Code is Claude working on your Mac: it reads and changes the files in the folders you give it. The office lets
-you hand work to several such projects from one chat: you say what you want and make the decisions; the office spreads
-the work, proves it and keeps the record.
+**What it is**
 
-It is a local Python server (standard library only) plus a single web page with a 3D view of the office.
+- **One chat for several projects.** You talk to a Claude Code session called the CEO on a web page. It turns requests into
+  jobs and starts a worker in the right project folder.
+- **Proof before "done".** A code job closes only after the server itself has run the job's check, such as your test command.
+  Other jobs can close on the worker's report alone.
+- **You decide.** Questions and approvals wait on cards. The office asks for your yes before a commit, and pushing is
+  blocked for job sessions.
+- **A written record.** Jobs, questions, answers and reports are plain Markdown notes in a folder of yours, ideally inside an
+  Obsidian vault.
 
-**Needs:** macOS ([Windows through WSL2](#trying-it-on-windows-wsl2) is there to try) · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 or newer, logged in (a Max plan is the
-realistic minimum) · a folder for the notes, ideally inside an Obsidian vault (the Obsidian app itself is optional).
-**Status: experimental** — one person's working tool, shared as it is.
+**What it is not**
 
-[Office v1.0.0 release notes](docs/OFFICE-1.0.md) cover verified features and the [live isolation pilot](docs/developer/security.md#live-isolation-pilot).
-[Verify the release](docs/OFFICE-1.0.md#release-verification) against the test runs and published pilot file.
-To investigate one job, [follow its ID across the records](docs/OFFICE-1.0.md#trace-one-job).
+- **Not a hosted service and not for a team.** One person, one computer, your own Claude account.
+- **Not made by or affiliated with Anthropic.** It starts the `claude` program you installed.
+- **Not a sandbox.** Its protections are guard rails: a worker can change files in its project folder, like any Claude Code
+  session. Start with a project that is in git. [The limits](#privacy-and-safety).
+- **Not a finished product.** It is experimental: one person's working tool, shared as it is.
 
-The [post-1.0 roadmap](docs/ROADMAP.md) lists 15 proposals. The first two cover expanding
-isolation beyond the pilot and verifying what happens when a project changes its test command.
+**Where it runs**
 
-**See it first, without installing anything.** The page has a demo office with fake data; it needs no server, no
-Claude and no settings:
+| | |
+|---|---|
+| macOS | Supported. It is built and used here |
+| Linux | Not supported. The server, the setup page and start at login were tried; a real job was not |
+| Windows | Not supported. There are [untried steps for WSL2](#trying-it-on-windows-wsl2) |
+| Phone or another computer | No. The page opens only on the computer the office runs on |
+
+**What you need:** Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 or newer, logged in (a Max plan is the
+realistic minimum, because several sessions run at once) · a folder for the notes. The office itself is a Python server that
+uses only the standard library, plus one web page.
+
+**Install:** three commands, then a setup page in your browser asks for the rest. Afterwards you approve the folders for
+Claude Code and choose its permission mode: [Install and first run](#install-and-first-run).
+
+```sh
+git clone https://github.com/denizaydogdu/office.git
+cd office
+bash install.sh
+```
+
+**The demo on your own computer.** The [live demo](https://denizaydogdu.github.io/office/?dil=en) is this same page with fake
+data; it needs no Claude and no settings:
 
 ```sh
 git clone https://github.com/denizaydogdu/office.git && cd office
@@ -65,14 +89,15 @@ the language, including the demo's projects, jobs, cards and chat.
 - [Configuration reference](#configuration-reference)
 - [Running the tests](#running-the-tests)
 - [Troubleshooting](#troubleshooting)
+- [Release and roadmap](#release-and-roadmap)
 - [Contributing](#contributing)
 - [License](#license)
 
 ## Screenshots
 
-![The demo office: the 3D office, the command desk, the job board and the quality view](docs/screenshots/office-demo.gif)
+![A tour of the demo office: the 3D office, the command desk, the job board and the quality view](docs/screenshots/office-demo.gif)
 
-A 70-second tour of the demo office: [office-demo.mp4](docs/screenshots/office-demo.mp4).
+The same tour as a video: [office-demo.mp4](docs/screenshots/office-demo.mp4).
 
 All of them show the demo office (`?demo=1`: fake data, no backend calls) in Turkish and in English (`?dil=en`).
 
@@ -216,7 +241,7 @@ A workflow runs one piece of work as a chain of step jobs. Templates live in [`w
 
 | Template | Steps | For |
 |---|---|---|
-| `develop` | plan → plan review → code → code review → approval | a new feature, or a change across several files |
+| `develop` | plan → plan review (Codex reads the plan too, when you have it) → code → code review → approval | a new feature, or a change across several files |
 | `small-fix` | code → code review → approval | a small, clear fix |
 
 - **The review panel** reviews the code: Codex (`codex` CLI) by default, plus optional free reviewers through
@@ -276,8 +301,9 @@ robot at a desk. Around it:
 
 - the **CEO chat** and the **Command desk** (Komuta masası) with the CEO's steps, the decision cards and announcements;
 - a decision bell, "who is working now", per-job progress lines;
-- tabs: **Jobs** (İşler, the job board), **Reports** (Raporlar), **Quality** (Kalite, the scorecard), **Scheduled**
-  (Zamanlanmış), **Recent events** (Son olanlar) and **Settings** (Ayarlar);
+- the menu at the top left: **Decisions** (Kararlar), **Jobs** (İşler, the job board), **Reports** (Raporlar), **Quality**
+  (Kalite, the scorecard), **Scheduled** (Zamanlanmış), **Recent events** (Son olanlar), **Settings** (Ayarlar) and a short
+  **Office tour** (Ofis turu);
 - rooms for the server status (the **Server room**, Sunucu odası: computer load and your domains), the R&D room and the
   reviewers;
 - the **Studio** (Stüdyo) panel: video requests, their state, the real-money total and a player for finished videos;
@@ -307,9 +333,9 @@ Terminal looks in for commands). Right after installing, open a new Terminal win
   optional API credit (below), which runs jobs through the Claude Agent SDK in a separate virtual environment.
 - **Claude Code CLI 2.1.322 or newer**, logged in, with a Claude subscription or API access. The `claude` command must
   be on `PATH` or in `~/.local/bin`, where its installer puts it. The office uses its background sessions (`claude --bg`, `claude agents`).
-- **An Obsidian vault.** The office writes into one folder of it (`Office/`); the CEO also keeps a short `log.md` and
-  `index.md` at the vault's top level. Obsidian itself only needs to be installed if you want to read the notes there;
-  the page opens notes with `obsidian://` links.
+- **A folder for the notes, ideally an Obsidian vault.** The office writes into one folder of it (`Office/`); the CEO also keeps a short `log.md` and
+  `index.md` one level above it. Obsidian itself is optional: in a vault the page opens notes with `obsidian://` links,
+  in any other folder it shows them itself.
 - Optional: the **`codex`** CLI, logged in with a ChatGPT plan: the default code reviewer (without it the review falls
   back to Claude) and, if you choose it, a second worker ([Who does the work](#who-does-the-work)). **`opencode`** gives
   free extra reviewers and, with an OpenCode Go plan or an OpenRouter key, the other possible second worker. **`agy`** is one more free
@@ -360,11 +386,20 @@ sees your login. So there is one required step and one optional one:
 ## Setting up Obsidian
 
 The office keeps every job, question, decision and report as a Markdown note. [Obsidian](https://obsidian.md) (free)
-is the app to read them; the office itself only needs the folder, so everything works without it too.
+is the app to read them; the office itself only needs the folder, so it works without it too: any text editor
+opens the notes. The page then shows a linked note itself.
+
+**Notion.** The office can send a copy of the group reports, the decisions and the morning summary to a Notion page: Settings ›
+**Copy to Notion**, off by default. The notes in your folder stay the real ones and nothing comes back from Notion. While it
+is on, the reports and decisions of the projects you tick, written after you tick them, leave this computer. They can contain
+short quotes, file names and review findings. The morning summary covers every project, so it has its own box and cannot go
+while a project is isolated. Job notes and a report's Corrections section never go, nor does a note that contains a name or
+word from your privacy lists. It needs a Notion connection (a key) that you create and add to one empty page; the key is kept
+in the macOS Keychain. The office does not write to Evernote.
 
 1. Install Obsidian from <https://obsidian.md>.
 2. Create a vault, or use one you already have: in Obsidian choose **Create new vault** (or **Open folder as vault**).
-   A vault is just a folder. The setup page suggests the vaults Obsidian knows, else `~/Documents/Obsidian Vault`.
+   A vault is just a folder. The setup page suggests the vaults Obsidian knows, else `~/Documents/Notes`.
 3. Give the office one folder inside it, `Office/`. This is `vault_folder` in `office.json`; the setup page
    asks for it and creates it. Never use the vault itself, your home folder or `~/Documents` as that folder.
 4. Open the vault in Obsidian once. The page's note links (`obsidian://…`) open only in a vault Obsidian already
@@ -403,9 +438,9 @@ written before the last step.
 | Step | What you choose |
 |---|---|
 | 1. Language and names | English or Turkish, the office's name, your name |
-| 2. Memberships | which AI plans you have: Claude (required), Codex with a ChatGPT plan, OpenCode Go, OpenRouter. The page shows what is installed and logged in on this Mac, and the command for what is missing |
+| 2. Memberships | which AI plans you have: Claude (required), Codex with a ChatGPT plan, OpenCode Go, OpenRouter, and any other provider whose key you saved in OpenCode. The page shows what is installed and logged in on this Mac, and the command for what is missing |
 | 3. Who works | the first and the second choice, and whether the second takes over by itself: [Who does the work](#who-does-the-work) |
-| 4. Notes | the office's folder inside your Obsidian vault, and a workspace for the R&D room |
+| 4. Notes | the office's notes folder (inside your Obsidian vault, or any other folder), and a workspace for the R&D room; on a Mac *Choose…* opens the folder window |
 | 5. Projects | the git projects found in your usual code folders (`~/Dev`, `~/Projects`, …), or a folder you type. Tick only what the office may work in; you can leave it empty |
 | 6. Limits and privacy | how many jobs run at once, folders the office never enters, words that close a file |
 | 7. Summary | everything once more, and whether the office starts at every login. **Save and start the office** writes `office.json` and creates the folders |
@@ -418,12 +453,13 @@ personal and never overwritten: with one, the server starts the office straight 
 
 ### After the setup page
 
-1. **Trust the folders in Claude Code.** Claude Code refuses a background session in a folder you have not trusted. The
-   last page lists a command for each such folder: this repository (the CEO runs here), the R&D workspace and your
-   projects. Run each one in a second Terminal window, accept the prompt, then type `/exit`:
+1. **Trust the folders in Claude Code.** Claude Code refuses a background session in a folder you have not trusted: this
+   repository (the CEO runs here), the R&D workspace and your projects. Enter the office, press the **Folders waiting for your
+   approval** warning in the top bar, then **Open and approve** beside a folder. The Terminal opens with Claude's own question:
+   choose **Yes**, then type `/exit`. By hand it is the same thing:
 
    ```sh
-   cd ~/Dev/blog && claude     # an example: use the lines the page shows
+   cd ~/Dev/blog && claude     # an example: your own project's folder
    ```
 
    A job for an untrusted folder is not lost: it stays queued and starts by itself once you accept the prompt.
@@ -490,7 +526,7 @@ project folders inside the vault are refused.
 
 ### Who does the work
 
-The CEO, planning and the referee of a review always run on Claude. For the jobs themselves you may add one **external
+The CEO, the managers and the referee of a review always run on Claude. For the jobs themselves you may add one **external
 coder**, chosen in the setup page or under **Settings › Memberships and workers**:
 
 | 1st choice | 2nd choice | What happens |
@@ -508,12 +544,21 @@ coder**, chosen in the setup page or under **Settings › Memberships and worker
   `opencode` program: `opencode auth login openrouter`. Every token costs real money, so set a spending limit on the key.
   The office starts with Gemini 3.8 Flash; choose another model, with its price beside it, under **Settings › Memberships
   and workers**. The page reads the list from openrouter.ai, without your key, when OpenRouter is chosen there.
+- **Any other provider** (DeepSeek, Mistral, Google, …): save its key once with `opencode auth login` and press *Check
+  again*; it then appears in the list with the models OpenCode can run. The office starts with no model for it: choose
+  one. It counts as real money, so it is never ticked and never takes over by itself. A login with an account instead of
+  a key does not work here, nor does a provider that needs more than a key (Azure, Amazon Bedrock), nor an isolated project. Prices come from the public list at models.dev, read without
+  your key. Models that run on your own computer (Ollama, LM Studio) are not supported yet.
 - A membership you leave unticked is used nowhere; without Codex the code review falls back to Claude.
 - An external coder works only in the projects you tick, in a macOS sandbox: it can write only in the job's folder and
   cannot commit or push. Inside that folder it can change or delete files, like any worker. The commands
-  Codex runs get no network at all. The code it reads goes to its provider (OpenAI, OpenCode's, or OpenRouter and the model's maker).
-- Only one external coder can be chosen at a time. Of a [workflow](#workflows-and-reviews) only the code step moves to
-  the second choice when Claude is on quota; planning and Claude's reviews wait.
+  Codex runs get no network at all. The code it reads goes to its provider (OpenAI, OpenCode's, the provider you added, or OpenRouter and the model's maker).
+- **Who does which task?** In the table under the two choices you can name a program for each kind of task: planning, code,
+  research and summaries, simple tasks. A row you leave alone follows the two choices; planning is then Claude's. If you
+  name Claude in a row, no other program takes that work over, also when Claude is on quota. A planning job can only read
+  the project. Per-token providers cost real money here too.
+- One external coder can be the first or second choice. Of a [workflow](#workflows-and-reviews) only the code step moves to
+  the second choice when Claude is on quota; Claude's planning and reviews wait.
 - Codex's sandbox profile is a beta feature of Codex, so the office tests it before every run and refuses the run when a
   closed door is open. Its token cap and time limit are checked while it runs.
 
@@ -696,7 +741,7 @@ Already have a statusline script? Add `echo "$input" | python3 /path/to/office/b
 Until the file exists the pill stays hidden; the office only reads it.
 
 **Obsidian.** Job notes, decisions (`Office/Decisions/`), reports and the scorecard are all plain Markdown with
-`[[wikilinks]]`; links on the page open them in Obsidian. Notes the server writes are for reading — change state only
+`[[wikilinks]]`; links on the page open them in Obsidian, or in the page itself when the folder is not an Obsidian vault. Notes the server writes are for reading — change state only
 through the page or the CEO.
 
 **Stopping work.** To stop a job, ask the CEO in the chat ("cancel the blog job"). To stop the server, press Ctrl-C in
@@ -822,7 +867,7 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `projects.<name>.acceptance_suite` | optional [independent acceptance tests](docs/developer/acceptance.md) for Python command-line programs. External coder jobs must pass the project Check and the pinned suite |
 | `projects.<name>.isolation` | optional [macOS isolation](docs/developer/security.md#optional-project-isolation) for standalone external coder jobs. Offline Checks, no Claude fallback; OpenCode reaches only the one model host, Codex connects by itself and its commands have no network |
 | `memberships` | the AI plans you have besides Claude: `codex`, `opencode_go`, `openrouter`; one set to `false` is used nowhere, and `openrouter` works only when it is `true` (Settings › Memberships and workers) |
-| `external_coder` | the [external coder](#who-does-the-work): Codex, an OpenCode Go or an OpenRouter model does jobs in the listed projects only (off by default; `enabled`, `projects`, `model` = `codex/default`, `opencode-go/…` or `openrouter/…`, `role` = `first` or `second`, `takeover` = `auto` or `ask`, `tiers`, `timeout_s` per run, `job_timeout_s` and `job_tokens` per job); shown apart from Claude usage |
+| `external_coder` | the [external coder](#who-does-the-work): Codex, an OpenCode Go or an OpenRouter model does jobs in the listed projects only (off by default; `enabled`, `projects`, `model` = `codex/default`, `opencode-go/…` or `openrouter/…`, `role` = `first` or `second`, `takeover` = `auto` or `ask`, `tiers`, `tier_models` = who does `planning`, `code`, `general`, `easy`: `claude` or a model, `timeout_s` per run, `job_timeout_s` and `job_tokens` per job); shown apart from Claude usage |
 | `reviewer_quorum` | how many reviewer verdicts a review needs per risk level |
 | `referee` | the referee call's model and budget |
 | `security_reviewer` | the security reviewer's model, budget, and whether it also runs on normal risk |
@@ -836,6 +881,7 @@ The main keys of `office.json`, as in [`office.example.json`](office.example.jso
 | `studio` | the Video Studio (edited by hand): on/off, real-money caps `video_usd` (2) and `monthly_usd` (20), engine folder, timeout, `fake` dry mode |
 | `studio_profiles` | each project's studio profile (edited on the Settings tab) |
 | `npc_chat` | NPC chat: ask a staff character a short question from its card (off by default; on/off and hourly limit on the Settings tab) |
+| `ceo_backup` | while Claude is on quota your messages to the CEO wait and Codex tells the office's status (off by default; Settings tab) |
 | `prompt_audit` | the prompt audit that runs when a tier's model changes |
 | `plan_limits` | the plan usage pill: `enabled`, warning thresholds `warn` (80, 95), optional `file` |
 | `privacy` | your privacy rules (see above; Settings › Privacy) |
@@ -866,8 +912,8 @@ run the JavaScript with `node` and are skipped when node is missing. No browser 
 ## Troubleshooting
 
 **A job stays queued: "Claude does not trust this project's folder yet".** Claude Code does not trust the folder yet.
-Run `cd <folder> && claude` once and accept the prompt (the Settings tab shows the command). The job then starts by
-itself.
+Press the warning in the page's top bar and approve the folder there, or run `cd <folder> && claude` once and accept the
+prompt. Under a parent folder you already trust Claude shows no prompt: use the page's button. The job then starts by itself.
 
 **A job stays queued: "The `claude` command was not found on this Mac".** Install Claude Code
 ([code.claude.com](https://code.claude.com)) and log in with `claude`. The job then starts by itself.
@@ -904,6 +950,11 @@ python3 bin/office.py ceo-renew
 
 **Where to look.** `python3 bin/office.py status` prints the job table. The server's errors and important events are in
 `Office/Server/Errors-<YYYY-MM>.md` in your vault, and in the terminal or `~/Library/Logs/office/server.log`.
+
+## Release and roadmap
+
+[Office v1.0.0](docs/OFFICE-1.0.md) lists what was tested, how, and what was not. The [roadmap](docs/ROADMAP.md) shows what is
+done and what is open; it sets no dates.
 
 ## Contributing
 

@@ -15,6 +15,7 @@ import {
   bakilacakIsler,
 } from './ofis-davranis.js';
 import { disKodlayiciMetni, disKullanimMetni, katmanAdi, postofficeWarnings, stepText, tokenMetni, tokenSayisi, usdText, KLASOR, NOT_ADI } from './ofis-text.js';
+import { olaySozu } from './sunucu-sozu.js';
 import { t as T, N_, aktifDil, yerel } from './i18n.js'; // the scene's texts (phase 2; ofis-davranis.js texts are translated where drawn)
 // The codes the cards compare (job status, tier, kind, risk, Kontrol result, specialty): web/names.js write forms;
 // /api/state arrives in them (app.js applyState, web/kanon.js), canon() reads a code from another API.
@@ -1255,7 +1256,7 @@ export function degerlendirmeKarti(st, ms, a = {}) {
       satirlar.push(satir(T('Kullanım'), `${tok ? `${tok} · ` : ''}${usdText(x.usd)}`));
     }
     satirlar.push(satir(T('Kötü giden'), n(son.kotu) ? T('{n} durum', { n: n(son.kotu) }) : T('yok')));
-    if (son.not) satirlar.push(satir(T('Not'), `${kisa(son.not, 40)} (Obsidian)`));
+    if (son.not) satirlar.push(satir(T('Not'), kisa(son.not, 40)));
     if (son.is) {
       const t = (Array.isArray(st.tasks) ? st.tasks : []).find((x2) => x2 && notKoku(x2.note) === notKoku(son.is)) || null;
       const durum = canon('status', son.rapor) === STATUS.DONE ? T('önerileri eklendi ({sayi})', { sayi: n(son.oneri) }) : son.rapor ? T('tamamlanamadı ({rapor})', { rapor: son.rapor })
@@ -1287,7 +1288,7 @@ export function argeKarti(st, ms, d, a = {}) {
     if (!r) satirlar.push(satir(T('Son rapor'), T('henüz rapor yok')));
     else {
       satirlar.push(satir(T('Son rapor'), [r.gun, kisa(r.baslik || notKoku(r.is), 60)].filter(Boolean).join(' · ')));
-      if (r.not) satirlar.push(satir(T('Not'), `${kisa(r.not, 40)} (Obsidian)`));
+      if (r.not) satirlar.push(satir(T('Not'), kisa(r.not, 40)));
       (Array.isArray(r.ozet) ? r.ozet : []).slice(0, 6).forEach((x, i) => satirlar.push(satir(i ? '' : T('Özet'), kisa(x, 160))));
       const on = (Array.isArray(r.oneriler) ? r.oneriler : []).filter((o) => o && o.model);
       on.forEach((o, i) => satirlar.push(satir(i ? '' : T('Denetçi önerileri'), [kisa(o.model, 80), o.lisans ? kisa(o.lisans, 40) : '',
@@ -1451,7 +1452,7 @@ export function idariKarti(st, ms, d) {
   if (d && typeof d === 'object') {
     if (d.otomatik_baslatma) satirlar.push(satir(T('Otomatik başlatma'), d.otomatik_baslatma.kurulu ? T('kurulu: oturum açılınca kendiliğinden başlar') : T('kurulu değil: elle başlatılıyor')));
     if (d.obsidian) {
-      satirlar.push(satir(T('Obsidian erişimi'), !d.obsidian.sorun ? T('sorun yok')
+      satirlar.push(satir(T('Notlara erişim'), !d.obsidian.sorun ? T('sorun yok')
         : typeof d.obsidian.python === 'string' && d.obsidian.python
           ? T("notlar okunamıyor — Sistem Ayarları > Gizlilik ve Güvenlik > Tam Disk Erişimi'ne şunu ekle: {python}, sonra sunucuyu yeniden başlat", { python: d.obsidian.python })
           : T("notlar okunamıyor — Sistem Ayarları > Gizlilik ve Güvenlik > Tam Disk Erişimi'ne sunucunun python programını ekle, sonra sunucuyu yeniden başlat")));
@@ -1576,6 +1577,9 @@ export function sosyalKarti(st, a) {
 // Ofis doktoru ("ofis sağlığı"): today's stuck jobs (each opens), silent / permission-waiting sessions (the message
 // delivery's own list), workers in "hata" with their last error, the newest rows of the server's error record. With
 // nothing wrong: "Ofis sağlıklı" and what was checked.
+// the event record's kinds (bin/olaylar.py) as words
+const OLAY_TURU = { ceo: 'CEO', bilgi: N_('bilgi'), hata: N_('hata'), teslim: N_('mesaj iletimi'), giden: N_('giden mesaj'),
+  reddedildi: N_('reddedildi'), 'çöküş': N_('sunucu çöktü') };
 export function doktorKarti(st, ms) {
   const b = personelBaglami(st, ms);
   const satirlar = [];
@@ -1610,7 +1614,7 @@ export function doktorKarti(st, ms) {
     satirlar.push(satir(T('Bakılanlar'), kontrol.join(' · ')));
   }
   ol.slice(0, 5).forEach((x, i) => satirlar.push(satir(i ? '' : T('Sunucu kaydı'),
-    `${x.son || ''} · ${x.tur} · ${kisa(x.ileti, 80)}${x.sayi > 1 ? ` ${T('({n} kez)', { n: x.sayi })}` : ''}`)));
+    `${x.son || ''} · ${T(OLAY_TURU[x.tur] || x.tur)} · ${kisa(olaySozu(x.ileti), 80)}${x.sayi > 1 ? ` ${T('({n} kez)', { n: x.sayi })}` : ''}`)));
   return { satirlar, eylemler };
 }
 
@@ -2661,7 +2665,7 @@ export function karakterKarti(actor, state, now, secenek = {}) {
         .sort((x, y) => (zamanMs(y.finished, tz, ofset) || 0) - (zamanMs(x.finished, tz, ofset) || 0))[0];
       if (last) out.satirlar.push(satir(T('Son incelemesi'), sonuc(last)));
     }
-    out.satirlar.push(satir(T('Karnesi'), T("Obsidian'da {yol}", { yol: `${KLASOR.SCORECARD}/${NOT_ADI.REVIEWERS}` })));
+    out.satirlar.push(satir(T('Karnesi'), T('Notlarda: {yol}', { yol: `${KLASOR.SCORECARD}/${NOT_ADI.REVIEWERS}` })));
     isAc(cur);
     return out;
   }

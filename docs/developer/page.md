@@ -108,7 +108,7 @@ The proposed filters and shared-use assessment start from the current single-own
   to the tab while the chat is open). While the tab is hidden the title carries "(N) " with the waiting decisions plus
   the unread lines (`sekmeSayisi` -> `sekmeBasligi`), restored on focus. Text only; no sound, no notification prompt.
 - **Usage limit pill** (owner decision 2026-11-14): right of the live pill `#limit-pill` shows the owner's Claude plan usage
-  ("Haftalık %54 · 5 saat %62", `limitPill` in `web/limitler.js` from `/api/state.limitler`, bin/limitler.py); amber
+  ("Abonelik: Claude haftalık %54 · 5 saatlik %62", `limitPill` in `web/limitler.js` from `/api/state.limitler`, bin/limitler.py); amber
   from 80 %, red from 95 % (the higher window decides); the tooltip has the reset times and, when the reading is older
   than 30 minutes, when it was measured; hidden without data or while the server is down; hidden below 720px. Text only.
   **Usage popup** (owner decision 2026-11-16): the pill is a button; a click opens `#limit-pill-detay` (the top bar's warning-chip
@@ -290,10 +290,10 @@ The proposed filters and shared-use assessment start from the current single-own
   read-only GETs; the page has no POST besides chat, answers, announcements (`/api/duyuru`), Yakala and the
   Ayarlar tab (`/api/ayarlar`).
   **Zamanlanmış** (owner decision 2026-11-13, after Kalite; a count badge with the number of schedules) — a table Ad (the
-  schedule's note `Office/Schedules/<ad>` as an Obsidian link, with its title) / Proje / Ne zaman / Sonraki / Durum
+  schedule's note `Office/Schedules/<ad>` as a note link, with its title) / Proje / Ne zaman / Sonraki / Durum
   ("etkin" or "duraklatıldı" with the reason) / Son koşu (the last run's result and time, linking its job note), and
   under it one box per schedule with its last runs ("11.11 09:00 · <job note> · bitti", and "→ <job>" when a run was
-  escalated), every job a bare-name Obsidian link (`notLinki`, folder hint `Jobs`). Data: `state.schedules`
+  escalated), every job a bare-name note link (`notLinki`, folder hint `Jobs`). Data: `state.schedules`
   (`bin/zamanla.py summaries`), which also carries `kosular: [{slot, is, sonuc, son_is}]`, the newest `PAGE_RUNS` = 5
   runs; an older server's `son_is` / `son_sonuc` still give one run (`zamanlanmisSatirlari` in `web/ofis-text.js`).
   **Son olanlar** — the page's event list (the same `feed` the Komuta masası shows in short) as a timeline, newest
@@ -311,11 +311,14 @@ The proposed filters and shared-use assessment start from the current single-own
   from `renderAll`, so a state push never wipes a form being typed; a second click on the open tab does not reload it.
   Three more sections, each with its own Kaydet: **Üyelikler ve çalışanlar** (`{islem: "calisanlar", …}`: the memberships with
   each program's state from `GET /api/programlar`, the first and second choice, the takeover box, the external coder's
-  model (`modeliCiz`, from `GET /api/modeller?calisan=…`, asked only for the chosen program; a text field when there is no list) and
-  projects and the free reviewers' projects), **Sınırlar** (`{islem: "sinirlar", …}`: the four dispatcher limits) and
+  model (`modeliCiz`, from `GET /api/modeller?calisan=…`, asked only for the chosen program; a text field when there is no list),
+  the table "Hangi işi kim yapsın?" (`katmanlariCiz`; errors under `katman-<tier>`; hidden while the server does not send
+  `katmanlar`), its projects and the free reviewers' projects), **Sınırlar** (`{islem: "sinirlar", …}`: the four dispatcher limits) and
   **Gizlilik** (`{islem: "gizlilik", …}`: the three `privacy` lists; a list that would close the notes folder, the office or
   a registered project is refused; the notes folder is shown, not editable). Their parts are `web/calisanlar.js`, shared
-  with the first start's setup page (`web/setup.js`, "The first start" in `server.md`).
+  with the first start's setup page (`web/setup.js`, "The first start" in `server.md`). **Notion'a kopya** (`{islem: "notion", acik,
+  sayfa, anahtar, projeler, ozetler}`, or `{islem: "notion", acik: false}`; `renderAyarNotion` in app.js, `bin/notion.py` `kaydet` / `ozet`): the
+  save reads the page in Notion first; the key is sent once and never comes back in `GET /api/ayarlar`.
   Sections: **Genel** (the language select "Dil / Language" — see Language above —; the NPC chat switch — "NPC sohbeti" checkbox + "Saatte en çok N soru", its own Kaydet →
   `{islem: "genel", npc_sohbet: {acik, saatlik_sinir}}`, `npcSohbetGovdesi` in web/ayarlar.js; bin/npc_sohbet.py
   `dogrula` checks it again —; Ofis adı and Senin adın — the owner's name, office.json `owner_name`, plan "2. Aşama" — + one Kaydet → `{islem: "genel", ofis_adi, sahip_adi}`; `genelGovdesi` / `sahipAdiHatasi` in web/ayarlar.js, an error under its own field; `/api/state.sahip` names the owner in every page text through web/ofis-davranis.js `sahipAyarla`, and `<span class="sahip-in">` in index.html gets the genitive form) and **Projeler**: one card per project (colour
@@ -434,18 +437,20 @@ The owner still decides whether to approve the change.
   with "<sahip>'e …", `office.py …` commands, log.md and correction-check instructions) are never shown to the owner — you
   still get the full text. An unknown kind falls back to its first sentence + Ayrıntı. Your plain reply under it is
   shown as it is. A new notice wording needs its pattern in `KART_KALIPLARI` (tests: `test/test_bildirim.py`).
-- **Obsidian links.** Keep writing bare `[[note]]` links: every `[[note]]` the page shows (your replies, notice cards,
-  decision cards, job detail, reports, staff cards) and every "Notu aç" button opens the note in the Obsidian app
+- **Note links.** Keep writing bare `[[note]]` links: every `[[note]]` the page shows (your replies, notice cards,
+  decision cards, job detail, reports, staff cards) and every "Notu aç" button opens the note. When the notes folder lies in an
+  Obsidian vault (a folder above it holds `.obsidian`), it opens in the Obsidian app
   (`obsidian://open?vault=<vault folder name>&file=<path under Office without .md>`). The page asks the read-only
   `GET /api/not-yolu?ad=<name>[&tercih=<folder>]` (`bin/notyolu.py`: plain files under Office/ only, no symlink, no
   hidden folder, nothing that reaches a forbidden project or a private / credential path; else 404); a bare name in several folders →
   the folder the context hints (the morning summary → `Summaries`, a group report → `Reports`, a decision →
   `Decisions`, `Research-…` → `Research`), else the newest. The href is set only through `obsidianHref` (the `obsidian://open`
-  scheme, never `javascript:`), the link text is textContent.
+  scheme, never `javascript:`), the link text is textContent. Without a vault the note opens in the page's detail window
+  (`GET /api/not`, the same rules, at most 512 KB, shown as text; its own `[[links]]` work there too).
 - **Değerlendirme ekibi card** ("gün sonu"; `degerlendirmeKarti` in `web/ofis-sahne.js`, from `/api/state.gun_sonu` =
   `gunsonu.ozet_durumu`: `{acik, pencere, aktif_dk, son: {gun, not, olcum_zamani, olcum_saati, olcum_iso, sayilar,
   kotu, is, rapor, oneri}, atlananlar}`, no extra endpoint): Şu an, Pencere ("her akşam 20:00–24:00 (bir kez)" or
   "kapalı"), Son değerlendirme (day · time), İşler (bitti / takıldı / Kontrol ilk denemede), Harcama, Kötü giden, Not
-  (`EndOfDay-…`, in Obsidian), Değerlendirme işi (sırada / çalışıyor / önerileri eklendi (N) / tamamlanamadı) with
+  (`EndOfDay-…`), Değerlendirme işi (sırada / çalışıyor / önerileri eklendi (N) / tamamlanamadı) with
   "Değerlendirme işini aç", Atlanan günler. Each task in `/api/state.tasks` carries `gun_sonu` (the record's day, else
   "").

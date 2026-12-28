@@ -485,6 +485,9 @@ def iste(cfg, durum_dir, data, now):
         try:
             job, _ = ofis.add_job(cfg, durum_dir, project, f"Bölme: {title}"[:launch.MAX_TITLE], brief, now,
                                   tier=names.TIER.PLANNING, group=grup, extra={KEY: grup}, deneme=state["deneme"],
+                                  # the program the owner chose for planning, unless the request keeps Claude
+                                  dis_kodlayici=not state["yalniz_claude"] and not state["api_kredisi"] and
+                                  dis.planlar(cfg, project, names.TIER.PLANNING),
                                   kayit={KEY: grup, K.PARALLEL_ROLE: PLAN_ROLE})
         except (ofis.Refused, launch.Refused) as e:
             state["durum"] = "iptal"

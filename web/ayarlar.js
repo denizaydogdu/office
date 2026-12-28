@@ -139,6 +139,7 @@ export function hataAlani(m) {
   if (/^(Domainler|E-posta domaini)/.test(t)) return 'domainler';
   if (/^Ofis adı/.test(t)) return 'ofis_adi';
   if (/^(Adın|Bu ad ofisin)/.test(t)) return 'sahip_adi'; // bin/sahip.py dogrula
+  if (/^CEO yedeği/.test(t)) return 'ceo_yedegi'; // bin/ceo_yedegi.py dogrula
   if (/^NPC sohbeti/.test(t)) return 'npc_sohbet'; // bin/npc_sohbet.py dogrula
   return '';
 }
@@ -235,16 +236,29 @@ const ISLEM_SONUCU = { 'proje-ekle': N_("'{ad}' projesi eklendi."), 'proje-gunce
   'proje-sil': N_("'{ad}' projesi silindi."), calisanlar: N_('Üyelikler ve çalışanlar kaydedildi.'),
   sinirlar: N_('Sınırlar kaydedildi.'), gizlilik: N_('Gizlilik ayarları kaydedildi.') };
 
+// How the Notion copy is doing, in one line (bin/notion.py ozet).
+export function notionDurumu(n) {
+  const out = [T('{n} not Notion\'da.', { n: Number(n.gonderilen) || 0 })];
+  if (n.bekleyen) out.push(T('{n} not sırada.', { n: Number(n.bekleyen) }));
+  if (n.gizli) out.push(T('{n} not gizlilik listen yüzünden gönderilmedi.', { n: Number(n.gizli) }));
+  if (n.reddedilen) out.push(T('{n} notu Notion kabul etmedi.', { n: Number(n.reddedilen) }));
+  if (n.hata) out.push(String(n.hata));
+  return out.join(' ');
+}
+
 // The line after a POST /api/ayarlar answer.
 export function sonucMetni(status, data) {
   const d = data || {};
   if (status === 200) {
     if (d.islem === 'genel') {
       const a = Array.isArray(d.alanlar) ? d.alanlar : [];
+      if (a.length === 1 && a[0] === 'ceo_yedegi') return T('CEO yedeği ayarı kaydedildi.');
       if (a.length === 1 && a[0] === 'dil') return T('Dil kaydedildi.');
       if (a.length === 1 && a[0] === 'api_kredisi_varsayilan') return T('Ödeme yolu kaydedildi.');
       return a.length === 1 && a[0] === 'npc_sohbet' ? T('NPC sohbeti ayarı kaydedildi.') : T('Ofis adı kaydedildi.');
     }
+    if (d.islem === 'notion' && !d.acik && d.anahtar_tamam === false) return T("Notion kopyası kapalı ama anahtar silinemedi; Anahtar Zinciri Erişimi'nde office-notion kaydını kendin sil.");
+    if (d.islem === 'notion') return d.acik ? T('Notion kopyası açık; ilk notlar bir iki dakika içinde gider.') : T('Notion kopyası kapalı; anahtar silindi. Notion\'daki kopyalar duruyor.');
     return T(ISLEM_SONUCU[d.islem] || N_("'{ad}' projesi kaydedildi."), { ad: d.ad });
   }
   if (status === 0) return T('Sunucuya ulaşılamadı; değişiklik kaydedilmedi.');

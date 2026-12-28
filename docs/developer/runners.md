@@ -1,7 +1,7 @@
 # Runners: one contract for whatever runs a job
 
-**Status (2026-12-24):** the failure names, the handover rule, stopping, the external coder's cap, Codex and OpenRouter
-models as an external coder, and the owner's first and second choice are built. A local model and the CEO's continuity are not. Roadmap item
+**Status (2026-12-26):** the failure names, the handover rule, stopping, the external coder's cap, Codex, OpenRouter
+and any other provider with a key in OpenCode as an external coder, and the owner's first and second choice are built. A local model and the CEO's continuity are not. Roadmap item
 [05](../ROADMAP.md#05--unify-model-execution).
 
 A job is run by one of three runners. `bin/yurutucu.py` `kind(rec)` names the one that owns a job. Reviewers, the
@@ -69,12 +69,12 @@ A handover is automatic only when all of these hold; otherwise the job stops and
 
 API credit → subscription passes: same rules, same guard, same cap. External coder → Claude leaves the sandbox and changes
 the payer, so by default the job stops and the owner is asked (2026-12-22). The owner can allow it once for all with
-`external_coder.takeover: "auto"` (2026-12-23), and then only while the external coder is the first choice and has written
-nothing; a job it has touched always asks. With isolation or pinned acceptance no answer hands the job over.
+`external_coder.takeover: "auto"` (2026-12-23), and then only while the external coder is the first choice for that kind of task and has
+written nothing; a job it has touched always asks. With isolation or pinned acceptance no answer hands the job over.
 
 Claude → external coder happens only before a job starts: with `role: "second"` and `takeover: "auto"`, a queued job goes
 to the external coder when its Claude model and the backup model are both on quota. These wait for Claude instead:
-a workflow's other steps than the code step, jobs with an explicit `--model`, jobs whose brief says `external_coder: false` (record
+jobs of a tier whose `tier_models` entry is `"claude"`, a workflow's other steps than the code step, jobs with an explicit `--model`, jobs whose brief says `external_coder: false` (record
 key `claude_only`, kept on an escalation), jobs paid from the API credit (that credit is not the plan's quota) and jobs
 counted in a model or advisor pilot. OpenRouter never takes a job this way: it bills every token.
 

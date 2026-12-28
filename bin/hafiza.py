@@ -88,6 +88,10 @@ ANAHTAR = re.compile(r"[a-z0-9]{1,20}(?:" + "|".join(
 _BASLIKLAR = "|".join(r"\s+".join(re.escape(w) for w in uzmanlik.katla(h).split())
                       for h in names.heading_aliases(names.HEADINGS.LESSONS))
 BASLIK = re.compile(r"^\s{0,3}(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:" + _BASLIKLAR + r")\b")
+# the friction section's heading (bin/surtunme.py): it ends the lessons, so what held a worker up never becomes a lesson
+ZORLUK_BASLIGI = re.compile(r"^\s{0,3}(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:" + "|".join(
+    r"\s+".join(re.escape(w) for w in uzmanlik.katla(h).split())
+    for h in names.heading_aliases(names.HEADINGS.FRICTION)) + r")\s*(?:\*\*|__)?\s*(?::|$)")
 SONRAKI_BASLIK = re.compile(r"^\s{0,3}#{1,6}\s|^\s*(?:\*\*|__)[^*_]{2,80}(?:\*\*|__):?\s*$")
 DUZ_BASLIK = re.compile(r"^[^\s\-*•>\d\[].{0,80}:\s*$")  # a plain "Verdiğim kararlar ve varsayımlar:" line
 MADDE = re.compile(r"^(?:\s*(?:>|\\>)\s*|\s*[-*•+]\s+|\s*\d{1,2}[.)]\s+)")
@@ -152,7 +156,8 @@ def ogrendiklerim(report):
         rest = line.split(":", 1)[1].strip(" *_:#") if ":" in line else ""
         raw = [rest] if rest else []
         for nxt in lines[i + 1:]:
-            if SONRAKI_BASLIK.match(nxt) or BASLIK.match(_katla(nxt)) or DUZ_BASLIK.match(nxt.strip()):
+            if SONRAKI_BASLIK.match(nxt) or BASLIK.match(_katla(nxt)) or ZORLUK_BASLIGI.match(_katla(nxt)) or \
+                    DUZ_BASLIK.match(nxt.strip()):
                 break
             raw.append(nxt)
         out = []

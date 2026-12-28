@@ -14,6 +14,7 @@ design (2026-12-24): only the parts under "Today" exist.
 | Outside reviewers, the referee and the managers | Read-only tools, no MCP servers, no plugins |
 | The Claude review step of a workflow | A job session, with the row above for it |
 | The Video Studio | Its own engine's accounts, after a card |
+| The server | Notion: writes copies of reports, decisions and the morning summary (`bin/notion.py`), off by default |
 
 **GitHub from a job session.** `gh` uses the owner's login. `launch.ACCOUNT_DENY` refuses what no job needs: showing the token,
 changing the login, reading or changing secrets and keys, creating, deleting, opening or renaming a repository. `launch.PUSH_DENY`
@@ -44,6 +45,25 @@ Jira and Slack: nothing in the office uses them.
 7. **A record.** Time, project, service, operation, target, result and card; never the key or the full content.
 8. **Easy to end.** Switching it off stops the next call at once. The page says where to revoke the key itself.
 9. **Nothing private goes along.** The privacy words, private folders and forbidden projects apply to what is sent.
+
+## The Notion copy
+
+Built on 2026-12-26 at the owner's word; `bin/notion.py` holds the details. It writes outside without a card for each note, so it
+differs from two rules on purpose:
+
+- **Rule 6 (one card for each action).** The owner's save on the Settings tab is the consent, for the ticked projects and only for
+  notes made after that, by the note's own date. A card for each report would be answered without reading. An unknown create is still never simply
+  repeated: the next round looks for the page first.
+- **Rule 3 (read first).** It reads only what it needs to write: the chosen page, and the titles under it after an unknown create.
+
+The other rules hold: the office gives the key to no session (Keychain, a fixed command; a job session runs as the same macOS
+user, so this is no wall against one that looks for it), one switch and a project list, isolated projects
+refused (and the morning summary with them, since it covers every project), a report's quotes of Check output left out, the privacy rules applied to the name and the whole text, a record without the text
+(`state/notion/sent-YYYY-MM.jsonl`), and switching off stops the next request and deletes the key. The key itself is revoked in
+Notion, at the same place where it was made. A copy already sent stays in Notion: a project unticked later, or a word added to
+the privacy lists, does not delete it.
+
+Evernote is not built: its official access was closed to new applications when this was written.
 
 ## The first example: open GitHub issues, read only
 

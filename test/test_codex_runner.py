@@ -379,6 +379,19 @@ class CanaryTest(Base):
                      cx.settings(prof, cx.command_env(self.cwd, self.runtmp)), self.area)
         self.assertIn("proje dışındaki dosyalar", str(e.exception))
 
+    def test_a_planning_run_reads_the_folder_and_writes_only_its_temp(self):
+        writable = self.options
+        self.options = cx.settings(cx.profile(self.cfg, self.cwd, self.runtmp, salt=True),
+                                   cx.command_env(self.cwd, self.runtmp))
+        cx.probe(REAL_CODEX, self.cfg, self.cwd, self.runtmp, self.options, self.area, salt=True)
+        out = self.run_in('cat a.py; echo; echo 1 > b.py; echo 1 >> a.py; echo 1 > "$TMPDIR/n" && echo tmp')
+        self.assertEqual(out.split(), ["x", "tmp"])
+        self.assertFalse(os.path.exists(os.path.join(self.cwd, "b.py")))
+        with self.assertRaises(dis.Hata) as e:  # a profile that lets it write is seen before the model starts
+            cx.probe(REAL_CODEX, self.cfg, self.cwd, self.runtmp, writable, self.area, salt=True)
+        self.assertIn("proje klasörüne yazma", str(e.exception))
+        self.assertEqual([n for n in os.listdir(self.cwd) if n.startswith(".ofis-")], [])
+
     def test_what_a_command_can_and_cannot_do(self):
         closed = ("cat .env.local", "cat alt/prod.env", "ls ~", "ls " + dis.ROOT, "echo 1 >> CLAUDE.md",
                   "echo 1 >> alt/AGENTS.md", "echo 1 > alt/node_modules/x/j.js", "echo 1 > kabul/t.py", "echo 1 > .git/x",

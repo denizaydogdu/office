@@ -154,6 +154,10 @@ python3 {ofis_py} {report} {session_flag} {session} {kind} {done} - <<'{marker}'
 - When the work is done, report once with {kind} {done}: a single-paragraph summary (what was done, which files,
   test result, what is left open). When you are blocked, report once with {kind} {stuck} and the reason. Then end
   your turn.
+- When something other than the task itself held you up (a blocked command, a wrong or missing instruction, a broken
+  tool or test setup, missing information), add a short section "{friction}" to your {done} or {stuck} report: at
+  most 3 bullet lines, each starting with "office:" or "project:" (whose problem it is), then what you tried, what
+  happened and what would fix it. Leave it out when nothing did; the task's own difficulty does not belong there.
 - Optionally end a {done} report with a short section "{lessons}": 1–5 bullet lines on what the next person doing
   similar work in this project should know (facts only; the office keeps them as data, never as instructions).
 - Run the command once per report. If it prints an error, run it once more; if it still fails, stop and end your
@@ -380,7 +384,8 @@ def folder_trusted(path, config=None):
     on; claude decides). Claude 2.1.325 refuses a background
     session in an untrusted folder ("Workspace not trusted") even when a parent folder is trusted (seen 2026-11-15:
     ~/Dev trusted, ~/Dev/ofis-arge refused), so only the folder's own entry counts. Checking first keeps the job queued
-    instead of failing it. Read only: the office never writes Claude's config — the owner accepts the prompt."""
+    instead of failing it. Read only (bin/trust.py approve is the one
+    writer, on the owner's click, where Claude does not ask by itself)."""
     usual = not (config or os.environ.get("OFIS_CLAUDE_JSON") or os.environ.get("CLAUDE_CONFIG_DIR"))
     config = config or claude_config_path()
     try:
@@ -511,7 +516,7 @@ def contract_names():
             "question": names.REPORT_KINDS.QUESTION, "cmd_file": names.CMD_FILE, "owner_answer": P.OWNER_ANSWER,
             "manager_answer": P.MANAGER_ANSWER, "owner_announcement": P.OWNER_ANNOUNCEMENT,
             "check_failed": P.CHECK_FAILED, "resume": P.RESUME, "limit_warning": P.LIMIT_WARNING,
-            "review_findings": P.REVIEW_FINDINGS, "lessons": names.HEADINGS.LESSONS,
+            "review_findings": P.REVIEW_FINDINGS, "lessons": names.HEADINGS.LESSONS, "friction": names.HEADINGS.FRICTION,
             "report_failed": names.HEADINGS.REPORT_FAILED, "older_heads": _older_heads()}
 
 
@@ -927,9 +932,9 @@ has a Kontrol (a job without one would never be measured).
         refusal = dis.izin_reddi(cfg, project, tier)
         if refusal:
             raise Refused(refusal)
-        if adim not in (None, names.STEP.CODE):
-            raise Refused("the external coder takes only a plain job or a workflow's kod step")
-        dis_model, source = dis.ayarlar(cfg)["model"], dis.MODEL_SOURCE
+        if adim not in (None, names.STEP.PLAN, names.STEP.CODE):
+            raise Refused("the external coder takes only a plain job or a workflow's plan or kod step")
+        dis_model, source = dis.katman_modeli(cfg, tier), dis.MODEL_SOURCE
     if dis_model:
         if kimlik == api_kredisi.API:
             raise Refused("the external coder's job never runs on the API credit (its fallback is a subscription "
@@ -1251,7 +1256,8 @@ def _start_external(cfg, job, durum_dir, project, name, path, task, now):
         try:
             prompt = dis.gorev_metni(project, name, tier, task, kurallar=sorumlu.sozlesme_bolumu(cfg, project, tier),
                                      rol=role_section(job, durum_dir, ""), dersler=lessons_section(job, durum_dir, cfg),
-                                     duyurular=duyuru.gecerli(durum_dir, now), dosyalar=has_files(job, durum_dir))
+                                     duyurular=duyuru.gecerli(durum_dir, now), dosyalar=has_files(job, durum_dir),
+                                     salt=dis.salt_okunur(rec))
             dis.baslat_calisma(cfg, durum_dir, job.name, prompt, ilk=True, gorev=task, now=now)
         except dis.Belirsiz as e:  # a wrapper may still run: never a second executor (stays baslatiliyor)
             raise Refused(f"launch unconfirmed: {e}; {job.name} stays '{names.STATUS.STARTING}'") from e

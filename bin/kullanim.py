@@ -40,6 +40,7 @@ import dil
 import jobs
 import limitler
 import names
+import plan_usage
 import pricing
 import records
 import transcript
@@ -356,7 +357,7 @@ class Kullanim:
     """The server's one instance: per-file read state kept between requests, the result cached CACHE_S seconds."""
 
     def __init__(self, projects_dir, root, durum_dir=None, vault_ofis=None, jarvis_klasoru=None,
-                 clock=None, is_haritasi_fn=None):
+                 clock=None, is_haritasi_fn=None, diger_programlar=False):
         self.projects_dir = projects_dir
         self.root = root
         self.durum_dir = durum_dir
@@ -364,6 +365,7 @@ class Kullanim:
         self.jarvis_klasoru = jarvis_klasoru
         self.clock = clock or time.time
         self.is_haritasi_fn = is_haritasi_fn
+        self.diger_programlar = diger_programlar  # also the plans besides Claude's (bin/plan_usage.py)
         self._files = {}
         self._cache = None  # (computed at, key, breakdown)
         self._lock = threading.Lock()
@@ -528,5 +530,13 @@ class Kullanim:
             else:
                 beri = dil.t("Bu pencere: {beri}", dil_kodu, beri=_beri(d["baslangic"], now, tz, dil_kodu))
             dagilim[w] = {**d, "aralik": beri}
-        return {"limitler": limit_bolumu(veri, now, tz, dil_kodu), "dagilim": dagilim, "not": dil.t(NOT_METNI, dil_kodu),
+        planlar, programlar = [], []
+        if self.diger_programlar:
+            try:
+                planlar = [{"ad": ad, **limit_bolumu(v, now, tz, dil_kodu), "eski_aciklama": ""}
+                           for ad, v in plan_usage.plans(cfg, now)]
+                programlar = plan_usage.programs(cfg, now, dil_kodu)
+            except Exception:  # noqa: BLE001 — display only
+                pass
+        return {"limitler": limit_bolumu(veri, now, tz, dil_kodu), "planlar": planlar, "programlar": programlar, "dagilim": dagilim, "not": dil.t(NOT_METNI, dil_kodu),
                 "hesaplandi": int(self._cache[0])}

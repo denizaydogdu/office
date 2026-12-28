@@ -39,6 +39,12 @@ steps count as one entry in the project's queue.
   built by the server from the trusted brief and the earlier steps' outputs (kept in `state/workflows/<group>/`, quoted
   as data, trimmed to the 4000-character limit): the plan review reads the plan, the code step gets the approved plan,
   the code review gets the code report and `git diff --stat` since the code step's base commit.
+- **The plan's second eye** (the owner, 2026-12-27): while Codex is one of the reviewers, a plan review first shows
+  `in-review`: Codex reads the whole plan against the project's files (`codex exec -s read-only`, not its code review mode;
+  `codex_timeout_s`), then the same job goes back to the queue and the Claude review starts with Codex's findings as quoted
+  data (at most 900 characters, fewer when a long brief leaves the plan too little room). Claude verifies each one and gives the only verdict, so the rounds and limits below do not
+  change. Codex on quota, failing or without a verdict line: Claude reviews alone, and the approval card says so. Each plan
+  round is read again. A plan that Codex wrote gets no second eye; without the Codex membership nothing changes.
 - **Verdicts**: a review must end its report with `VERDICT: APPROVE` or `VERDICT: FIX`; reviewers look for correctness,
   security and behaviour only (no style), argue against each finding before reporting it, and label findings
   BLOCKER / MAJOR / MINOR. A BLOCKER/MAJOR finding is never an approval; MINOR-only counts as APPROVE (the minors go on

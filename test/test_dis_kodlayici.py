@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -278,11 +279,39 @@ class SecurityTest(Base):
                                ("openrouter/google/gemini-3.8-flash", {"OPENROUTER_API_KEY": "or"})):
                 self.assertTrue(dis.MODEL.fullmatch(model))
                 self.assertEqual(dis.saglayici_ortami(model), own)  # only its own provider's key
+        with patch.object(dis, "anahtar", lambda kind: {"deepseek": "ds"}.get(kind, "")):  # any other: named in the config
+            own = dis.saglayici_ortami("deepseek/pro")
+            self.assertEqual(dis.saglayici_ortami("mistral/x"), {})
+        config = json.loads(own.pop("OPENCODE_CONFIG_CONTENT"))
+        self.assertEqual(own, {dis.OTHER_KEY_VAR: "ds"})
+        self.assertEqual(config.pop("provider"), {"deepseek": {"options": {"apiKey": "{env:" + dis.OTHER_KEY_VAR + "}"}}})
+        self.assertEqual(config, dis.permissions())  # and nothing of the permissions is lost
+        self.assertNotIn(dis.OTHER_KEY_VAR, dis.ortam(self.alistirma, parts, base={dis.OTHER_KEY_VAR: "old", "PATH": "/bin"}))
         self.assertIs(dis.permissions()["snapshot"], False)
         self.assertEqual(json.loads(env["OPENCODE_CONFIG_CONTENT"]), dis.permissions())
         pairs = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
         self.assertEqual(pairs["core.hooksPath"], "/dev/null")
         self.assertIn("pushInsteadOf", " ".join(pairs))
+
+    def test_the_logins_are_read_from_opencodes_store(self):
+        import sqlite3
+        home = os.path.join(self.base, "ev")
+        os.makedirs(os.path.join(home, ".local", "share", "opencode"))
+        con = sqlite3.connect(os.path.join(home, ".local", "share", "opencode", "opencode.db"))
+        con.execute("create table credential (integration_id text, value text, active integer, time_updated integer)")
+        fake = [("deepseek", {"type": "key", "key": "eski-deger"}, 0, 9), ("deepseek", {"type": "key", "key": "yeni-deger"}, 1, 1),
+                ("openai", {"type": "oauth", "access": "x"}, 1, 1), ("opencode-go", {"type": "key", "key": "go-deger-1"}, 1, 1),
+                ("mistral", {"type": "key", "key": "a b"}, 1, 1)]
+        con.executemany("insert into credential values (?, ?, ?, ?)", [(p, json.dumps(v), a, t) for p, v, a, t in fake])
+        con.execute("insert into credential values ('bozuk', 'x', 1, 1)")
+        con.commit()
+        con.close()
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("XDG_DATA_HOME", None)
+            self.assertEqual(dis.girisler(home), {"deepseek": True, "openai": False, "opencode-go": True})  # the damaged ones are left out
+            self.assertEqual([dis.anahtar(p, home) for p in ("deepseek", "openai", "opencode-go", "opencode", "yok-boyle")],
+                             ["yeni-deger", "", "go-deger-1", "", ""])
+            self.assertEqual(dis.girisler(self.base), {})
 
     def test_argv_starts_under_the_sandbox_and_never_takes_an_option_as_message(self):
         a = dis.argv("/sb", "PROF", "/oc", MODEL, "ofis-x-1", "Görev", port=40001)
@@ -763,7 +792,7 @@ class RunTest(Base):
             'd = os.environ["FAKE_DK_DIR"]', 'd = os.getcwd(); assert os.environ["HTTPS_PROXY"].startswith("http://127.0.0.1:")')
         _script(self.opencode, fake)
         open(os.path.join(self.alistirma, "golimit"), "w").close()
-        self.cfg[names.CONFIG.EXTERNAL_CODER][names.CONFIG.EXTERNAL_CODER.MODEL] = "fake/test"
+        self.cfg[names.CONFIG.EXTERNAL_CODER][names.CONFIG.EXTERNAL_CODER.MODEL] = "opencode/test"  # no key is read for it
         name = self.start()
         self.wait(name)
         result = dis.sonuc(self.durum, name, 1)
@@ -1387,11 +1416,16 @@ class SandboxCanaryTest(unittest.TestCase):
                 os.remove(path)
         self.tmp.cleanup()
 
-    def run_in(self, command, port=None):
+    def run_in(self, command, port=None, salt=False):
         prof = dis.sandbox_profili(self.job, {"vault_ofis": os.path.join(self.home, "vault", "OFIS")}, self.alan,
-                                   home=self.home, korunan=["kabul"], port=port)
+                                   home=self.home, korunan=["kabul"], port=port, salt=salt)
         return subprocess.run(["/usr/bin/sandbox-exec", "-p", prof, "/bin/bash", "-c", command], cwd=self.job,
                               env=dis.ortam(self.job, self.parts), capture_output=True, text=True, timeout=30)
+
+    def test_a_planning_run_writes_only_its_temp(self):
+        script = 'echo 1 > pkg/a.py; ls pkg; echo 1 > "$TMPDIR/n" && echo tmp'
+        self.assertEqual(self.run_in(script, salt=True).stdout.split(), ["tmp"])
+        self.assertEqual(self.run_in(script).stdout.split(), ["a.py", "tmp"])
 
     def test_model_tunnel_accepts_only_configured_host_and_port(self):
         import socket

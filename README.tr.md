@@ -2,35 +2,60 @@
 
 [English](README.md) · **Türkçe**
 
+**Claude Code için kendi bilgisayarında çalışan bir ofis. Ne istediğini tek bir sohbete yazarsın; ofis işi proje klasörlerindeki
+oturumlara dağıtır, bir kod işine "bitti" demeden önce test komutunu çalıştırır ve kararları sana getirir.**
+
+![Komuta masası: CEO ile sohbet, çalışan işler ve cevap bekleyen bir karar](docs/screenshots/command-desk-tr.png)
+
 *Proje Türkçe doğdu; adı "Ofis", İngilizcede "office". Sayfası ve CEO'su İngilizce ya da Türkçe konuşur.*
 
-Ofis kendi Mac’inde çalışır. Web sayfasında CEO adını taşıyan bir Claude Code oturumuyla konuşursun.
-CEO isteklerini işlere böler, ilgili proje klasörlerinde çalışanları başlatır ve sorularıyla sonuçlarını sana getirir.
-Varsayılan çalışan Claude Code’dur. İzin verdiğin projelerde dış kodlayıcı da kullanabilirsin.
+**[Canlı demoyu aç](https://denizaydogdu.github.io/office/?dil=tr)**: tarayıcında açılır, sahte verilerle çalışır, bir şey kurman gerekmez.
 
-Sunucu bir kod işini kapatmadan önce Kontrol komutunu çalıştırır. Diğer işler yalnızca çalışanın raporuyla
-tamamlanabilir. Python komut satırı programları için [bağımsız kabul testlerini](docs/developer/acceptance.md)
-zorunlu tutabilirsin. İş akışları bağımsız inceleme ve son onayını da içerir. Ofis işleri, soruları, cevapları
-ve raporları Obsidian kasana kaydeder.
+## Kısaca
 
-Claude Code, Mac'indeki klasörlerde dosyaları okuyup değiştirebilen Claude'dur. Ofis'le tek bir sohbetten birden çok
-projeye iş verirsin: sen ne istediğini söyler ve kararları verirsin; ofis işi dağıtır, yapıldığını kanıtlar ve kaydını
-tutar.
+**Nedir**
 
-Teknik olarak: yerel bir Python sunucusu (yalnız standart kütüphane) ve ofisi 3B olarak gösteren tek bir web sayfası.
+- **Birden çok proje için tek sohbet.** Web sayfasında CEO adlı bir Claude Code oturumuyla konuşursun. İsteklerini işlere
+  çevirir ve doğru proje klasöründe bir çalışan başlatır.
+- **"Bitti" demeden önce kanıt.** Bir kod işi, ancak sunucu o işin kontrolünü (örneğin test komutunu) kendisi çalıştırdıktan
+  sonra kapanır. Diğer işler yalnızca çalışanın raporuyla kapanabilir.
+- **Kararı sen verirsin.** Sorular ve onaylar kartlarda bekler. Commit için senden evet beklenir, iş oturumlarına push
+  kapalıdır.
+- **Yazılı kayıt.** İşler, sorular, cevaplar ve raporlar senin bir klasöründe düz Markdown notları olarak durur; tercihen
+  Obsidian notlarının içinde.
 
-**Gerekenler:** macOS ([Windows'ta WSL2 ile](#windowsta-denemek-wsl2) denenebilir) · Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 ya da üstü, giriş yapılmış
-(gerçekçi alt sınır Max planı) · notların için bir klasör, tercihen bir Obsidian klasörünün içinde (Obsidian uygulaması
-isteğe bağlı). **Durum: deneysel** — tek kişinin iş aracı, olduğu gibi paylaşılıyor.
+**Ne değildir**
 
-[Office v1.0.0 sürüm notlarında](docs/OFFICE-1.0.md) doğrulanan özellikleri ve [canlı izolasyon pilotunun sonucunu](docs/developer/security.md#live-isolation-pilot) görebilirsin.
-[Test sonuçlarını ve yayımlanan pilot dosyasını doğrulamak](docs/OFFICE-1.0.md#release-verification) için sürüm kılavuzunu kullan.
-Bir işin sonucunu araştırmak için [iş kimliğiyle kayıtları izle](docs/OFFICE-1.0.md#trace-one-job).
+- **Barındırılan bir hizmet ya da ekip aracı değil.** Tek kişi, tek bilgisayar, kendi Claude hesabın.
+- **Anthropic'in ürünü değil, onunla bir bağı yok.** Senin kurduğun `claude` programını başlatır.
+- **Yalıtılmış bir ortam değil.** Korumaları birer korkuluktur: çalışan, her Claude Code oturumu gibi proje klasöründeki
+  dosyaları değiştirebilir. Git'te duran bir projeyle başla. [Sınırları](#gizlilik-ve-güvenlik).
+- **Bitmiş bir ürün değil.** Deneysel: tek kişinin iş aracı, olduğu gibi paylaşılıyor.
 
-[1.0 sonrası yol haritasında](docs/ROADMAP.tr.md) henüz başlanmamış 15 öneri var. İlk ikisi
-izolasyonu başka projelere yaymayı ve proje test komutu değiştiğinde kabul denetimini doğrulamayı kapsıyor.
+**Nerede çalışır**
 
-**Önce bir bak, hiçbir şey kurmadan.** Sayfada sahte verilerle dolu bir demo ofis var; sunucu, Claude ya da ayar gerektirmez:
+| | |
+|---|---|
+| macOS | Destekleniyor. Burada geliştiriliyor ve kullanılıyor |
+| Linux | Desteklenmiyor. Sunucu, kurulum sayfası ve girişte başlama denendi; gerçek bir iş denenmedi |
+| Windows | Desteklenmiyor. [WSL2 için denenmemiş adımlar](#windowsta-denemek-wsl2) var |
+| Telefon ya da başka bilgisayar | Hayır. Sayfa yalnızca ofisin çalıştığı bilgisayarda açılır |
+
+**Gerekenler:** Python 3.9+ · [Claude Code](https://code.claude.com) 2.1.322 ya da üstü, giriş yapılmış (aynı anda birkaç oturum
+çalıştığı için gerçekçi alt sınır Max planı) · notların için bir klasör. Ofisin kendisi yalnız standart kütüphaneyi kullanan bir
+Python sunucusu ve tek bir web sayfasıdır.
+
+**Kurulum:** üç komut; gerisini tarayıcında açılan kurulum sayfası sorar. Ardından klasörleri Claude Code'a onaylar ve izin
+ayarını seçersin: [Kurulum ve ilk çalıştırma](#kurulum-ve-ilk-çalıştırma).
+
+```sh
+git clone https://github.com/denizaydogdu/office.git
+cd office
+bash install.sh
+```
+
+**Demoyu kendi bilgisayarında açmak.** [Canlı demo](https://denizaydogdu.github.io/office/?dil=tr) da bu sayfadır: sahte veriler,
+Claude ya da ayar gerektirmez:
 
 ```sh
 git clone https://github.com/denizaydogdu/office.git && cd office
@@ -63,14 +88,15 @@ işleri, kartları ve sohbeti de değişir.
 - [Tüm ayarlar (office.json)](#tüm-ayarlar-officejson)
 - [Testler](#testler)
 - [Sorun giderme](#sorun-giderme)
+- [Sürüm ve yol haritası](#sürüm-ve-yol-haritası)
 - [Katkı](#katkı)
 - [Lisans](#lisans)
 
 ## Ekran görüntüleri
 
-![Demo ofisi: 3B ofis, komuta masası, iş panosu ve kalite görünümü](docs/screenshots/office-demo.gif)
+![Demo ofisinde bir tur (İngilizce arayüz): 3B ofis, komuta masası, iş panosu ve kalite görünümü](docs/screenshots/office-demo.gif)
 
-Demo ofisinde 70 saniyelik bir tur (İngilizce arayüz): [office-demo.mp4](docs/screenshots/office-demo.mp4).
+Aynı tur video olarak: [office-demo.mp4](docs/screenshots/office-demo.mp4).
 
 Hepsi demo ofisini gösteriyor (`?demo=1`: sahte veriler, sunucuya çağrı yok), Türkçe ve İngilizce (`?dil=en`).
 
@@ -221,7 +247,7 @@ Akış, bir işi sırayla çalışan adım işlerine böler. Şablonlar [`workfl
 
 | Şablon | Adımlar | Ne için |
 |---|---|---|
-| `develop` | plan → plan incelemesi → kod → kod incelemesi → onay | yeni bir özellik ya da birkaç dosyaya dokunan değişiklik |
+| `develop` | plan → plan incelemesi (Codex varsa planı o da okur) → kod → kod incelemesi → onay | yeni bir özellik ya da birkaç dosyaya dokunan değişiklik |
 | `small-fix` | kod → kod incelemesi → onay | küçük, net bir düzeltme |
 
 - **Dış denetçi heyeti** kodu inceler: varsayılan olarak Codex (`codex` komutu); izin verdiğin projelerde ek olarak
@@ -281,7 +307,8 @@ masada çalışan bir robottur. Çevresinde:
 
 - **CEO sohbeti** ve CEO'nun adımlarını, karar kartlarını ve duyuruları gösteren **Komuta masası**;
 - karar zili, "şu an iş başında" listesi, her iş için bir ilerleme çizgisi;
-- sekmeler: **İşler**, **Raporlar**, **Kalite** (karne), **Zamanlanmış**, **Son olanlar** ve **Ayarlar**;
+- sol üstteki menü: **Kararlar**, **İşler**, **Raporlar**, **Kalite** (karne), **Zamanlanmış**, **Son olanlar**, **Ayarlar** ve
+  kısa bir **Ofis turu**;
 - sunucunun durumu ("Sunucu odası": bilgisayarın yükü ve alan adların), Ar-Ge ve denetçiler için odalar;
 - **Stüdyo** paneli: video istekleri, durumları, gerçek para toplamı ve biten videolar için oynatıcı;
 - isteğe bağlı olarak (`npc_chat`, varsayılan kapalı) çalışan kartlarında bir soru kutusu: karakter, ofisin kendi
@@ -312,11 +339,11 @@ Terminal penceresi açıp yeniden dene.
   bağlı API kredisi (aşağıda); o, işleri ayrı bir sanal ortamdaki Claude Agent SDK ile çalıştırır.
 - **Claude Code komut satırı aracı, 2.1.322 ya da üstü**, giriş yapılmış, bir Claude aboneliği ya da API erişimiyle.
   `claude` komutu `PATH`'te ya da kurulumunun koyduğu `~/.local/bin` klasöründe olmalı. Ofis onun arka plan oturumlarını kullanır (`claude --bg`, `claude agents`).
-- **Obsidian notların için bir klasör.** Ofis onun içindeki bir klasöre (`Office/`) yazar; CEO ayrıca en üstte kısa bir `log.md` ve
-  `index.md` tutar. Notları orada okumak istersen Obsidian kurulu
-  olmalı; sayfa notları `obsidian://` bağlantılarıyla açar.
+- **Notlar için bir klasör, tercihen bir Obsidian klasörü.** Ofis onun içindeki bir klasöre (`Office/`) yazar; CEO ayrıca bir üst klasörde kısa bir `log.md` ve
+  `index.md` tutar. Obsidian şart değil: Obsidian klasöründeki notları sayfa `obsidian://` bağlantılarıyla açar,
+  başka bir klasördekileri kendisi gösterir.
 - İsteğe bağlı: ChatGPT planıyla giriş yapılmış **`codex`**: varsayılan kod denetçisi (yoksa inceleme Claude'a düşer) ve
-  istersen ikinci çalışan ([İşi kim yapar](#işi-kim-yapar)). **`opencode`** ücretsiz ek denetçiler getirir; OpenCode Go
+  istersen ikinci çalışan ([Hangi işi kim yapar](#hangi-işi-kim-yapar)). **`opencode`** ücretsiz ek denetçiler getirir; OpenCode Go
   planıyla ya da OpenRouter anahtarıyla ikinci çalışan da olabilir. **`agy`** bir ücretsiz denetçi daha ekler. **`node`** yalnız JavaScript testleri
   içindir.
 
@@ -366,12 +393,20 @@ girişini hiç görmez. Yani bir zorunlu, bir de isteğe bağlı adım var:
 
 Ofis her işi, soruyu, kararı ve raporu bir Markdown notu olarak saklar. Bunları okumak için
 [Obsidian](https://obsidian.md) (ücretsiz) kullanılır; ofisin kendisi yalnız klasöre ihtiyaç duyar, yani Obsidian
-olmadan da her şey çalışır.
+olmadan da çalışır: notları her metin düzenleyici açar. Sayfadaki not bağlantıları o zaman notu sayfanın içinde açar.
+
+**Notion.** Ofis grup raporlarının, kararların ve sabah özetinin bir kopyasını bir Notion sayfasına gönderebilir: Ayarlar ›
+**Notion'a kopya**, başlangıçta kapalı. Asıl notlar klasöründe kalır, Notion'dan geri bir şey gelmez. Açıkken
+işaretlediğin projelerin, işaretledikten sonra yazılan raporları ve kararları bu bilgisayardan çıkar; bunlar kısa alıntılar,
+dosya adları ve inceleme bulguları içerebilir. Sabah özeti bütün projeleri anlatır; bu yüzden ayrı bir kutusu vardır ve
+dışarıya kapalı bir proje varken gönderilemez. İş notları ve raporların Düzeltmeler bölümü hiç gitmez, gizlilik
+listelerindeki bir ad ya da kelime geçen not da gitmez. Bunun için Notion'da bir bağlantı (anahtar) oluşturup boş bir sayfaya eklemen gerekir; anahtar macOS Anahtar
+Zinciri'nde saklanır. Ofis Evernote'a yazmaz.
 
 1. Obsidian'ı <https://obsidian.md> adresinden kur.
 2. Yeni bir Obsidian klasörü (vault) oluştur ya da var olanı kullan: Obsidian'da **Create new vault** (ya da **Open
    folder as vault**) seç. Bu sıradan bir klasördür. Kurulum sayfası Obsidian'ın tanıdığı klasörleri, yoksa
-   `~/Documents/Obsidian Vault`'u önerir.
+   `~/Documents/Notes` klasörünü önerir.
 3. Ofise bunun içinde bir klasör ayır: `Office/`. Bu, `office.json`'daki `vault_folder`; kurulum sayfası onu
    sorar ve oluşturur. Bu klasör olarak Obsidian klasörünün kendisini, ev klasörünü ya da `~/Documents`'ı asla verme.
 4. Obsidian klasörünü Obsidian'da bir kez aç. Sayfadaki not bağlantıları (`obsidian://…`) yalnız Obsidian'ın tanıdığı
@@ -412,9 +447,9 @@ adımdan önce hiçbir şey kaydedilmez.
 | Adım | Ne seçersin |
 |---|---|
 | 1. Dil ve adlar | Türkçe ya da İngilizce, ofisin adı, senin adın |
-| 2. Üyelikler | hangi yapay zekâ planların var: Claude (zorunlu), ChatGPT planıyla Codex, OpenCode Go, OpenRouter. Sayfa bu Mac'te neyin kurulu ve giriş yapılmış olduğunu, eksik olan için de komutu gösterir |
-| 3. Kim çalışsın | birinci ve ikinci seçenek, ikincinin kendiliğinden devralıp devralmayacağı: [İşi kim yapar](#işi-kim-yapar) |
-| 4. Notlar | Obsidian klasörünün içinde ofise ayrılan klasör ve Ar-Ge odasının çalışma klasörü |
+| 2. Üyelikler | hangi yapay zekâ planların var: Claude (zorunlu), ChatGPT planıyla Codex, OpenCode Go, OpenRouter ve anahtarını OpenCode'a kaydettiğin başka sağlayıcılar. Sayfa bu Mac'te neyin kurulu ve giriş yapılmış olduğunu, eksik olan için de komutu gösterir |
+| 3. Kim çalışsın | birinci ve ikinci seçenek, ikincinin kendiliğinden devralıp devralmayacağı: [Hangi işi kim yapar](#hangi-işi-kim-yapar) |
+| 4. Notlar | Ofisin not klasörü (Obsidian klasörünün içinde ya da başka bir yerde) ve Ar-Ge odasının çalışma klasörü; Mac'te *Seç…* klasör penceresini açar |
 | 5. Projeler | bilinen kod klasörlerinde (`~/Dev`, `~/Projects`, …) bulunan git projeleri ya da elle yazdığın bir klasör. Yalnız ofisin çalışabileceklerini işaretle; boş da bırakabilirsin |
 | 6. Sınırlar ve gizlilik | aynı anda kaç iş çalışır, ofisin hiç girmeyeceği klasörler, dosyayı kapatan kelimeler |
 | 7. Özet | hepsi bir arada ve ofisin Mac'e her girişte başlayıp başlamayacağı. **Kaydet ve ofisi başlat** `office.json`'u yazar, klasörleri oluşturur |
@@ -427,12 +462,13 @@ Notlar klasörü ve girişte başlama (`python3 bin/autostart.py install` / `uni
 
 ### Kurulum sayfasından sonra
 
-1. **Klasörleri Claude Code'a güvenilir olarak tanıt.** Claude Code güvenmediği bir klasörde arka plan oturumu başlatmaz.
-   Son sayfa böyle her klasör için bir komut gösterir: bu depo (CEO burada çalışır), Ar-Ge klasörü ve projelerin. Her
-   birini ikinci bir Terminal penceresinde bir kez çalıştır, güven sorusunu onayla, sonra `/exit` yaz:
+1. **Klasörleri Claude Code'a güvenilir olarak tanıt.** Claude Code güvenmediği bir klasörde arka plan oturumu başlatmaz: bu
+   depo (CEO burada çalışır), Ar-Ge klasörü ve projelerin. Ofise gir, üst çubuktaki **klasör onayını bekliyor** uyarısına, sonra
+   klasörün yanındaki **Aç ve onayla** düğmesine bas. Terminal, Claude'un kendi sorusuyla açılır: **Yes** seç, sonra `/exit` yaz.
+   Elle yapmak istersen aynı şey:
 
    ```sh
-   cd ~/Dev/blog && claude     # örnek: sayfanın gösterdiği satırları kullan
+   cd ~/Dev/blog && claude     # örnek: kendi projenin klasörü
    ```
 
    Güvenilmeyen bir klasörün işi kaybolmaz: sırada bekler ve onayı verdiğin an kendiliğinden başlar.
@@ -509,9 +545,9 @@ ve `language` alanlarını düzenle, Obsidian'daki `Office` klasörünü ve `~/o
 `vault_folder`'ı Obsidian klasörünün kendisine, ev klasörüne ya da `~/Documents`'a verme: bir üstündeki klasör Obsidian
 klasörü sayılır ve onun içindeki proje klasörleri reddedilir.
 
-### İşi kim yapar
+### Hangi işi kim yapar
 
-CEO, planlama ve incelemenin hakemi her zaman Claude ile çalışır. İşlerin kendisi için bir **dış kodlayıcı**
+CEO, müdürler ve incelemenin hakemi her zaman Claude ile çalışır. İşlerin kendisi için bir **dış kodlayıcı**
 ekleyebilirsin; kurulum sayfasında ya da **Ayarlar › Üyelikler ve çalışanlar** bölümünde seçilir:
 
 | 1. seçenek | 2. seçenek | Ne olur |
@@ -530,12 +566,22 @@ ekleyebilirsin; kurulum sayfasında ya da **Ayarlar › Üyelikler ve çalışan
   sınırı koy. Ofis Gemini 3.8 Flash ile başlar; başka bir modeli, yanında yazan fiyatıyla, **Ayarlar ›
   Üyelikler ve çalışanlar** bölümünden seçebilirsin. Sayfa listeyi OpenRouter seçiliyken openrouter.ai'den, anahtarını
   kullanmadan okur.
+- **Başka bir sağlayıcı** (DeepSeek, Mistral, Google, …): anahtarını bir kez `opencode auth login` ile kaydet, sayfada
+  *Yeniden bak*'a bas; OpenCode'un çalıştırabildiği modelleriyle listeye gelir. Ofis onun için model seçmez, sen seçersin.
+  Gerçek para sayılır: kendiliğinden işaretlenmez, işi kendiliğinden devralmaz. Anahtar yerine hesapla yapılan giriş
+  ve anahtardan başka bilgi isteyen sağlayıcılar (Azure, Amazon Bedrock) burada çalışmaz; yalıtımlı projede de
+  kullanılamaz. Fiyatlar models.dev'deki açık listeden, anahtarın kullanılmadan
+  okunur. Kendi bilgisayarında çalışan modeller (Ollama, LM Studio) henüz desteklenmiyor.
 - İşaretlemediğin üyelik hiçbir yerde kullanılmaz; Codex yoksa kod incelemesi Claude'a düşer.
 - Dış kodlayıcı yalnız işaretlediğin projelerde ve bir macOS korumalı alanında çalışır: yalnız işin klasörüne yazabilir,
   commit ve push yapamaz. O klasörün içinde her çalışan gibi dosya değiştirebilir ya da silebilir. Codex'in
-  çalıştırdığı komutların ağ erişimi hiç yoktur. Okuduğu kod sağlayıcısına (OpenAI, OpenCode'unki ya da OpenRouter ve modelin üreticisi) gider.
-- Aynı anda yalnız bir dış kodlayıcı seçilebilir. Claude kotadayken bir [akışın](#akışlar-ve-denetim) yalnız kod adımı
-  ikinci seçeneğe geçer; planlama ve Claude'un yaptığı incelemeler bekler.
+  çalıştırdığı komutların ağ erişimi hiç yoktur. Okuduğu kod sağlayıcısına (OpenAI, OpenCode'unki, eklediğin sağlayıcı ya da OpenRouter ve modelin üreticisi) gider.
+- **Hangi işi kim yapsın?** İki seçeneğin altındaki tabloda her iş türü için ayrı bir program seçebilirsin: planlama, kod,
+  araştırma ve özet, basit işler. Dokunmadığın satır iki seçeneğe uyar; planlamayı o zaman Claude yapar. Bir satırda
+  Claude'u seçersen o işi, Claude kotada olsa da, başka program devralmaz. Planlama işi projeyi yalnız okuyabilir. Token
+  başına para alan sağlayıcılar burada da gerçek para harcar.
+- Birinci ya da ikinci seçenek olarak bir dış kodlayıcı seçilebilir. Claude kotadayken bir [akışın](#akışlar-ve-denetim) yalnız kod adımı
+  ikinci seçeneğe geçer; Claude'un yaptığı planlama ve incelemeler bekler.
 - Codex'in korumalı alan profili Codex'te hâlâ beta. Bu yüzden ofis onu her çalıştırmadan önce sınar ve kapalı olması
   gereken bir kapı açıksa başlatmaz. Token ve süre sınırı o çalışırken denetlenir.
 
@@ -620,7 +666,7 @@ Ofis, Windows'la gelen Linux'un (WSL2) içinde çalışır; sayfasını Windows'
    Windows'taki tarayıcında aç. Açılmazsa `127.0.0.1` yerine `localhost` yaz.
 
 4. **Kurulum sayfasında:**
-   - Yalnız Claude'u seç. [Dış kodlayıcı](#işi-kim-yapar) ve [API kredisi](#api-kredisi-isteğe-bağlı) Linux'ta henüz çalışmıyor.
+   - Yalnız Claude'u seç. [Dış kodlayıcı](#hangi-işi-kim-yapar) ve [API kredisi](#api-kredisi-isteğe-bağlı) Linux'ta henüz çalışmıyor.
    - Notlar klasörünü elle yaz, ör. `/home/<sen>/Notlar/Office`: sayfa Linux'ta Obsidian klasörlerini bulamıyor.
    - Projeleri ve notları `/mnt/c` altında değil, Linux klasörlerinde (`/home/<sen>/…`) tut. Windows Dosya Gezgini bunları
      `\\wsl$` adresinde gösterir.
@@ -714,7 +760,7 @@ Zaten bir durum satırı betiğin varsa içine `echo "$input" | python3 /path/to
 Dosya oluşana kadar gösterge gizli kalır; ofis onu yalnız okur.
 
 **Obsidian.** İş notları, kararlar (`Office/Decisions/`), raporlar ve karne `[[wikilink]]`'li düz Markdown dosyalarıdır;
-sayfadaki bağlantılar onları Obsidian'da açar. Sunucunun yazdığı notlar okumak içindir — durumu yalnız sayfadan ya da
+sayfadaki bağlantılar onları Obsidian'da, klasör bir Obsidian klasörü değilse sayfanın içinde açar. Sunucunun yazdığı notlar okumak içindir — durumu yalnız sayfadan ya da
 CEO aracılığıyla değiştir.
 
 **İşi durdurmak.** Bir işi durdurmak için sohbette CEO'ya söyle ("blog işini iptal et"). Sunucuyu, çalıştığı terminalde
@@ -778,7 +824,7 @@ Ofis, indirdiğin klasörün dışında da birkaç şey oluşturur. Hepsini kald
 - `forbidden_paths` — ofisin dışında kalması gereken klasörlerin adları. Bu ada eşit ya da adın ardından `-`, `.`, `_`
   veya boşluk gelen (`eski-musteri-2`) her yol bileşeni her yerde reddedilir: başlatma, raporlar, Kontrol, inceleme,
   sayfa, ayarlar.
-- `private_folders` — Obsidian'daki özel klasörlerin. Koruma kancası bunların içindeki yolları reddeder; onları yıkıcı
+- `private_folders` — notlarının içindeki özel klasörler. Koruma kancası bunların içindeki yolları reddeder; onları yıkıcı
   komutlara ve özyinelemeli aramalara karşı korur.
 - `forbidden_words` — bir dosya adının ya da komutun içeremeyeceği kelimeler. Örnek dosya genel parola kelimeleriyle
   gelir.
@@ -844,7 +890,7 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 | `projects.<ad>.acceptance_suite` | Python komut satırı programları için isteğe bağlı [bağımsız kabul testleri](docs/developer/acceptance.md). Dış kodlayıcının işi hem proje kontrolünden hem de işe sabitlenen testlerden geçmeli |
 | `projects.<ad>.isolation` | tekil dış kodlayıcı işleri için isteğe bağlı [macOS izolasyonu](docs/developer/security.md#optional-project-isolation). Check çevrimdışı çalışır, Claude’a otomatik geçiş kapalıdır; OpenCode yalnız tek model sunucusuna ulaşır, Codex kendisi bağlanır ve komutlarının ağ erişimi yoktur |
 | `memberships` | Claude dışındaki yapay zekâ planların: `codex`, `opencode_go`, `openrouter`; `false` olan hiçbir yerde kullanılmaz, `openrouter` yalnız `true` ise çalışır (Ayarlar › Üyelikler ve çalışanlar) |
-| `external_coder` | [dış kodlayıcı](#işi-kim-yapar): Codex, bir OpenCode Go ya da OpenRouter modeli yalnız listelenen projelerde iş yapar (varsayılan kapalı; `enabled`, `projects`, `model` = `codex/default`, `opencode-go/…` ya da `openrouter/…`, `role` = `first` ya da `second`, `takeover` = `auto` ya da `ask`, `tiers`, `timeout_s` tur başına, `job_timeout_s` ve `job_tokens` iş başına); Claude kullanımından ayrı gösterilir |
+| `external_coder` | [dış kodlayıcı](#hangi-işi-kim-yapar): Codex, bir OpenCode Go ya da OpenRouter modeli yalnız listelenen projelerde iş yapar (varsayılan kapalı; `enabled`, `projects`, `model` = `codex/default`, `opencode-go/…` ya da `openrouter/…`, `role` = `first` ya da `second`, `takeover` = `auto` ya da `ask`, `tiers`, `tier_models` = `planning`, `code`, `general`, `easy` işlerini kimin yapacağı: `claude` ya da bir model, `timeout_s` tur başına, `job_timeout_s` ve `job_tokens` iş başına); Claude kullanımından ayrı gösterilir |
 | `reviewer_quorum` | risk düzeyine göre bir incelemenin kaç denetçi kararı istediği |
 | `referee` | hakem çağrısının modeli ve sınırı |
 | `security_reviewer` | güvenlik denetçisinin modeli, sınırı ve normal riskte de çalışıp çalışmayacağı |
@@ -858,6 +904,7 @@ yalnız `free_reviewer_projects` listesindeki projelerde çalışır.
 | `studio` | Video Stüdyosu (elle düzenlenir): açık/kapalı, gerçek para sınırları `video_usd` (2) ve `monthly_usd` (20), motor klasörü, zaman aşımı, `fake` deneme kipi |
 | `studio_profiles` | projelerin stüdyo profilleri (Ayarlar sekmesinden düzenlenir) |
 | `npc_chat` | NPC sohbeti: bir çalışanın kartından ona kısa bir soru sor (varsayılan kapalı; açık/kapalı ve saatlik sınır Ayarlar sekmesinde) |
+| `ceo_backup` | Claude kotadayken CEO'ya yazdıkların sırada bekler, ofisin durumunu Codex anlatır (varsayılan kapalı; Ayarlar sekmesi) |
 | `prompt_audit` | bir katmanın modeli değişince çalışan talimat denetimi |
 | `plan_limits` | plan kullanım göstergesi: `enabled`, uyarı eşikleri `warn` (80, 95), isteğe bağlı `file` |
 | `privacy` | gizlilik kuralların (yukarıda; Ayarlar › Gizlilik) |
@@ -890,8 +937,9 @@ JavaScript'i `node` ile çalıştırır; node yoksa atlanır. Tarayıcı gerekme
 **Bir iş sırada kalıyor: "Bu Mac'te `claude` komutu bulunamadı".** Claude Code'u kur
 ([code.claude.com](https://code.claude.com)) ve `claude` ile giriş yap. İş ondan sonra kendiliğinden başlar.
 
-**Bir iş sırada kalıyor: "Claude bu projenin klasörüne henüz güvenmiyor".** Claude Code klasöre henüz güvenmiyor. Bir kez
-`cd <klasör> && claude` çalıştırıp soruyu onayla (Ayarlar sekmesi komutu gösterir). İş sonra kendiliğinden başlar.
+**Bir iş sırada kalıyor: "Claude bu projenin klasörüne henüz güvenmiyor".** Claude Code klasöre henüz güvenmiyor. Sayfanın
+üst çubuğundaki uyarıya basıp klasörü orada onayla ya da bir kez `cd <klasör> && claude` çalıştırıp soruyu onayla. Üst
+klasöre zaten güveniyorsan Claude soru göstermez: sayfadaki düğmeyi kullan. İş sonra kendiliğinden başlar.
 
 **"office: ERROR Obsidian notes cannot be read (…)".** Sunucu Obsidian klasörünü okuyamıyor; açık kalır ama işler,
 kararlar ve notlar okunamaz. Önce `vault_folder` klasörünün var
@@ -926,6 +974,11 @@ python3 bin/office.py ceo-renew
 
 **Nereye bakmalı.** `python3 bin/office.py status` iş tablosunu yazar. Sunucunun hataları ve önemli olayları Obsidian'da
 `Office/Server/Errors-<YYYY-AA>.md` dosyasında, ayrıca terminalde ya da `~/Library/Logs/office/server.log` dosyasındadır.
+
+## Sürüm ve yol haritası
+
+[Office v1.0.0](docs/OFFICE-1.0.md) neyin nasıl denendiğini ve neyin denenmediğini anlatır (İngilizce). [Yol haritası](docs/ROADMAP.tr.md)
+biten ve açık işleri gösterir; tarih vermez.
 
 ## Katkı
 

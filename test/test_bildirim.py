@@ -308,6 +308,19 @@ class ObsidianLinkTest(unittest.TestCase):
         self.assertEqual(run_js("t.notKlasoru('x', '')"), "")
 
 
+class NoteBlocksTest(unittest.TestCase):
+    def test_a_code_block_stays_as_it_is(self):
+        text = "# A\n```bash\n# not a heading\n\n- x\n```\nson\n~~~\nacik"
+        got = run_js(f"t.reportBlocks({json.dumps(text)}).map((b) => [b.type, b.text])")
+        self.assertEqual(got, [["h", "A"], ["code", "# not a heading\n\n- x"], ["p", "son"], ["code", "acik"]])
+
+
+    def test_a_note_that_starts_with_a_rule_keeps_its_text(self):
+        got = run_js(f"t.reportBlocks({json.dumps(chr(10) + '---' + chr(10) + 'bir' + chr(10) + '---' + chr(10) + 'iki')}).map((b) => b.text)")
+        self.assertIn("bir", got[0])  # the page adds the empty first line (web/app.js notDugumleri)
+        self.assertIn("reportBlocks(`\\n${metin}`)", (WEB / "app.js").read_text(encoding="utf-8"))
+
+
 class PageWiringTest(unittest.TestCase):
     def test_the_page_uses_the_card_and_builds_links_safely(self):
         app = (WEB / "app.js").read_text(encoding="utf-8")
@@ -315,6 +328,8 @@ class PageWiringTest(unittest.TestCase):
         self.assertIn("'Ayrıntı'", app)
         self.assertIn("/api/not-yolu?ad=", app)
         self.assertIn("obsidianHref(", app)
+        self.assertIn("res.data.obsidian ? obsidianHref(", app)  # no Obsidian vault: the note opens in the page
+        self.assertIn("openDetail({ kind: 'not', ad, tercih: hint })", app)
         self.assertIn("setAttribute('href'", app)
         self.assertNotRegex(app, r"\.href\s*=")
         # the API credit's billing link from the server: only a parsed https URL, set as an attribute

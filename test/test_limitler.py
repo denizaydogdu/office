@@ -351,7 +351,7 @@ class PillTest(unittest.TestCase):
 
     def test_thresholds(self):
         self.assertEqual(self.pill(54, 62)["ton"], "")
-        self.assertEqual(self.pill(54, 62)["metin"], "Haftalık %54 · 5 saat %62")
+        self.assertEqual(self.pill(54, 62)["metin"], "Abonelik: Claude haftalık %54 · 5 saatlik %62")
         self.assertEqual(self.pill(79, 10)["ton"], "")
         self.assertEqual(self.pill(80, 10)["ton"], "uyari")
         self.assertEqual(self.pill(10, 94)["ton"], "uyari")
@@ -366,7 +366,7 @@ class PillTest(unittest.TestCase):
         self.assertTrue(p["ipucu"].startswith("Claude kullanım sınırı: Haftalık sınır …"))
         self.assertIn("son ölçüm eski", p["ipucu"])
         r = run_js('l.limitPill({"bes_saat": {"yuzde": null, "gecti": true}, "haftalik": {"yuzde": 97}})')
-        self.assertEqual((r["metin"], r["ton"]), ("Haftalık %97 · 5 saat sıfırlandı", "kritik"))
+        self.assertEqual((r["metin"], r["ton"]), ("Abonelik: Claude haftalık %97 · 5 saatlik sıfırlandı", "kritik"))
 
 
 class WiringTest(unittest.TestCase):

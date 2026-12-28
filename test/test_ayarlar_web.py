@@ -312,8 +312,35 @@ class WiringTest(unittest.TestCase):
         self.assertGreater(render.index("ayarGenelBaslangic = ad;"), guard)
         self.assertEqual(render.count("ayarGenelBaslangic = "), 1)
         self.assertIn("list.replaceChildren(...rows.map(ayarKarti));", render)
-        kirli_fn = app[app.index("function ayarlarKirli() {"):app.index("\n}\n", app.index("function ayarlarKirli() {"))]
+        kirli_fn = app[app.index("function kirliBolumler() {"):app.index("\n}\n", app.index("function kirliBolumler() {"))]
         self.assertIn("ofisAdiKirli(ayarGenelBaslangic, $('ayar-ofis-adi').value)", kirli_fn)
+
+    def test_every_settings_form_with_a_save_is_guarded_against_silent_loss(self):
+        app = (WEB / "app.js").read_text(encoding="utf-8")
+        html = (WEB / "index.html").read_text(encoding="utf-8")
+        tab = html[html.index('id="overlay-ayarlar"'):html.index('id="ayar-cubuk"')]
+        forms = [f for f in re.findall(r'<form[^>]* id="([^"]+)"', tab) if f not in ("ayar-dil-form", "ayar-yedek-form")]  # saved at once
+        self.assertGreaterEqual(len(forms), 9)
+        kirli_fn = app[app.index("function kirliBolumler() {"):app.index("\n}\n", app.index("function kirliBolumler() {"))]
+        for form in forms:
+            self.assertIn(f"'{form}'", kirli_fn, form)
+            body = tab[tab.index(f'id="{form}"'):]
+            self.assertIn('type="submit"', body[:body.index("</form>")], form)  # the bar saves through this button
+        self.assertIn("ayarNpcKirli]", kirli_fn)
+        # every save turns its form's button off and on again: the bar waits for that before and after its own submit
+        for start in ("function bolumKaydet(", "$('ayar-proje-form').addEventListener('submit'",
+                      "$('ayar-genel-form').addEventListener('submit'", "$('ayar-npc-form').addEventListener('submit'",
+                      "$('ayar-api-form').addEventListener('submit'", "async function studyoKaydet("):
+            part = app[app.index(start):]
+            part = part[:min(i for i in (part.find("\n}\n"), part.find("\n});\n")) if i > 0)]
+            self.assertLess(part.index("btn.disabled = true;"), part.index("await ayarGonder("), start)
+            self.assertLess(part.index("await ayarGonder("), part.index("btn.disabled = false;"), start)
+        bar = app[app.index("$('ayar-cubuk-kaydet').addEventListener"):]
+        bar = bar[:bar.index("\n});\n")]
+        self.assertLess(bar.index("await bitsin() &&"), bar.index("requestSubmit()"))
+        self.assertIn("} finally {", bar)
+        undo = app[app.index("$('ayar-cubuk-vazgec').addEventListener"):app.index("$('ayar-cubuk-kaydet').addEventListener")]
+        self.assertLess(undo.index("if (r.status !== 200"), undo.index("ayarlariBirak();"))  # a failed read keeps the edits
 
     def test_demo_answers_the_settings_read(self):
         demo = (WEB / "demo.js").read_text(encoding="utf-8")

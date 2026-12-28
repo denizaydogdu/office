@@ -201,6 +201,9 @@
       95
     ]
   },
+  "notion": {
+    "enabled": false
+  },
   "privacy": {
     "forbidden_paths": [],
     "private_folders": [],

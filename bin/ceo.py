@@ -203,6 +203,7 @@ class CeoController(Channel):
         self.ayarlar = None     # callable -> ofis.json as it is now (App.current_config); None = no rotation
         self.devir_notu = None  # callable(neden, kuyruk, kimlik) -> the handoff block (bin/devir.py); None = no rotation
         self.devir_verildi = None  # callable(handoff): the block went to the new session (bin/devir.py's one-time parts)
+        self.kota_bekle = None  # callable() -> true while messages wait for the CEO's quota (bin/ceo_yedegi.py)
         self.olay = None        # callable(text): the server's event record (OFIS/Sunucu), optional
         self._rotate_after = 0.0  # clock(): no rotation attempt before this (after a failed one)
         self._rotating = threading.Event()  # set while a rotation runs (status() says busy then anyway)
@@ -479,6 +480,18 @@ class CeoController(Channel):
         if self.sdk_running():
             st["state"] = "busy"
             self._seen_busy = True
+        return st
+
+    def _ready_status(self):
+        """Channel's, and busy while the CEO's model is on quota and its stand-in is on: a message waits in the queue
+        instead of being spent on a turn that ends with the limit error."""
+        st = super()._ready_status()
+        if st["state"] in ("idle", "dormant") and self.kota_bekle is not None:
+            try:
+                if self.kota_bekle():
+                    st["state"] = "busy"
+            except Exception as e:  # noqa: BLE001 — an unknown quota never holds a message back
+                self._event(f"CEO'nun kotası okunamadı ({type(e).__name__})")
         return st
 
     def _resume(self, sid, text):

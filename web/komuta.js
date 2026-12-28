@@ -244,6 +244,8 @@ export function turAltlari(chat, turlar) {
 export function siradaGostergesi(ceo) {
   const c = ceo && typeof ceo === 'object' ? ceo : {};
   const q = Number(c.queue) || 0;
+  if (c.kota && c.kota.donus) return T('Claude kotada. Mesajların sırada bekler; CEO {saat} gibi döner. O zamana kadar durumu Codex anlatır.', { saat: c.kota.donus });
+  if (c.kota) return T('Claude kotada. Mesajların sırada bekler; CEO kota dönünce okur. O zamana kadar durumu Codex anlatır.');
   if (q > 0) return T('Mesajın sırada: CEO şu anki işini bitirince okuyacak ({n} mesaj bekliyor).', { n: q });
   if (c.state === 'busy') return T('CEO çalışıyor; şimdi yazarsan mesajın sıraya girer.');
   if (c.state === 'waiting') return T('CEO bir izin sorusunda bekliyor; mesajlar kuyrukta.');

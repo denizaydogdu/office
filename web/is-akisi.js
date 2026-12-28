@@ -27,8 +27,8 @@ function odaMetni(t) {
 function etiket(adim, durum, t) {
   switch (adim) {
     case 'alindi': return T('CEO aldı');
-    case 'verildi': return durum === 'simdi' ? T('{unvan} alacak', { unvan: calisanUnvani(t) })
-      : T('{unvan} aldı', { unvan: calisanUnvani(t) });
+    case 'verildi': return durum === 'simdi' ? T('{unvan} alacak', { unvan: T(calisanUnvani(t)) })
+      : T('{unvan} aldı', { unvan: T(calisanUnvani(t)) });
     case 'calisiyor': return T('{oda} çalışıyor', { oda: odaMetni(t) });
     case 'kontrol': return durum === 'atlandi' ? T('Kontrol yok') : T('Kontrol');
     case 'rapor': return T('rapor geldi');

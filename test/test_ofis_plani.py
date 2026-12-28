@@ -1340,7 +1340,7 @@ class ArGeRoomTest(unittest.TestCase):
         self.assertIn({"tur": "karar", "note": "2026-11-11-arge-denetci-onerisi.md", "metin": "Kartı aç: opencode/beam-free"},
                       out["eylemler"])
         self.assertIn({"tur": "is", "note": "2026-11-11-090000-arge.md", "metin": "Çalışan işi aç"}, out["eylemler"])
-        self.assertIn("Not: ArGe-2026-11-11 (Obsidian)", out["text"])
+        self.assertIn("Not: ArGe-2026-11-11", out["text"])
         self.assertIn("henüz rapor yok", out["bos"])
         self.assertEqual(out["bosE"], [])
 
