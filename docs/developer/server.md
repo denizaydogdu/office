@@ -201,6 +201,12 @@ office's port and under the same one-server lock.
   read; it answers 409 while off and 429 over its hourly limit. GET `/api/studyo/video?id=<id>` (the Video Studio's
   preview, bin/studyo.py) serves only `state/studio/<id>/video.mp4` (strict id, no link, one byte range → 206 / 416);
   the page's CSP adds `media-src 'self'` for it.
+- **Notices the CEO never gets** (the owner, 2026-12-30, `bin/dogrudan.py`). A notice that asks for nothing (usage limit, morning
+  summary, end-of-day review, memory health, quota, escalation, a manager's answer, …) cost a CEO turn only to be repeated in
+  one line: about 89 % of the CEO's usage since 2026-12-14 was notices. `CeoController.enqueue` compares the key with the allowlist
+  `dogrudan.ANAHTARLAR`; a match is written to `state/page_notices.jsonl` (the newest 200) and merged into `/api/chat` with
+  `dogrudan: true`, everything else goes to the CEO as before. A finished job, a question, a card and anything stuck stay the
+  CEO's. When the file cannot be written the notice goes to the CEO. It also shows while the CEO is on quota or was never started.
 - **The CEO's stand-in on quota** (the owner, 2026-12-27, `bin/ceo_yedegi.py`; `ceo_backup: {enabled}`, off by default,
   Settings › General, needs the Codex membership). While the CEO's own model is on a concrete quota and the CEO does not
   run on the API credit, `CeoController._ready_status` reports busy, so messages wait in the queue instead of being

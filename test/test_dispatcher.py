@@ -702,12 +702,12 @@ class QuotaFallbackTest(unittest.TestCase):
         self.assertEqual((rec["model"], rec["quota_fallback"], rec["model_source"]),
                          ("opus", {"primary": "sonnet", "backup": "opus"}, "quota"))
         self.assertEqual(self.job(name).meta["quota_fallback"], "sonnet → opus")
-        [notice] = [q for q in self.ceo_queue() if "kotada" in q]
+        [notice] = [q for q in fakes.page_notices(self.durum) if "kotada" in q]
         self.assertIn("Uzman kotada; yeni işler Kıdemli ile başlıyor, 20:38'de dönüyor", notice)
         # a second job in the same quota period: no second notice
         other = self.add("kasa", minute=1)
         self.assertEqual(self.po.dispatch(), [other])
-        self.assertEqual(len([q for q in self.ceo_queue() if "kotada" in q]), 1)
+        self.assertEqual(len([q for q in fakes.page_notices(self.durum) if "kotada" in q]), 1)
         self.assertEqual(self.model_of(self.starts()[1]), "opus")
 
     def test_the_quota_notice_in_an_english_office_names_the_roles_in_english(self):
@@ -715,7 +715,7 @@ class QuotaFallbackTest(unittest.TestCase):
         self.quotas = {"sonnet": self.back()}
         name = self.add()
         self.assertEqual(self.po.dispatch(), [name])
-        [notice] = [q for q in self.ceo_queue() if "is on quota" in q]
+        [notice] = [q for q in fakes.page_notices(self.durum) if "is on quota" in q]
         self.assertIn("Specialist is on quota; new jobs start with Senior, returning at 20:38.", notice)
         self.assertNotIn("Uzman", notice)
         self.assertNotIn("'de", notice)

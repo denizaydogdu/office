@@ -924,8 +924,7 @@ def bildirim(st, cfg=None):
         extra.append(f"- {_veri(limit, 300)}")
     return (names.PREFIXES.SYSTEM + dil.t("Gün sonu değerlendirmesi hazır: [[{not_}]] — {tarih}.", cfg,
                                           not_=not_adi(gun), tarih=ozet.tarih_metni(gun, cfg)) + "\n"
-            + "\n".join([line1, line2, *extra]) + "\n"
-            + dil.t("{sahip_e} bir iki cümleyle söyle.", cfg, sahip_e=sahip.dilde("e", cfg)))
+            + "\n".join([line1, line2, *extra]))
 
 
 def oneri_bildirimi(st, cfg=None):

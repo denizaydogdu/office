@@ -628,13 +628,11 @@ class Dispatcher:
             return
         tz = model_durum.office_tz(model_durum.sahne(self.cfg)["saat_dilimi"])
         self._notify(dil.t(
-            "{unvan} kotada; yeni işler {yedek} ile başlıyor, {saat} dönüyor. {sahip_e} tek satırla söyle. Çalışan "
-            "işler başka modele geçmez; kotaya takılan bir iş kota bitince kendiliğinden sürmez (sayfada sessiz "
-            "görünür).",
+            "{unvan} kotada; yeni işler {yedek} ile başlıyor, {saat} dönüyor. Çalışan işler başka modele "
+            "geçmez; kotaya takılan bir iş kota dönünce en çok iki kez kendiliğinden devam eder, sonra sana sorulur.",
             self.cfg, unvan=dil.t(model_durum.UNVAN[fam], self.cfg), yedek=dil.t(model_durum.UNVAN[backup], self.cfg)
             if backup in model_durum.UNVAN else dis_kodlayici.unvan(backup, self.cfg),
-            saat=saat_eki(back.astimezone(tz)) if dil.kod(self.cfg) != "en" else f"at {back.astimezone(tz):%H:%M}",
-            sahip_e=sahip.e(self.cfg)), key)
+            saat=saat_eki(back.astimezone(tz)) if dil.kod(self.cfg) != "en" else f"at {back.astimezone(tz):%H:%M}"), key)
         try:
             os.makedirs(self.durum_dir, exist_ok=True)
             tmp = path + ".tmp"

@@ -19,10 +19,10 @@ import threading
 import time
 from datetime import datetime, timedelta
 
+import api_kredisi
 import dil
 import model_durum
 import names
-import sahip
 
 # the owner's statusline script's file (outside the repo: its own name, not an office name; phase 3 at the earliest)
 VARSAYILAN_DOSYA = "~/.claude/ofis/limitler.json"
@@ -274,12 +274,14 @@ def bildirim(etiket, esik, p, now, tz, cfg=None):
     zaman = dil.t("; {zaman} sıfırlanır", code, zaman=_zaman(p["sifirlanma"], now, tz, dil_kodu=code)) \
         if p.get("sifirlanma") else ""
     simdi = dil.t(" (şu an %{yuzde})", code, yuzde=p["yuzde"]) if p["yuzde"] != esik else ""
+    if api_kredisi.varsayilan_kimlik(cfg) == api_kredisi.API:  # this limit does not hold the office's work back
+        son = dil.t("Ofisin işleri API kredisiyle çalıştığı için bu sınır onları bekletmez.", code)
+    else:
+        son = dil.t("Hiçbir iş durdurulmadı. Ağır işleri (Kıdemli, Fable) sıfırlanmaya kadar bekletmek "
+                    "istersen CEO'ya yaz.", code)
     return (SYSTEM_PREFIX + dil.t("{etiket} kullanım sınırının {yuzde} doldu{simdi}{zaman}.", code,
                                   etiket=dil.t(etiket, code), yuzde=f"{int(esik)}%" if code == "en" else yuzde_i(esik),
-                                  simdi=simdi, zaman=zaman) + "\n- "
-            + dil.t("{sahip_e} tek satırla söyle. Ağır işleri (Kıdemli, Fable) sıfırlanmaya kadar bekletmeyi yalnızca "
-                    "öneri olarak söyleyebilirsin; hiçbir işi kendin durdurma ya da bekletme.", code,
-                    sahip_e=sahip.dilde("e", code)))
+                                  simdi=simdi, zaman=zaman) + "\n- " + son)
 
 
 class LimitUyarisi:

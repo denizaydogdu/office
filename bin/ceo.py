@@ -63,6 +63,7 @@ CLAUDE.md) to make the office start CEO sessions over and over. So neither force
 ZORLA_ARALIK seconds of the last successful rotation with reason "elle" or "talimat"; the flag file is kept and a changed
 hash stays different, so the rotation happens on the first delivery after that.
 """
+import contextlib
 import glob
 import hashlib
 import json
@@ -77,6 +78,7 @@ import api_kredisi
 import claude_cli
 import devir
 import dil
+import dogrudan
 import launch
 import model_durum
 import names
@@ -706,7 +708,22 @@ class CeoController(Channel):
             f"{INTERRUPTED}{self._key(item)}")
 
     def enqueue(self, text, key):
+        """Channel.enqueue; a notice that asks for nothing goes to the page's chat instead of the CEO's queue
+        (bin/dogrudan.py), with the same results and the same once-per-key rule."""
         text = guarded_notice(text, self.sahip_adi())
+        if dogrudan.dogrudan_mi(key) and isinstance(text, str) and text.startswith(names.PREFIXES.SYSTEM):
+            with self._lock:
+                if key in self._handled or any(self._key(i) == key for i in self.queue()) or self.was_sent(key):
+                    return "duplicate"
+                try:
+                    new = dogrudan.yaz(self.durum_dir, key, text[len(names.PREFIXES.SYSTEM):])
+                except (OSError, UnicodeDecodeError) as e:  # never lost: the CEO tells it, as before
+                    self._event(f"page notice not written ({type(e).__name__}); it goes to the CEO")
+                else:
+                    with contextlib.suppress(OSError):  # the page file itself still knows the key
+                        self._log_sent(dogrudan.SAYFA + key)  # the progress line: the page told it, not the CEO
+                        self._log_sent(key)
+                    return "queued" if new else "duplicate"
         return super().enqueue(with_reminder(text, self.sahip_adi(), self.dil()), key)
 
 

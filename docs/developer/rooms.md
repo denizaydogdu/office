@@ -23,7 +23,7 @@ date — `POST /api/duyuru` with the same Host / Origin / JSON / 16 KB / token c
   running turn). A job that is not at work at delivery time (`checking`: the session must not touch the folder during
   the Check; `awaiting-decision` / `in-review`: it would run outside the limits; finished) never gets it: `iletilemedi`
   ("oturum o an çalışmıyordu"); `finish` / `cancel` mark it so too. The same text again within 60 s is refused. The state per session is `bekliyor` / `iletildi` /
-  `iletilemedi`. Once none waits you get ONE notice "<sahip>'in duyurusu N oturuma iletildi …": tell the owner in one line.
+  `iletilemedi`. Once none waits the page shows ONE notice "<sahip>'in duyurusu N oturuma iletildi …" (no CEO turn).
 - The text is always data: every line is quoted with `> ` and a leading `[` is escaped (`\[`), so it can never forge a
   `[Owner · …]` / `[Office · …]` line or a callout.
 - Duration: `now` reaches only the sessions running now; `today` / `week` / a date also put it, until its end

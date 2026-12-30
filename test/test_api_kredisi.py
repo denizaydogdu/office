@@ -424,7 +424,7 @@ class RunTest(Base):
         self.assertEqual(job.meta.get(names.FM_KEYS.RUNNER), "claude")
         self.po.check_api_kredisi()
         self.po.check_api_kredisi()
-        self.assertEqual(sum("abonelikle sürüyor" in q["text"] for q in self.ceo.queue()), 1)
+        self.assertEqual(sum("abonelikle sürüyor" in q for q in fakes.page_notices(self.durum)), 1)
 
     def test_a_worktree_start_goes_on_the_subscription(self):
         name = self.add()[names.OUTPUT_KEYS.JOB]

@@ -4508,6 +4508,13 @@ class CeoUnreadTest(unittest.TestCase):
         self.assertEqual(run_js("t.ceoToastlari([], null)"), [])  # nothing new (e.g. the lines that existed at load)
         self.assertEqual(run_js("t.ceoToastlari(null)"), [])
 
+    def test_a_notice_the_ceo_never_gets_toasts_itself_with_its_cards_title(self):
+        [x] = run_js("""t.ceoToastlari([
+          { role: 'system', kind: 'notice', dogrudan: true, time: 't1', text: "Haftalık kullanım sınırının %80'i doldu.\\n- x" },
+          { role: 'system', kind: 'notice', dogrudan: true, time: 't2', text: '  ' }], (m) => m.time)""")
+        self.assertEqual((x["metin"], x["tur"], x["mesaj"]), ("Ofis: Haftalık kullanım sınırının %80'i doldu.", "ceo", "t1"))
+        self.assertIn("card.dataset.anahtar = key", (WEB / "app.js").read_text(encoding="utf-8"), "a click finds the card")
+
     def test_the_chat_counts_as_unseen_when_closed_or_the_tab_is_hidden(self):
         self.assertEqual(run_js("[t.sohbetGorulmedi(false, false, false), t.sohbetGorulmedi(true, false, false),"
                                 " t.sohbetGorulmedi(false, true, false), t.sohbetGorulmedi(true, false, true)]"),

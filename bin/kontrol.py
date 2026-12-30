@@ -946,12 +946,12 @@ class KontrolWorker:
             rounds = _int(stuck.meta.get(names.FM_KEYS.RESUME_COUNT))  # a later escalation after `devam` is never a duplicate
             self.ceo.enqueue(
                 SYSTEM_PREFIX + dil.t(
-                    "{proje} işi bir üst katmana taşındı: {what}. Kontrol {n}. denemede de geçmedi (çıkış kodu: "
-                    "{cikis}); iş {eski} yerine {yeni_katman} katmanında, temiz bir oturumda yeniden açıldı: "
-                    "{yeni}. Sırası gelince kendiliğinden başlar; {sahip_e} kısaca bildir. Çıktının sonu:\n{son}",
+                    "{proje} işi bir üst katmana taşındı: {what}. Kontrol {n}. denemede de geçmedi (çıkış "
+                    "kodu: {cikis}); iş {eski} yerine {yeni_katman} katmanında, temiz bir oturumda yeniden "
+                    "açıldı: {yeni}. Sırası gelince kendiliğinden başlar. Çıktının sonu:\n{son}",
                     self.cfg, proje=stuck.meta.get(names.FM_KEYS.PROJECT, ""), what=self._what(stuck), n=attempt,
                     cikis=exit_text(result, self.cfg), eski=why, yeni_katman=new.meta.get(names.FM_KEYS.TIER, ""),
-                    yeni=jobs.stem(new.name), sahip_e=sahip.e(), son=tail),
+                    yeni=jobs.stem(new.name), son=tail),
                 f"yukseltme-{jobs.stem(name)}" + (f"-d{rounds}" if rounds else ""))
         else:
             why_clause = f"; {why}" if why else ""

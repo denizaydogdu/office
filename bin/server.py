@@ -48,6 +48,7 @@ import jarvis  # noqa: E402
 import denetci  # noqa: E402
 import devir  # noqa: E402
 import dil  # noqa: E402
+import dogrudan  # noqa: E402
 import duyuru  # noqa: E402
 import jobs  # noqa: E402
 import karne  # noqa: E402
@@ -129,16 +130,18 @@ class Hub:
         """(key, lines): the CEO's chat — the sessions it was rotated away from (bin/ceo.py rotation, at most three,
         oldest first) and then the current one, so the page's history stays continuous across a rotation; handoff
         blocks checked against the ids the server recorded (transcript.verify_handoffs)."""
-        if not sid:
-            return None, []
         ceo = self.office.ceo
+        direct = dogrudan.satirlar(self.office.durum_dir)  # the notices the CEO never gets
+        direct_key = ("dogrudan", len(direct), direct[-1]["time"] if direct else "")
+        if not sid:
+            return (direct_key,) if direct else None, direct[-MAX_CHAT_LINES:]
         earlier = [i for i in ceo.earlier_ids() if i != sid] if hasattr(ceo, "earlier_ids") else []
         key, lines = [], []
         for i in earlier + [sid]:
             st = self.office.transcripts.get(self.root, i, with_chat=True)
             if st is None:
                 if i == sid:
-                    return None, []
+                    return (direct_key,) if direct else None, direct[-MAX_CHAT_LINES:]
                 continue
             key.append((i, st.chat_total))
             lines.extend(st.chat)
@@ -146,7 +149,8 @@ class Hub:
         lines = transcript.verify_handoffs(lines, ids)
         extra = self.yedek.satirlar() if self.yedek else []
         key.append(("yedek", extra[-1]["time"] if extra else ""))
-        return tuple(key + [tuple(ids)]), ceo_yedegi.araya_koy(lines, extra)[-MAX_CHAT_LINES:]
+        lines = ceo_yedegi.araya_koy(ceo_yedegi.araya_koy(lines, extra), direct)
+        return tuple(key + [direct_key, tuple(ids)]), lines[-MAX_CHAT_LINES:]
 
     def full_chat(self, sid):
         """The current CEO session's whole chat (polled to the end of its transcript), for the handoff note."""

@@ -1035,3 +1035,10 @@ class FakeSdk:
             return []
         with open(path) as f:
             return [json.loads(line) for line in f]
+
+
+def page_notices(durum_dir):
+    """The notices shown on the page without the CEO (bin/dogrudan.py), with the office head they were made with."""
+    import dogrudan
+    import names
+    return [names.PREFIXES.SYSTEM + line["text"] for line in dogrudan.satirlar(durum_dir)]

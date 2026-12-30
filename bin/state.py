@@ -25,6 +25,7 @@ import duyuru
 import gunsonu
 import hafiza
 import dispatcher
+import dogrudan
 import jobs
 import launch
 import limitler
@@ -459,9 +460,15 @@ RELAY_SLACK = timedelta(seconds=30)  # the delivered prompt's transcript record 
 
 def bildirim_dizini(sent):
     """The CEO channel's sent log ({key: local time or ""}) indexed for is_yolu: {"is": {stem: [time]}, "gelen":
-    {message id: time}, "grup": {group: [time]}}."""
-    out = {"is": {}, "gelen": {}, "grup": {}}
-    for key, when in (sent or {}).items():
+    {message id: time}, "grup": {group: [time]}, "sayfa": {stem: [time]}} — sayfa: the notices the page showed without
+    the CEO (bin/dogrudan.py), which are no delivery to the CEO."""
+    out = {"is": {}, "gelen": {}, "grup": {}, "sayfa": {}}
+    sent = sent or {}
+    for key, when in sent.items():
+        page = key.startswith(dogrudan.SAYFA)
+        if not page and dogrudan.SAYFA + key in sent:
+            continue
+        key = key[len(dogrudan.SAYFA):] if page else key
         if key.startswith("gelen-"):
             out["gelen"][key[6:]] = when
             continue
@@ -476,7 +483,7 @@ def bildirim_dizini(sent):
         cuts = [len(rest)] + [i for i in range(len(rest) - 1, 0, -1) if rest[i] == "-"]
         for i in cuts:  # every split "<stem><rest>" whose rest has this kind's shape
             if NOTICE_REST[kind].fullmatch(rest[i:]):
-                out["is"].setdefault(rest[:i], []).append(when)
+                out["sayfa" if page else "is"].setdefault(rest[:i], []).append(when)
     return out
 
 
@@ -496,6 +503,12 @@ def bildirim_zamani(dizin, note, son_mesaj, grup, bitis):
     if timed:
         return timed[0]
     return "" if any(not w for w in found) else None
+
+
+def sayfa_zamani(dizin, note, bitis):
+    """When the page itself showed this job's outcome (at or after `bitis`), None when it did not."""
+    stem = note[:-3] if note.endswith(".md") else note
+    return min((w for w in dizin["sayfa"].get(stem, ()) if w and (not bitis or w >= bitis[:19])), default=None)
 
 
 def _dt(value):
@@ -523,12 +536,13 @@ def iletildi_zamani(bildirim, turlar):
     return "simdi", ""
 
 
-def is_yolu(task, ek=None, bildirim=None, turlar=(), izin=False, dil_kodu="tr"):
+def is_yolu(task, ek=None, bildirim=None, turlar=(), izin=False, dil_kodu="tr", sayfa=None):
     """The job's progress line: [{adim, durum, zaman, not}] in YOL_ADIMLARI order. durum: tamam (with its stamp),
     simdi (the current step), bekliyor (still ahead), hata (stopped here; `not` = the reason word), atlandi (Kontrol
     yok), yok (will not happen), bilinmiyor (it happened or not, the records cannot tell). The current step's `not`
     says what it waits for: "cevap" (a question to the owner), "izin" (a permission prompt). ek: {mesaj_zamani (the last
     report's arrival), kontrol_var, durdurma (budget/call stop)}; bildirim: bildirim_zamani(); turlar: the CEO's turns.
+    sayfa: sayfa_zamani() — the page told the outcome, no CEO step.
     dil_kodu: the language of the reason words of `hata` (bin/dil.py; "cevap" / "izin" stay codes)."""
     ek = ek or {}
     s = names.canon(S, task.get("status", ""))  # any spelling of the status (names.STATUS)
@@ -586,6 +600,10 @@ def is_yolu(task, ek=None, bildirim=None, turlar=(), izin=False, dil_kodu="tr"):
                     put(a, "yok")
     if not final:
         return [steps[a] for a in YOL_ADIMLARI]
+    if sayfa:
+        put("ceo", "yok")
+        put("iletildi", "tamam", sayfa)
+        return [steps[a] for a in YOL_ADIMLARI]
     if bildirim is None:
         # no outcome notice delivered: it waits in the queue or for its group report; a cancelled job has none
         if s in (S.CANCELLED, S.FAILED):
@@ -630,11 +648,12 @@ def yol_ekle(tasks, extras, sent=None, turlar=(), izinli=(), dil_kodu="tr"):
     izinli = set(izinli or ())
     for t in tasks:
         ek = extras.get(t["note"], {})
-        when = None
+        when = page = None
         if t["status"] in jobs.FINAL_STATUSES:
+            page = sayfa_zamani(dizin, t["note"], t.get("finished"))
             when = bildirim_zamani(dizin, t["note"], ek.get("son_mesaj"), ek.get("grup"), t.get("finished"))
         t["yol"] = is_yolu(t, ek, when, turlar, izin=bool(t.get("session")) and t["session"] in izinli,
-                           dil_kodu=dil_kodu)
+                           dil_kodu=dil_kodu, sayfa=page)
 
 
 def recent_tasks(vault_ofis, limit=MAX_TASKS, cfg=None, durum_dir=None, extras=None):

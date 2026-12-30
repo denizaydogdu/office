@@ -377,11 +377,11 @@ class ManagerAnswersTest(Office):
                                                 f"Soru: {TEKNIK_SORU}\n"
                                                 "Cevap: Var olan tarih yardımcısını kullan; yeni sınıf açma.\n"), msg)
         self.assertIn("Selin sonradan değiştirebilir", msg["metin"])
-        [notice] = self.ceo_queue()
+        [notice] = fakes.page_notices(self.durum)
         self.assertTrue(notice.startswith(
             f"{names.PREFIXES.SYSTEM}blog sorusunu Yazılım Müdürü cevapladı: Tarih biçimi ({jobs.stem(name)}). "
             f"Karar notu: [[{note[:-3]}]]."), notice)
-        self.assertIn("isterse karttan kendi cevabını yazar", notice)
+        self.assertIn("İstersen karttan kendi cevabını yaz", notice)
         self.assertIn("> Var olan tarih yardımcısını kullan", notice)
         self.assertEqual(mudur.load(self.durum, msg_id)["durum"], names.MANAGER_STATUS.ANSWERED)
         # its cost is the job's: on the record, counted by the meter like on_harcama_usd
@@ -417,7 +417,7 @@ class ManagerAnswersTest(Office):
         self.ask("Bu testte mock mu kullanayım, fixture mı?")
         self.po.mudur.run_pending()
         self.assertIn("QA Müdürü", self.mudur_fake.calls()[0]["args"][-1])
-        self.assertIn("sorusunu QA Müdürü cevapladı", self.ceo_queue()[0])
+        self.assertIn("sorusunu QA Müdürü cevapladı", fakes.page_notices(self.durum)[0])
 
     def test_a_owner_question_takes_the_normal_path_at_once(self):
         self.running_job()
@@ -583,7 +583,7 @@ class FallbackTest(Office):
         fresh.run_pending()
         self.assertEqual(len(self.mudur_fake.calls()), 1, "never a second paid call")
         self.assertEqual(mudur.load(self.durum, msg_id)["durum"], names.MANAGER_STATUS.ANSWERED)
-        [notice] = self.ceo_queue()
+        [notice] = fakes.page_notices(self.durum)
         self.assertIn("cevapladı", notice)
 
     def test_a_failed_notice_during_recovery_is_retried_again(self):
@@ -611,7 +611,7 @@ class FallbackTest(Office):
         fresh.run_pending()
         self.assertEqual(len(self.mudur_fake.calls()), 1)
         self.assertEqual(mudur.load(self.durum, msg_id)["durum"], names.MANAGER_STATUS.ANSWERED)
-        self.assertIn("cevapladı", self.ceo_queue()[0])
+        self.assertIn("cevapladı", fakes.page_notices(self.durum)[0])
 
     def test_queued_records_are_picked_up_after_a_restart(self):
         self.running_job()
@@ -621,7 +621,7 @@ class FallbackTest(Office):
         fresh.scan()
         fresh.run_pending()
         self.assertEqual(len(self.mudur_fake.calls()), 1)
-        self.assertIn("cevapladı", self.ceo_queue()[0])
+        self.assertIn("cevapladı", fakes.page_notices(self.durum)[0])
 
 
 class SwitchOffTest(Office):
@@ -654,7 +654,7 @@ class SwitchOffTest(Office):
         self.ask()
         self.assertEqual(self.ceo_queue(), [])
         self.po.mudur.run_pending()
-        self.assertIn("cevapladı", self.ceo_queue()[0])
+        self.assertIn("cevapladı", fakes.page_notices(self.durum)[0])
 
 
 class OverrideTest(Office):

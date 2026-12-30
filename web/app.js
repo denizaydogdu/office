@@ -2395,6 +2395,7 @@ function noticeCard(m) {
   const c = bildirimKarti(m.text);
   const key = chatKey(m);
   const card = h('div', `msg relay notice ${c.tone} notice-${c.tur}`);
+  card.dataset.anahtar = key; // a toast's click scrolls here (ceoMesajinaGit)
   const head = h('div', 'relay-head');
   const badge = h('span', `relay-badge ${c.tone}`);
   badge.append(h('span', 'notice-icon', c.ikon), document.createTextNode(` ${c.etiket}`));

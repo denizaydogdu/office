@@ -688,12 +688,19 @@ export function mudurKarti(d) {
 
 // --- "CEO yazdı" toasts and the unread badge (the owner, 2026-11-14: a CEO reply went unnoticed while the chat was closed) ---
 // `fresh` = the chat lines that are new since the last /api/chat snapshot (never the ones that existed at load: the
-// caller passes none before the chat is seeded). Only the CEO's own replies count (not the owner's, notices, relays).
+// caller passes none before the chat is seeded). The CEO's own replies count, and the notices no reply follows.
 export const ceoSatiri = (m) => !!m && typeof m === 'object' && m.role === 'ceo' && String(m.text || '').trim() !== '';
+// A notice the server showed here instead of sending it to the CEO (bin/dogrudan.py): no CEO reply follows it, so it
+// gets the toast and counts as unread itself.
+export const dogrudanSatiri = (m) => !!m && typeof m === 'object' && m.dogrudan === true && m.kind === 'notice' && String(m.text || '').trim() !== '';
 // The toast items for the new CEO lines: {anahtar, tur: 'ceo', ikon, metin: "CEO yazdı: <first ~80 chars>", mesaj: key}.
 export function ceoToastlari(fresh, anahtarOf) {
-  return (Array.isArray(fresh) ? fresh : []).filter(ceoSatiri).map((m) => {
+  return (Array.isArray(fresh) ? fresh : []).filter((m) => ceoSatiri(m) || dogrudanSatiri(m)).map((m) => {
     const key = typeof anahtarOf === 'function' ? anahtarOf(m) : `${m.time}|${m.role}`;
+    if (dogrudanSatiri(m)) {
+      const k = bildirimKarti(m.text);
+      return { anahtar: `ceo:${key}`, tur: 'ceo', ikon: k.ikon, metin: T('Ofis: {metin}', { metin: toastKisa(k.baslik) }), mesaj: key };
+    }
     return { anahtar: `ceo:${key}`, tur: 'ceo', ikon: '💬', metin: T('CEO yazdı: {metin}', { metin: toastKisa(m.text) }), mesaj: key };
   });
 }

@@ -1927,7 +1927,7 @@ class QuotaResumeTest(unittest.TestCase):
         [msg] = self.resumes_queued()
         self.assertEqual(msg["oturum"], SESSION)
         self.assertEqual(msg["metin"], f"{ofis.DEVAM_HEAD} {jobs.stem(self.name)}\nKota döndü, kaldığın yerden devam et.")
-        [notice] = self.notices("kota döndüğü için")
+        [notice] = [q for q in fakes.page_notices(self.durum) if "kota döndüğü için" in q]
         self.assertIn(f"{jobs.stem(self.name)} kota döndüğü için kaldığı yerden devam ediyor", notice)
         rec = records.load(self.durum, self.name)[names.RECORD_KEYS.QUOTA_RESUME]
         self.assertEqual((rec[names.RECORD_KEYS.QUOTA_RESUME.COUNT], len(rec[names.RECORD_KEYS.QUOTA_RESUME.TIMES])), (1, 1))
@@ -2431,7 +2431,7 @@ class ArGeReportTest(PostOfficeTest):
         self.writer()
         self.assertFalse(os.path.exists(self.note_path()))
         self.assertEqual(self.arge_notices(), [])
-        self.assertTrue(self.ceo_queue())  # the stuck / escalation notice still comes
+        self.assertTrue(self.ceo_queue() + fakes.page_notices(self.durum))  # the stuck / escalation notice still comes
 
     def flaky_save(self):
         import arge
@@ -2535,7 +2535,7 @@ class ArGeReportTest(PostOfficeTest):
         g.kontrol()
         self.assertEqual(len(added), 1)
         self.assertEqual(records.load(self.durum, name)["end_of_day"], "2026-11-10")
-        self.assertEqual(len([t for t in self.ceo_queue() if "Gün sonu değerlendirmesi hazır" in t]), 1)
+        self.assertEqual(len([t for t in fakes.page_notices(self.durum) if "Gün sonu değerlendirmesi hazır" in t]), 1)
         self.report("bitti", "## Kök nedenler\n- x\n## Kod düzeltmeleri\nÖNERİ-KOD: blog | düzelt\n"
                              "## Kural önerileri\nyok", session=ARGE_SESSION, cwd=self.arge)
         self.po.process_inbox()

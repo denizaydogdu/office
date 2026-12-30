@@ -756,8 +756,9 @@ def diger_bildirimleri(kod):
 
 
 # sha256 of every Turkish notice of diger_bildirimleri, taken from the code before these notices followed the language
-# (2026-12-17): a Turkish office's notices must stay byte for byte what they were.
-DIGER_TR = "21c48ffc85c515f5a828e22552071436e8c4fc63d455af8201099670ac5f0093"
+# (2026-12-17): a Turkish office's notices must stay byte for byte what they were. Taken again on 2026-12-30:
+# the notices that go straight to the page (bin/dogrudan.py) lost the sentences written for the CEO.
+DIGER_TR = "a3b3ba4c052e152e04e5e506d7b8114dbdb96742a96ca969c837b5a1d4f7b4c9"
 
 
 class DigerBildirimlerTest(unittest.TestCase):

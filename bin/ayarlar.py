@@ -1209,20 +1209,13 @@ def bildirim(sonuc, cfg=None):
     if not what:
         return None
     ad = sonuc.get("ad")
-    e = sahip.dilde("e", cfg)
     text = names.PREFIXES.SYSTEM + dil.t(what, cfg, ad=ad)
     if sonuc["islem"] == "proje-sil":
-        return text + " " + dil.t("Bu projeye artık iş eklenemez; Obsidian'daki notları olduğu gibi duruyor. {sahip_e} "
-                                  "tek satırla söyle.", cfg, sahip_e=e)
+        return text + " " + dil.t("Bu projeye artık iş eklenemez; Obsidian'daki notları olduğu gibi duruyor.", cfg)
     if sonuc.get("ucretsiz_denetci_kaldirildi"):
         text += " " + dil.t("Klasörü değiştiği için bu projede ücretsiz dış denetçiler kapatıldı; yeniden açmak "
                             "{sahip_in} kararı.", cfg, sahip_in=sahip.dilde("in", cfg))
-    vault = (cfg or {}).get(C.VAULT_FOLDER)
-    folder = os.path.basename(os.path.normpath(vault.strip())) if isinstance(vault, str) and vault.strip() else ""
-    folder = folder or names.VAULT_FOLDER  # the office folder's real name (addendum: never a hard-coded OFIS)
-    return text + " " + dil.t("Bu projeye iş eklemeden önce {dosya}'daki kaydını ve {not_} notunu oku. {sahip_e} tek "
-                              "satırla söyle.", cfg, dosya=names.CONFIG_FILE,
-                              not_=f"{folder}/{names.VAULT_DIRS.PROJECTS}/{ad}.md", sahip_e=e)
+    return text
 
 
 # --- the live refresh ---

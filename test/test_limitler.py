@@ -197,6 +197,15 @@ class WarningTest(Base):
         self.assertEqual(self.make().kontrol(), [])
         self.assertEqual(self.ceo.sent, [])
 
+    def test_on_the_api_credit_the_warning_suggests_no_holding(self):
+        p = {"yuzde": 81}
+        api = names.canon_config({"api_credit": {"enabled": True, "default": "api"}, "language": "en"})
+        off = names.canon_config({"api_credit": {"enabled": False, "default": "api"}, "language": "en"})
+        text = limitler.bildirim("Haftalık", 80, p, NOW, None, api)
+        self.assertIn("run on the API credit", text)
+        self.assertNotIn("heavy work", text)
+        self.assertIn("heavy work", limitler.bildirim("Haftalık", 80, p, NOW, None, off))
+
     def test_once_per_window_and_threshold(self):
         self.write(self.sample(hafta=81, bes=10))
         self.assertEqual(self.make().kontrol(), [("haftalik", 80)])
@@ -204,7 +213,7 @@ class WarningTest(Base):
         self.assertEqual(text.splitlines()[1],
                          "Haftalık kullanım sınırının %80'i doldu (şu an %81); çarşamba 22:00'de sıfırlanır.")
         self.assertTrue(text.startswith(names.PREFIXES.SYSTEM))
-        self.assertIn("hiçbir işi kendin durdurma", text)
+        self.assertIn("Hiçbir iş durdurulmadı.", text)
         self.assertEqual(key, f"limit-haftalik-{int(ts(18, 22))}-80")
         # the next passes, a restart (a new object), a few seconds of jitter in resets_at: nothing again
         self.make().kontrol()

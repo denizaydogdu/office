@@ -99,7 +99,8 @@ The proposed filters and shared-use assessment start from the current single-own
   manager's new decision (a `mudur_kararlari` card that turns `cevapladi`). `toastYigini` keeps at most 3, newest first,
   one per event; each closes after ~6 s, with × or Esc (Esc closes all). A click opens the job's card, or for a
   decision its answer card in the Komuta masası. Text only; no sound, no browser notification prompt.
-- **"CEO yazdı" toast and unread badge** (owner decision 2026-11-14): a NEW CEO chat line (role `ceo`, from `applyChat`'s
+- **"CEO yazdı" toast and unread badge** (owner decision 2026-11-14; a notice with `dogrudan: true` gets both too, as "Ofis: <card
+  title>", because no CEO reply follows it): a NEW CEO chat line (role `ceo`, from `applyChat`'s
   `fresh`; never the lines that existed at load, never the owner's, notices or relays) that arrives while neither the
   drawer nor the Komuta masası is open, or the tab is hidden, gives a toast "CEO yazdı: <first ~80 chars>" in the same
   stack (`ceoToastlari`; max 3, ~6 s, ×, Esc; a click opens the Komuta masası on the chat tab scrolled to that line,
@@ -421,7 +422,9 @@ The owner still decides whether to approve the change.
   after `finished` of the job's outcome notice — `kontrol-|yukseltme-|butce-|cagri-|baslatma-<stem>…`, `gelen-<its last
   message id>` or its group's `rapor-<grup>-v<n>`; sana iletildi = the CEO's reply (`cevap_zaman`, `bin/adimlar.py`
   turns of the current and the last rotated transcripts' tails) in the first turn that began within 30 s before
-  the delivery or later and did not end before it. Tied by time only: a delivery older than the turns read, or a
+  the delivery or later and did not end before it. A `yukseltme-` notice goes to the page without the CEO
+  (`bin/dogrudan.py`; a second line `sayfa-<key>` in the sent log): CEO'ya ulaştı is then `yok` and sana iletildi has
+  the notice's time. Tied by time only: a delivery older than the turns read, or a
   sent-log line written before times were kept, gives `bilinmiyor` — never an invented step.
 
 ## Notice cards and Obsidian links (the owner, 2026-11-13)

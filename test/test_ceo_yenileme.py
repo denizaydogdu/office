@@ -633,7 +633,7 @@ class PageAcrossRotationTest(Base):
         class Office:
             pass
         office = Office()
-        office.ceo, office.projects_dir = self.ctl, self.projects
+        office.ceo, office.projects_dir, office.durum_dir = self.ctl, self.projects, self.durum
         office.transcripts = transcript.TranscriptCache(self.projects)
         hub = server.Hub(office, self.root)
         key, chat = hub._chat(NEW)

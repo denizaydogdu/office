@@ -751,8 +751,8 @@ records as the page's model rows; an account-wide limit covers every family) —
 of office.json `quota_fallback` (defaults in `bin/dispatcher.py`: haiku→sonnet, sonnet→opus, opus→sonnet, fable→opus). The
 record gets `model` = the backup, `quota_fallback: {primary, backup}` and `model_source: quota`; the note `model` and
 `quota_fallback: "<primary> → <backup>"`; a start that is then refused (the job stays queued) puts them back. Such a job never
-counts as model-selection evidence and frees its pilot slot (like an explicit `--model`). You get one notice per model
-and quota period: "<Unvan> kotada; yeni işler <Yedek unvan> ile başlıyor, <saat>'te dönüyor" — tell the owner in one line.
+counts as model-selection evidence and frees its pilot slot (like an explicit `--model`). The page shows one notice per model
+and quota period: "<Unvan> kotada; yeni işler <Yedek unvan> ile başlıyor, <saat>'te dönüyor" (`bin/dogrudan.py`, no CEO turn).
 When the backup is on quota too, the job stays queued with `quota_wait` (the page: "kota nedeniyle bekliyor: …") and
 starts by itself, on its own model, once the quota is over. `office.py start` is not affected.
 **Running jobs are never moved to another model.** The session ends its turn on the usage-limit error without a
@@ -762,8 +762,8 @@ on concrete evidence: the idle session's own transcript ends with a usage-limit 
 rows; `model_durum.session_quota_end`) with a reset time, the reset was more than 2 minutes ago, and the job's model is
 not on quota now. It queues ONE `[Office · resume] <job>` / "Kota döndü, kaldığın yerden devam et." through the answer
 path (delivered only to an idle session, stop + resume with the job's model, effort, permission mode and contract);
-budget and call limits apply (a job over them is never resumed). You get one notice "<iş> kota döndüğü için kaldığı
-yerden devam ediyor": tell the owner in one line. Once per quota event (keyed by the usage-limit record's uuid, else its
+budget and call limits apply (a job over them is never resumed). The page shows one notice "<iş> kota döndüğü için kaldığı
+yerden devam ediyor" (no CEO turn). Once per quota event (keyed by the usage-limit record's uuid, else its
 time), at most twice per job; at the third quota event you get "<iş> üçüncü kez kotaya takıldı; devam etsin mi?": ask
 the owner, and only on his yes run `office.py resume <job>` — it accepts a `running` job only while that ask is open
 (`quota_resume.asked` on the server record; it closes when the session went on meanwhile or after any other `resume`), every other refusal stays; such a resume is no rework (no `resume_count`, no correction row). Never for `awaiting-decision`, `checking` or a
@@ -779,8 +779,8 @@ taken from the server's trusted copy (never from the note), a `### Previous atte
 (introduced as data, not instructions), `escalated_from` = the old job, `escalation_count` + 1, the same `group`,
 and the **original job's budget** (`budget_usd`, not the default); the dispatcher starts it. The old job becomes
 `stuck` with a link to the new one (`escalated_to`; `resume` on it is refused — the work goes on as the new job);
-queued jobs that depended on it now depend on the new one. You get one notice ("bir üst katmana taşındı"): tell the owner
-in one plain sentence. No escalation — the job is `stuck` and the notice asks you to ask the owner — at the top of the
+queued jobs that depended on it now depend on the new one. The page shows one notice ("bir üst katmana
+taşındı"), no CEO turn. No escalation — the job is `stuck` and the notice asks you to ask the owner — at the top of the
 ladder, after `max_escalations` (default 2) escalations, for a tier not on the ladder (`review`), for a job that ran
 in a worktree (its changes stay in that copy; the notice names it), when the trusted brief is missing, and when the
 whole ladder's recorded spending so far + the new job's budget would exceed **2 × the original approved budget**

@@ -552,10 +552,10 @@ def cevap_bildirimi(project, title, decision, what, metin, cevap, cfg=None):
     """The notice of a manager's answer: "<proje> sorusunu <Unvan> cevapladı: <what>. Karar notu: [[note]]. …"."""
     stem = decision[:-3] if decision.endswith(".md") else decision
     return (transcript.SYSTEM_PREFIX + dil.t(
-        "{proje} sorusunu {unvan} cevapladı: {what}. Karar notu: [[{stem}]]. Cevap oturuma iletildi, iş sürüyor. "
-        "{sahip_e} tek satırla kimin neyi cevapladığını söyle; isterse karttan kendi cevabını yazar, o geçerli "
-        "olur.\nSoru:\n{soru}\nMüdürün cevabı:\n{cevap_metni}",
-        cfg, proje=project, unvan=title, what=what, stem=stem, sahip_e=sahip.e(cfg),
+        "{proje} sorusunu {unvan} cevapladı: {what}. Karar notu: [[{stem}]]. Cevap oturuma iletildi, iş "
+        "sürüyor. İstersen karttan kendi cevabını yaz, o geçerli olur.\nSoru:\n{soru}\nMüdürün cevabı:\n"
+        "{cevap_metni}",
+        cfg, proje=project, unvan=title, what=what, stem=stem,
         soru=quote(metin, 600), cevap_metni=quote(cevap, 900)))
 
 

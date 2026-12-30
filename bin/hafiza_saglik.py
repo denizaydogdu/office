@@ -483,8 +483,7 @@ def bildirim(gun, problems, yeni, cfg=None):
     return (names.PREFIXES.SYSTEM + dil.t("Hafıza sağlık kontrolü: {n} sorun ({yeni} yeni) · [[{not_}]]", cfg,
                                           n=len(problems), yeni=yeni, not_=not_adi(gun)) + "\n"
             f"- {', '.join(parts)}\n- "
-            + dil.t("Hiçbir not değiştirilmedi. {sahip_e} tek satırla söyle; notları kendin düzeltme, düzeltme ancak "
-                    "{sahip_in} sözüyle iş olur.", cfg, sahip_e=sahip.dilde("e", cfg), sahip_in=sahip.dilde("in", cfg)))
+            + dil.t("Hiçbir not değiştirilmedi. Düzeltilmesini istersen CEO'ya yaz.", cfg))
 
 
 def rapor_metni(cfg, now=None):

@@ -199,9 +199,8 @@ EN = {
         "{proje} job: {stem} hit its quota a third time; should it go on? {what}: it was resumed twice on its own "
         "after the quota returned and stopped on the quota again. Ask {sahip_e}; only with their word "
         "`office.py resume {stem}`.",
-    "{proje} işi: {stem} kota döndüğü için kaldığı yerden devam ediyor ({what}). {sahip_e} tek satırla söyle.":
-        "{proje} job: {stem} is resuming where it left off because the quota returned ({what}). "
-        "Tell {sahip_e} in one line.",
+    "{proje} işi: {stem} kota döndüğü için kaldığı yerden devam ediyor ({what}).":
+        "{proje} job: {stem} is resuming where it left off because the quota returned ({what}).",
     "{proje} işi izin onayı bekliyor: {baslik} ({stem}). Oturum {dk} dakikadır bir izin sorusunda duruyor; arka "
     "planda onu onaylayacak kimse yok, iş kendiliğinden ilerlemez. Ofis onu durdurmaz: {sahip_e} sade bir dille "
     "söyle ve ne yapılacağını sor (oturuma kendisi bakabilir ya da iş iptal edilip yeniden açılabilir); iptal ancak "
@@ -228,13 +227,13 @@ EN = {
         "the external coder did this job and the changes in the folder are its own. A new Claude session would run "
         "that code with full rights, so it was not escalated automatically",
     "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); iş sahibin "
-    "onayıyla Claude oturumuna geçti. {sahip_e} tek satırla söyle.":
-        "{proje} job goes on with Claude: {baslik} ({stem}). {unvan} could not start or stopped ({neden}); with "
-        "the owner's yes the job went to a Claude session. Tell {sahip_e} in one line.",
+    "onayıyla Claude oturumuna geçti.":
+        "{proje} job goes on with Claude: {baslik} ({stem}). {unvan} could not start or stopped ({neden}); "
+        "with the owner's yes the job went to a Claude session.",
     "{proje} işi abonelikle sürüyor: {baslik} ({stem}). API kredisi yetmedi ya da kullanılamadı ({neden}); iş "
-    "beklemeden abonelikle çalışan oturuma geçti. {sahip_e} tek satırla söyle.":
-        "{proje} job goes on on the subscription: {baslik} ({stem}). The API credit was not enough or could not be "
-        "used ({neden}); the job did not wait and went to a subscription session. Tell {sahip_e} in one line.",
+    "beklemeden abonelikle çalışan oturuma geçti.":
+        "{proje} job goes on on the subscription: {baslik} ({stem}). The API credit was not enough or could "
+        "not be used ({neden}); the job did not wait and went to a subscription session.",
     "{proje} işi izin onayı istedi: {baslik} ({stem}). API kredisiyle çalışan oturum bir araç için izin istedi "
     "({arac}); başında kimse olmadığından ofis reddetti ve oturuma bunu soru olarak bildirmesini söyledi. Soru "
     "gelirse {sahip_e} sor; iptal ancak onun kararıyla.":
@@ -261,12 +260,12 @@ EN = {
     "{proje} işi bitti: {what}. Kontrol geçti (deneme {n}; kanıt iş notunda). Özet:\n{rapor}":
         "{proje} job finished: {what}. The Check passed (attempt {n}; the evidence is on the job's note). "
         "Summary:\n{rapor}",
-    "{proje} işi bir üst katmana taşındı: {what}. Kontrol {n}. denemede de geçmedi (çıkış kodu: {cikis}); iş {eski} "
-    "yerine {yeni_katman} katmanında, temiz bir oturumda yeniden açıldı: {yeni}. Sırası gelince kendiliğinden "
-    "başlar; {sahip_e} kısaca bildir. Çıktının sonu:\n{son}":
-        "{proje} job moved up a tier: {what}. The Check did not pass on attempt {n} either (exit code: {cikis}); "
-        "the job was reopened in the {yeni_katman} tier instead of {eski}, in a clean session: {yeni}. It starts by "
-        "itself when its turn comes; tell {sahip_e} briefly. End of the output:\n{son}",
+    "{proje} işi bir üst katmana taşındı: {what}. Kontrol {n}. denemede de geçmedi (çıkış kodu: {cikis}); iş "
+    "{eski} yerine {yeni_katman} katmanında, temiz bir oturumda yeniden açıldı: {yeni}. Sırası gelince "
+    "kendiliğinden başlar. Çıktının sonu:\n{son}":
+        "{proje} job moved up a tier: {what}. The Check did not pass on attempt {n} either (exit code: "
+        "{cikis}); the job was reopened in the {yeni_katman} tier instead of {eski}, in a clean session: "
+        "{yeni}. It starts by itself when its turn comes. End of the output:\n{son}",
     "{proje} işi takıldı: {what}. Kontrol {n}. denemede de geçmedi (çıkış kodu: {cikis}); iş durduruldu{why}. "
     "{sahip_e} sor: nasıl devam edilsin? Çıktının sonu:\n{son}":
         "{proje} job stuck: {what}. The Check did not pass on attempt {n} either (exit code: {cikis}); the job was "
@@ -308,11 +307,10 @@ EN = {
         "{proje} is asking (decision: {karar}): {what}. The decision note was written{middle}; ask {sahip_e} and pass "
         "the answer with `{cevapla}`. Question:\n{quote_metin}",
     "{proje} sorusunu {unvan} cevapladı: {what}. Karar notu: [[{stem}]]. Cevap oturuma iletildi, iş sürüyor. "
-    "{sahip_e} tek satırla kimin neyi cevapladığını söyle; isterse karttan kendi cevabını yazar, o geçerli "
-    "olur.\nSoru:\n{soru}\nMüdürün cevabı:\n{cevap_metni}":
-        "{proje}'s question was answered by {unvan}: {what}. Decision note: [[{stem}]]. The answer was delivered to "
-        "the session and the job goes on. Tell {sahip_e} in one line who answered what; they can write their own "
-        "answer from the card, and that one counts.\nQuestion:\n{soru}\nThe manager's answer:\n{cevap_metni}",
+    "İstersen karttan kendi cevabını yaz, o geçerli olur.\nSoru:\n{soru}\nMüdürün cevabı:\n{cevap_metni}":
+        "{proje}'s question was answered by {unvan}: {what}. Decision note: [[{stem}]]. The answer was "
+        "delivered to the session and the job goes on. You can write your own answer on the card, and that one "
+        "counts.\nQuestion:\n{soru}\nThe manager's answer:\n{cevap_metni}",
     "{unvan} baktı ve bu soruyu {sahip_e} bıraktı": "{unvan} looked at it and left this question to {sahip_e}",
     "{unvan} cevap veremedi ({neden}), soru {sahip_in}":
         "{unvan} could not answer ({neden}); the question goes to {sahip_in}",
@@ -335,11 +333,13 @@ EN = {
         "{n} approval cards are waiting (limit {sinir}, office.json max_pending_approvals): the dispatcher is not "
         "starting new code jobs or new workflows; reading and research jobs go on. Tell {sahip_e} in one line: once "
         "the cards are answered, code jobs start by themselves.",
-    "{unvan} kotada; yeni işler {yedek} ile başlıyor, {saat} dönüyor. {sahip_e} tek satırla söyle. Çalışan işler "
-    "başka modele geçmez; kotaya takılan bir iş kota bitince kendiliğinden sürmez (sayfada sessiz görünür).":
-        "{unvan} is on quota; new jobs start with {yedek}, returning {saat}. Tell {sahip_e} in one line. Running jobs "
-        "do not move to another model; a job stopped on its quota does not resume by itself when the quota ends "
-        "(it shows as silent on the page).",
+    "{unvan} kotada; yeni işler {yedek} ile başlıyor, {saat} dönüyor. Çalışan işler başka modele geçmez; "
+    "kotaya takılan bir iş kota dönünce en çok iki kez kendiliğinden devam eder, sonra sana sorulur.":
+        "{unvan} is on quota; new jobs start with {yedek}, returning {saat}. Running jobs do not move to "
+        "another model; a job stopped on its quota resumes by itself when the quota returns, at most twice; after "
+        "that you are asked.",
+    "Ofisin işleri API kredisiyle çalıştığı için bu sınır onları bekletmez.":
+        "The office's jobs run on the API credit, so this limit does not hold them back.",
     "{proje} işinin başlatılması doğrulanamadı: {what}. claude zamanında yanıt vermedi; oturum çalışıyor olabilir "
     "(`claude agents`). İşi yeniden başlatma; {sahip_e} bildir.":
         "{proje} job's start could not be confirmed: {what}. claude did not answer in time; the session may be "
@@ -810,10 +810,9 @@ EN = {
     "çalışan işler sürüyor. {sahip_e} tek satırla söyle: karar kartı bekliyor.":
         "The {donem} API credit limit is full ({kullanilan} / {sinir}, real money). New API credit jobs wait in the queue; "
         "running jobs go on. Tell {sahip_e} in one line: a decision card is waiting.",
-    "API kredisinin {donem} sınırının %80'i geçildi ({kullanilan} / {sinir}, gerçek para). {sahip_e} tek satırla söyle; "
-    "bir şey durdurulmadı.":
-        "80% of the {donem} API credit limit is used ({kullanilan} / {sinir}, real money). Tell {sahip_e} in one line; "
-        "nothing was stopped.",
+    "API kredisinin {donem} sınırının %80'i geçildi ({kullanilan} / {sinir}, gerçek para). Bir şey "
+    "durdurulmadı.":
+        "80% of the {donem} API credit limit is used ({kullanilan} / {sinir}, real money). Nothing was stopped.",
     "- {donem}: {kullanilan} / {sinir}": "- {donem}: {kullanilan} / {sinir}",
     "API kredisi (gerçek para) sınırı doldu:": "The API credit (real money) limit is full:",
     "Yeni kredi işleri sırada bekliyor. Çalışan işler ve CEO sürüyor. Ne yapalım?":
@@ -912,7 +911,6 @@ EN = {
     "- Kötü giden: {n}; değerlendirme işi eklenemedi ({hata}), sunucu yeniden deniyor.":
         "- Went wrong: {n}; the review job could not be added ({hata}), the server is trying again.",
     "- Atlanan gün: {gunler}": "- Skipped day: {gunler}",
-    "{sahip_e} bir iki cümleyle söyle.": "Tell {sahip_e} in a sentence or two.",
     "Gün sonu önerileri eklendi: [[{not_}]] — değerlendirme işi [[{is_}]] bitti.":
         "End-of-day suggestions added: [[{not_}]] — review job [[{is_}]] finished.",
     "- Kod düzeltmesi: {kod} · CLAUDE.md satırı: {claude} · REVIEW.md satırı: {review}":
@@ -990,10 +988,8 @@ EN = {
     "Eskimiş kayıtlar": "Stale records",
     "Çelişkiler": "Contradictions",
     "Biçim sorunları": "Format problems",
-    "Hiçbir not değiştirilmedi. {sahip_e} tek satırla söyle; notları kendin düzeltme, düzeltme ancak {sahip_in} "
-    "sözüyle iş olur.":
-        "No note was changed. Tell {sahip_e} in one line; do not fix the notes yourself, a fix becomes a job only "
-        "on {sahip_in} word.",
+    "Hiçbir not değiştirilmedi. Düzeltilmesini istersen CEO'ya yaz.":
+        "No note was changed. Write to the CEO if you want them fixed.",
 
     # bin/zamanla.py — the schedules' notices (and the run results they name)
     "{proje} zamanlanmış işi duraklatıldı: {baslik} ({ad}). Art arda {n} koşu başarısız oldu (son koşu: [[{kosu}]] "
@@ -1023,8 +1019,8 @@ EN = {
         "{sahip_in} announcement reached 0 sessions (no job was running then)",
     "Süresi boyunca yeni başlayan işlerin sözleşmesine de eklenir.":
         "Until it ends it is also added to the contract of every job that starts.",
-    "{head}. Not: [[{not_}]].{tail} {sahip_e} tek satırla söyle; başka bir şey yapman gerekmez. Duyuru:":
-        "{head}. Note: [[{not_}]].{tail} Tell {sahip_e} in one line; nothing else is needed. Announcement:",
+    "{head}. Not: [[{not_}]].{tail} Duyuru:":
+        "{head}. Note: [[{not_}]].{tail} Announcement:",
 
     # bin/rapor.py — a group report
     "{proje} grubu bitti: {baslik} ({grup}).{again} {n} iş: {sayilar}. Toplam kullanım {token}{kullanim}; "
@@ -1068,15 +1064,12 @@ EN = {
     "{etiket} kullanım sınırının {yuzde} doldu{simdi}{zaman}.": "{etiket} usage limit is {yuzde} full{simdi}{zaman}.",
     " (şu an %{yuzde})": " (now {yuzde}%)",
     "; {zaman} sıfırlanır": "; it resets {zaman}",
-    "{sahip_e} tek satırla söyle. Ağır işleri (Kıdemli, Fable) sıfırlanmaya kadar bekletmeyi yalnızca öneri olarak "
-    "söyleyebilirsin; hiçbir işi kendin durdurma ya da bekletme.":
-        "Tell {sahip_e} in one line. You may suggest holding heavy work (Senior, Fable) until the reset, only as a "
-        "suggestion; never stop or hold any job yourself.",
+    "Hiçbir iş durdurulmadı. Ağır işleri (Kıdemli, Fable) sıfırlanmaya kadar bekletmek istersen CEO'ya yaz.":
+        "No job was stopped. Write to the CEO if you want heavy work (Senior, Fable) held until the reset.",
 
     # bin/sistem.py — the server room's domain notices
-    "Sunucu odası ({proje}): {durum}. {sahip_e} tek satırla söyle; ofis hiçbir şeyi değiştirmez, karar {sahip_in}.":
-        "Server room ({proje}): {durum}. Tell {sahip_e} in one line; the office changes nothing, it is {sahip_in} "
-        "decision.",
+    "Sunucu odası ({proje}): {durum}. Ofis hiçbir şeyi değiştirmedi.":
+        "Server room ({proje}): {durum}. The office changed nothing.",
     "{domain} açılmıyor ({detay})": "{domain} does not open ({detay})",
     "{domain} açılmıyor": "{domain} does not open",
     "{domain} sertifikası {n} gün içinde bitiyor": ("{domain} certificate expires within {n} day",
@@ -1088,15 +1081,11 @@ EN = {
     "Ayarlar sayfasından proje eklendi: {ad}.": "Project added on the Settings page: {ad}.",
     "Ayarlar sayfasından proje güncellendi: {ad}.": "Project updated on the Settings page: {ad}.",
     "Ayarlar sayfasından proje silindi: {ad}.": "Project removed on the Settings page: {ad}.",
-    "Bu projeye artık iş eklenemez; Obsidian'daki notları olduğu gibi duruyor. {sahip_e} tek satırla söyle.":
-        "No job can be added to this project any more; its notes in Obsidian stay as they are. Tell {sahip_e} in one "
-        "line.",
+    "Bu projeye artık iş eklenemez; Obsidian'daki notları olduğu gibi duruyor.":
+        "No job can be added to this project any more; its notes in Obsidian stay as they are.",
     "Klasörü değiştiği için bu projede ücretsiz dış denetçiler kapatıldı; yeniden açmak {sahip_in} kararı.":
         "Its folder changed, so the free outside reviewers were switched off for this project; turning them on again "
         "is {sahip_in} decision.",
-    "Bu projeye iş eklemeden önce {dosya}'daki kaydını ve {not_} notunu oku. {sahip_e} tek satırla söyle.":
-        "Before adding a job for this project, read its entry in {dosya} and the {not_} note. Tell {sahip_e} in one "
-        "line.",
 
     # bin/kontrol.py — an escalated job's `### Previous attempt` (the new session reads it) and the exit text
     "Bu iş önce [[{is_}]] olarak `{katman}` katmanında denendi; Kontrol iki kez geçmedi. Bu temiz bir oturum: önceki "
@@ -1162,10 +1151,10 @@ EN = {
     "Paralel iş iptal edildi; parça başlamadan kapandı.": "Parallel job cancelled; the part closed before it started.",
     "{unvan} başlayamadı ({neden}); iş yeniden sıraya girdi, Claude'un kotasını bekliyor.":
         "{unvan} could not start ({neden}); the job is back in the queue and waits for Claude's quota.",
-    "{proje} işi yeniden sırada: {baslik} ({stem}). {unvan} başlayamadı ({neden}) ve klasöre bir şey yazmadı; iş Claude'un "
-    "kotasını bekliyor. {sahip_e} tek satırla söyle.":
-        "{proje} job is back in the queue: {baslik} ({stem}). {unvan} could not start ({neden}) and wrote nothing in the "
-        "folder; the job waits for Claude's quota. Tell {sahip_e} in one line.",
+    "{proje} işi yeniden sırada: {baslik} ({stem}). {unvan} başlayamadı ({neden}) ve klasöre bir şey yazmadı; "
+    "iş Claude'un kotasını bekliyor.":
+        "{proje} job is back in the queue: {baslik} ({stem}). {unvan} could not start ({neden}) and wrote "
+        "nothing in the folder; the job waits for Claude's quota.",
     "{unvan} başlayamadı: {neden}; iş Claude ({model}) ile başlatıldı.":
         "{unvan} could not start: {neden}; the job was started with Claude ({model}).",
     "neden bilinmiyor": "reason unknown",
@@ -2407,8 +2396,10 @@ EN = {
         "At most {sayi} names, each up to {uzunluk} characters.",
     "Her ad tek satır olmalı.":
         "Each name must be on one line.",
-    "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); bir şey yazmamıştı, Ayarlar'daki seçime göre ikinci seçenek devraldı. {sahip_e} tek satırla söyle.":
-        "{proje} job goes on with Claude: {baslik} ({stem}). {unvan} could not start or stopped ({neden}); it had written nothing, and the second choice took over as set on the Settings page. Tell {sahip_e} in one line.",
+    "{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); bir şey "
+    "yazmamıştı, Ayarlar'daki seçime göre ikinci seçenek devraldı.":
+        "{proje} job goes on with Claude: {baslik} ({stem}). {unvan} could not start or stopped ({neden}); it "
+        "had written nothing, and the second choice took over as set on the Settings page.",
     "{unvan} yazmaması gereken yerlere dosya bıraktı ya da onları değiştirdi: {liste}. Bunları ofisin dışındaki araçlar okur ya da çalıştırır; iş bu yüzden durduruldu. Bak, gereksizse sil.":
         "{unvan} left or changed files where it must not write: {liste}. Tools outside the office read or run them, so the job was stopped. Look at them and delete them if they are not needed.",
     "Codex'e giriş yapılmamış (Terminal'de: codex login)":

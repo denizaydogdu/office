@@ -1070,10 +1070,10 @@ class PostOffice:
             return
         stem = jobs.stem(note.name)
         self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
-            "{proje} işi abonelikle sürüyor: {baslik} ({stem}). API kredisi yetmedi ya da kullanılamadı ({neden}); "
-            "iş beklemeden abonelikle çalışan oturuma geçti. {sahip_e} tek satırla söyle.", self.cfg,
+            "{proje} işi abonelikle sürüyor: {baslik} ({stem}). API kredisi yetmedi ya da kullanılamadı "
+            "({neden}); iş beklemeden abonelikle çalışan oturuma geçti.", self.cfg,
             proje=note.meta.get(names.FM_KEYS.PROJECT, ""), baslik=note.meta.get(names.FM_KEYS.TITLE) or stem, stem=stem,
-            neden=rec.get(names.RECORD_KEYS.API_FALLBACK) or "?", sahip_e=sahip.e(self.cfg)), f"api-abonelik-{stem}")
+            neden=rec.get(names.RECORD_KEYS.API_FALLBACK) or "?"), f"api-abonelik-{stem}")
         records.add_notice(self.durum_dir, note.name, key)
 
     def _api_permission_notice(self, note, rec):
@@ -1197,10 +1197,10 @@ class PostOffice:
             return False
         stem = jobs.stem(note.name)
         self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
-            "{proje} işi yeniden sırada: {baslik} ({stem}). {unvan} başlayamadı ({neden}) ve klasöre bir şey yazmadı; iş "
-            "Claude'un kotasını bekliyor. {sahip_e} tek satırla söyle.", self.cfg,
+            "{proje} işi yeniden sırada: {baslik} ({stem}). {unvan} başlayamadı ({neden}) ve klasöre bir şey "
+            "yazmadı; iş Claude'un kotasını bekliyor.", self.cfg,
             proje=note.meta.get(F.PROJECT, ""), baslik=note.meta.get(F.TITLE) or stem, stem=stem, unvan=coder,
-            neden=reason, sahip_e=sahip.e(self.cfg)), f"dis-sira-{stem}")
+            neden=reason), f"dis-sira-{stem}")
         return True
 
     def _iki_dilde(self, template, **values):
@@ -1225,14 +1225,13 @@ class PostOffice:
         stem = jobs.stem(note.name)
         asked = str(note.meta.get(F.RESUME_COUNT) or "0") != "0"
         self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
-            dil.N_("{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); iş "
-                   "sahibin onayıyla Claude oturumuna geçti. {sahip_e} tek satırla söyle.") if asked else
-            dil.N_("{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu ({neden}); bir "
-                   "şey yazmamıştı, Ayarlar'daki seçime göre ikinci seçenek devraldı. {sahip_e} tek satırla söyle."),
+            dil.N_("{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu "
+                   "({neden}); iş sahibin onayıyla Claude oturumuna geçti.") if asked else
+            dil.N_("{proje} işi Claude ile sürüyor: {baslik} ({stem}). {unvan} başlayamadı ya da durdu "
+                   "({neden}); bir şey yazmamıştı, Ayarlar'daki seçime göre ikinci seçenek devraldı."),
             self.cfg,
             proje=note.meta.get(names.FM_KEYS.PROJECT, ""), baslik=note.meta.get(names.FM_KEYS.TITLE) or stem, stem=stem,
-            unvan=dis_kodlayici.unvan(rec.get(dis_kodlayici.KEY), self.cfg), neden=rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?",
-            sahip_e=sahip.e(self.cfg)), f"dis-claude-{stem}")
+            unvan=dis_kodlayici.unvan(rec.get(dis_kodlayici.KEY), self.cfg), neden=rec.get(names.RECORD_KEYS.EXTERNAL_FALLBACK) or "?"), f"dis-claude-{stem}")
         records.add_notice(self.durum_dir, note.name, key)
 
     def _dis_ask_owner(self, note, rec, worked):
@@ -1541,8 +1540,8 @@ class PostOffice:
         kd[QR.TIMES] = list(kd.get(QR.TIMES) or []) + [stamp]
         records.update(self.durum_dir, job.name, {records.QUOTA_RESUME: kd}, create=False)
         self.ceo.enqueue(SYSTEM_PREFIX + dil.t(
-            "{proje} işi: {stem} kota döndüğü için kaldığı yerden devam ediyor ({what}). {sahip_e} tek satırla söyle.",
-            self.cfg, proje=job.meta.get(names.FM_KEYS.PROJECT, ""), stem=stem, what=what, sahip_e=sahip.e(self.cfg)),
+            "{proje} işi: {stem} kota döndüğü için kaldığı yerden devam ediyor ({what}).",
+            self.cfg, proje=job.meta.get(names.FM_KEYS.PROJECT, ""), stem=stem, what=what),
             f"kota-devam-{stem}-{key[:40]}")
         self.log(f"{job.name}: the quota is back; resume queued ({kd[QR.COUNT]}/{QUOTA_RESUME_MAX})")
 

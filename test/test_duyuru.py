@@ -134,9 +134,9 @@ class Base(unittest.TestCase):
         return duyuru.create(self.cfg, self.durum, text, sure, now, kaynak="sayfa")
 
     def notices(self):
-        """The announcement notices for the CEO: still queued, or already delivered (started the CEO session)."""
-        sent = [c["args"][-1] for c in self.fake.calls() if "ofis-ceo" in c["args"]]
-        return [t for t in self.ceo_queue() + sent if "Selin'in duyurusu" in t and t.startswith(names.PREFIXES.SYSTEM)]
+        """The announcement notices: on the page, never a CEO turn."""
+        self.assertFalse([c for c in self.fake.calls() if "ofis-ceo" in c["args"]])
+        return [t for t in self.ceo_queue() + fakes.page_notices(self.durum) if "Selin'in duyurusu" in t and t.startswith(names.PREFIXES.SYSTEM)]
 
     def record(self, duyuru_id):
         return duyuru.load(self.durum, duyuru_id)

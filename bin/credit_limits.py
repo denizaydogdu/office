@@ -307,8 +307,8 @@ class CreditLimits:
         text = dil.t("API kredisinin {donem} sınırı doldu ({kullanilan} / {sinir}, gerçek para). Yeni kredi işleri "
                      "sırada bekliyor; çalışan işler sürüyor. {sahip_e} tek satırla söyle: karar kartı bekliyor.", cfg,
                      sahip_e=sahip.e(cfg), **fields) if full else \
-            dil.t("API kredisinin {donem} sınırının %80'i geçildi ({kullanilan} / {sinir}, gerçek para). {sahip_e} tek "
-                  "satırla söyle; bir şey durdurulmadı.", cfg, sahip_e=sahip.e(cfg), **fields)
+            dil.t("API kredisinin {donem} sınırının %80'i geçildi ({kullanilan} / {sinir}, gerçek para). Bir "
+                  "şey durdurulmadı.", cfg, **fields)
         self.ceo.enqueue(names.PREFIXES.SYSTEM + text,
                          f"credit-limit-{row['period']}-{row['key']}-{kind}-{int(row['limit'] * 100)}")
 

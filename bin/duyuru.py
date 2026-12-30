@@ -349,9 +349,7 @@ def notice(rec, cfg=None):
     if not rec.get("teslim"):
         head = dil.t("{sahip_in} duyurusu 0 oturuma iletildi (o an çalışan iş yoktu)", cfg, sahip_in=sahip_in)
     tail = (" " + dil.t("Süresi boyunca yeni başlayan işlerin sözleşmesine de eklenir.", cfg) if rec.get("bitis") else "")
-    return (SYSTEM_PREFIX + dil.t("{head}. Not: [[{not_}]].{tail} {sahip_e} tek satırla söyle; başka bir şey yapman "
-                                  "gerekmez. Duyuru:", cfg, head=head, not_=rec.get("not", "")[:-3], tail=tail,
-                                  sahip_e=sahip.dilde("e", cfg))
+    return (SYSTEM_PREFIX + dil.t("{head}. Not: [[{not_}]].{tail} Duyuru:", cfg, head=head, not_=rec.get("not", "")[:-3], tail=tail)
             + f"\n{alinti(rec.get('metin', ''), MAX_NOTICE_TEXT)}")
 
 

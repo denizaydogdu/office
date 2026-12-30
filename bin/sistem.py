@@ -751,9 +751,8 @@ class DomainKontrol:
             was = ", ".join(prev_ips) or "—"
             what = dil.t("{domain} DNS değişti: {eski} → {yeni}", cfg, domain=domain, eski=was,
                          yeni=detail.replace(",", ", "))
-        return names.PREFIXES.SYSTEM + dil.t("Sunucu odası ({proje}): {durum}. {sahip_e} tek satırla söyle; ofis hiçbir "
-                                             "şeyi değiştirmez, karar {sahip_in}.", cfg, proje=proje, durum=what,
-                                             sahip_e=sahip.dilde("e", cfg), sahip_in=sahip.dilde("in", cfg))
+        return names.PREFIXES.SYSTEM + dil.t("Sunucu odası ({proje}): {durum}. Ofis hiçbir şeyi değiştirmedi.", cfg,
+                                             proje=proje, durum=what)
 
     def run(self, stop_event, interval=600):
         """Checks when the last pass is older than DOMAIN_ARALIK_SN (looked at every `interval` seconds)."""

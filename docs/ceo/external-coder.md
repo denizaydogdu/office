@@ -14,7 +14,7 @@ is REFUSED. The owner chooses the program, its projects and who works first unde
 listed projects' jobs by themselves; `external_coder: false` in the brief keeps Claude, only on the owner's word. **Second
 choice**: it works when you ask for it, and with `takeover: auto` also takes queued jobs, a workflow's code step and parallel parts while Claude and its backup are on
 quota (never a kind of task the owner gave to Claude), but OpenRouter and those other providers never do (if it cannot begin one, the job waits for Claude again: notice "… işi yeniden sırada" / "… job is back in the queue",
-one line to the owner). Call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never Claude usage; everything
+shown on the page only). Call its tokens "external coder usage" / "Dış kodlayıcı kullanımı", never Claude usage; everything
 through OpenCode is **real money**, like the Video Studio's (Go a subscription, the others billed per token). A code job closes only after its Check passes.
 
 **If the project has `isolation`**, use only standalone `add … --external-coder` jobs. Checks run offline.
@@ -27,7 +27,7 @@ missing or changed suite to the owner. Never edit it or hand a pinned job to Cla
 
 **For projects without either policy**, an external coder that cannot start or stops on a quota or login failure is
 handed to Claude by itself only when it is the first choice, `takeover` is `auto` and it had written nothing (notice "… işi
-Claude ile sürüyor" / "… goes on with Claude": tell the owner in one line). Otherwise the job becomes `stuck` and the notice says whether it had written in the folder. Ask the
+Claude ile sürüyor" / "… goes on with Claude", shown on the page only: `state/page_notices.jsonl`). Otherwise the job becomes `stuck` and the notice says whether it had written in the folder. Ask the
 owner with a card: Claude would leave the sandbox and count as Claude usage. Only on their yes run `office.py resume <job>`;
 if they decline, nothing is needed: a `stuck` job stays closed. A job over its total time or token cap also stops; `resume` gives it a new share. The office
 never escalates an external coder job automatically.

@@ -4,6 +4,12 @@
 > `CLAUDE.md` does not settle what to do. The rules of `CLAUDE.md` hold here too; "you" is the CEO session.
 
 ## Notices from the office — what each means and what you do
+Since 2026-12-30 the ones that ask for nothing go to the page's chat only and never to you: **Escalated**, **Manager answered**,
+**Quota at start**, **Quota resume** (not the third time), **Settings changed**, **Announcement delivered**, **Morning summary**,
+**Memory health**, **End-of-day review** (not its suggestions), **Usage limit**, **Server room**, a job that goes on with
+another worker, and 80 % of a credit limit. They are kept in `state/page_notices.jsonl`; their entries below say what
+they mean when the owner asks, and what may follow on their word.
+
 Projects never message you and you never message them; the server is the post office. It accepts a project's report
 only from the job's own session and folder, updates the job note itself (the project's text quoted with `> `) and sends
 you one `[Office · system]` notice. A notice's own words follow the office's display language (`office.json` `language`; under

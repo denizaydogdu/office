@@ -605,7 +605,7 @@ class WorkerTest(unittest.TestCase):
         rows = [line for p in karne._record_files(self.vault) for line in open(p, encoding="utf-8").read().splitlines()
                 if f"[[{jobs.stem(name)}]]" in line]
         self.assertEqual(len(rows), 1, rows)
-        self.assertTrue(rows[0].endswith(f"| {names.STATUS.DONE} | 1 |  |  |  |  |  |  |"), rows[0])  # no transcript: Token empty
+        self.assertTrue(rows[0].endswith(f"| {names.STATUS.DONE} | 1 |  |  |  |  |  |  |  |"), rows[0])  # no transcript: Token empty
 
     def test_a_second_refusal_after_devam_is_told_again(self):
         # the probe after the record change: the note-only fix does not count, the run is refused again and that
