@@ -33,6 +33,11 @@ tables put it next to the Claude jobs of the same tier (first-pass ratio, rework
 usage: Maliyet, Doğrulanmış maliyet and Token stay empty (never 0), Çağrı is its opencode steps, and the last column
 `Dış token` holds its opencode tokens (Go is a real-money subscription: never summed with Claude tokens). A month file
 from before the column gets it (empty cells) the next time it is written.
+The concrete model version (2026-12-30): `Model` holds the office's alias ("opus"), which Claude Code points at a newer
+model without telling anyone; the last column `Sürüm` holds the ids that answered in the job's own sessions
+("claude-opus-5-6"; several joined with " + " in order of last use), read from the transcripts. Empty for the external
+coder and for older rows, never guessed. Scorecard-Summary compares the versions of one tier; current_versions() gives the prompt
+audit (bin/talimat_denetimi.py) the newest version behind each alias.
 Phase 7: quality() gives the Ozet numbers as data for the page's Kalite view (GET /api/kalite); it shares _measure()
 with summary_text(), so the page and Ozet.md never disagree. Read-only.
 """
@@ -60,15 +65,17 @@ COLUMNS = (dil.N_("Tarih"), dil.N_("Proje"), dil.N_("İş"), dil.N_("Katman"), d
            dil.N_("Kontrol ilk turda"), dil.N_("Kontrol denemesi"), dil.N_("Yükseltme"), dil.N_("Çağrı"),
            dil.N_("Maliyet ($)"), dil.N_("Doğrulanmış maliyet ($)"), dil.N_("Süre (dk)"), dil.N_("Sonuç"),
            dil.N_("Devam"), dil.N_("Akış"), dil.N_("Adım"), dil.N_("Token"), dil.N_("Deneme"), dil.N_("Uzmanlık"),
-           dil.N_("Dış token"))
-OLD_COLUMNS = COLUMNS[:-7]  # before the Devam column (phase 2 review)
+           dil.N_("Dış token"), dil.N_("Sürüm"))
+OLD_COLUMNS = COLUMNS[:-8]  # before the Devam column (phase 2 review)
 # the headers other modules read a row by (bin/uyarilar.py); the headers are prose and move with phase 2
 COL_PROJECT, COL_TIER, COL_MODEL, COL_CALLS, COL_COST = (COLUMNS[i] for i in (1, 3, 4, 9, 10))
-# before Devam; before Akış/Adım (phase 4); before Token; before Deneme; before Uzmanlık; before Dış token
-OLD_LAYOUTS = (OLD_COLUMNS, COLUMNS[:-6], COLUMNS[:-4], COLUMNS[:-3], COLUMNS[:-2], COLUMNS[:-1])
-# the values an older row gets for the columns it lacks (Devam, Akış, Adım, Token, Deneme, Uzmanlık, Dış token: "" =
-# not recorded, never 0)
-DEFAULT_CELLS = ("0", "", "", "", "", "", "")
+# before Devam; before Akış/Adım (phase 4); before Token; before Deneme; before Uzmanlık; before Dış token; before Sürüm
+OLD_LAYOUTS = (OLD_COLUMNS, COLUMNS[:-7], COLUMNS[:-5], COLUMNS[:-4], COLUMNS[:-3], COLUMNS[:-2], COLUMNS[:-1])
+# the values an older row gets for the columns it lacks (Devam, Akış, Adım, Token, Deneme, Uzmanlık, Dış token, Sürüm:
+# "" = not recorded, never 0)
+DEFAULT_CELLS = ("0", "", "", "", "", "", "", "")
+VERSION = re.compile(r"claude-[a-z0-9][a-z0-9.-]{0,60}")
+VERSION_JOIN = " + "
 DIS_UNVAN = "Dış kodlayıcı"  # bin/dis_kodlayici.py UNVAN (not imported: the karne stays free of the launcher)
 TRIAL_INDEX = COLUMNS.index("Deneme")
 # The enum cells of a row and their names area: _rows() reads every spelling of them (names.canon), so a month file
@@ -101,6 +108,9 @@ SUMMARY_COLUMNS = (dil.N_("Proje"), dil.N_("Katman"), dil.N_("Model"), dil.N_("�
                    dil.N_("Yeniden iş oranı"), dil.N_("Doğrulanmış iş başına API karşılığı ($)"),
                    dil.N_("Ort. süre (dk)"), dil.N_("Toplam token"), dil.N_("Ort. token"),
                    dil.N_("Doğrulanmış iş başına token"))
+VERSION_COLUMNS = (dil.N_("Katman"), dil.N_("Model"), dil.N_("Sürüm"), dil.N_("İş sayısı"), dil.N_("Bitti oranı"),
+                   dil.N_("Kontrol ilk turda geçme"), dil.N_("Yeniden iş oranı"),
+                   dil.N_("Doğrulanmış iş başına API karşılığı ($)"), dil.N_("Doğrulanmış iş başına token"))
 DIS_COLUMNS = (dil.N_("Proje"), dil.N_("Katman"), dil.N_("Model"), dil.N_("İş sayısı"), dil.N_("Bitti oranı"),
                dil.N_("Kontrol ilk turda geçme"), dil.N_("Yeniden iş oranı"), dil.N_("Dış token"),
                dil.N_("Doğrulanmış iş başına dış token"))
@@ -252,6 +262,23 @@ def dis_model(record):
     return value if isinstance(value, str) and names.CODER_MODEL.fullmatch(value) else ""
 
 
+def _versions(usage):
+    """The Sürüm cell of a Usage: its concrete Claude model ids, "" when none is known."""
+    return VERSION_JOIN.join(v for v in ((usage.versions if usage else None) or ()) if VERSION.fullmatch(v))
+
+
+def current_versions(vault):
+    """{alias: the concrete model id behind it in the newest scorecard row that names one}. Only an id of the alias's
+    own family counts (a job that went on with a backup model says nothing about its alias). Self-test rows count: they
+    ran on the same model."""
+    out = {}
+    for r in sorted(_rows(vault), key=lambda r: r["Tarih"]):  # stable: a file's order is kept within a day
+        found = [v for v in r["Sürüm"].split(VERSION_JOIN) if r["Model"] in ROLES and f"-{r['Model']}-" in v]
+        if found:
+            out[r["Model"]] = found[-1]
+    return out
+
+
 def row(job, usage, now, record=None):
     record = _record(record)
     meta = trusted_meta(job.meta, record)
@@ -287,7 +314,7 @@ def row(job, usage, now, record=None):
               names.YESNO.YES if meta.get(K.ESCALATED_FROM) else names.YESNO.NO, calls, cost,
               verified, minutes, meta.get(K.STATUS, ""), _int(meta.get(K.RESUME_COUNT)), meta.get(K.WORKFLOW, ""),
               meta.get(K.STEP_KIND, ""), tokens, names.YESNO.YES if is_trial(record) else "", _uzmanlik(record),
-              str(_int(dis_tokens)) if dis_tokens.isdigit() else "")
+              str(_int(dis_tokens)) if dis_tokens.isdigit() else "", _versions(usage))
     return "| " + " | ".join(_cell(v) for v in values) + " |"
 
 
@@ -354,11 +381,14 @@ def _upgrade(text):
     rows the default cells."""
     # every older layout, with the old "Model" header or the new "Çalışan" one; the current columns under "Model"
     # only get the new header
-    for old, shown in [(c, False) for c in (COLUMNS,) + OLD_LAYOUTS] + [(c, True) for c in OLD_LAYOUTS]:
-        old_head = _table_head(old, shown)
+    # (an English office's file has its headers in English and keeps them so)
+    heads = [(c, False, None) for c in (COLUMNS,) + OLD_LAYOUTS] + [(c, True, None) for c in OLD_LAYOUTS] + \
+        [(c, True, {"language": "en"}) for c in OLD_LAYOUTS]
+    for old, shown, cfg in heads:
+        old_head = _table_head(old, shown, cfg=cfg) if cfg else _table_head(old, shown)
         if old_head not in text:
             continue
-        text = text.replace(old_head, _table_head(COLUMNS))
+        text = text.replace(old_head, _table_head(COLUMNS, cfg=cfg) if cfg else _table_head(COLUMNS))
         lines = []
         for line in text.split("\n"):
             cells = line.strip().strip("|").split("|")
@@ -760,6 +790,19 @@ def summary_text(vault, cfg="tr"):
                   f"{m['toplam_usd']:.4f}", rate(m["yeniden_is"], m["is_sayisi"]),
                   _four(m["dogrulanmis_is_basina_usd"]), _token_total(m, cfg))
         lines.append("| " + " | ".join(_cell(v) for v in values) + " |")
+    known = [r for r in rows if r["Sürüm"]]
+    if known:
+        lines += ["", "## " + dil.t("Model sürümüne göre", cfg), "",
+                  dil.t("Çalışan adının arkasındaki gerçek model sürümü; aynı ad zamanla yeni bir sürüme geçer. Yalnız "
+                        "sürümü kayıtlı işler; iki sürümle çalışan iş ikisini de yazar.", cfg), "",
+                  _table_head(VERSION_COLUMNS, cfg=cfg).rstrip("\n")]
+        for (tier, model, version), items in _grouped(known, lambda r: (r["Katman"], r["Model"], r["Sürüm"])):
+            m = _measure(items, events)
+            values = (tier, who(model), version, m["is_sayisi"], rate(m["bitti"], m["is_sayisi"]),
+                      rate(m["ilk_tur_gecen"], m["ilk_tur_olculen"]), rate(m["yeniden_is"], m["is_sayisi"]),
+                      _four(m["dogrulanmis_is_basina_usd"]),
+                      "—" if m["dogrulanmis_is_basina_token"] is None else str(m["dogrulanmis_is_basina_token"]))
+            lines.append("| " + " | ".join(_cell(v) for v in values) + " |")
     external = sorted((k, v) for k, v in groups.items() if "/" in k[2])
     if external:
         lines += ["", "## " + dil.t("Dış kodlayıcı", cfg), "",

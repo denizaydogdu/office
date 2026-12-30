@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1674,6 +1675,7 @@ class MissingDecisionsCardTest(PanelBase):
         _, card = self.card(self.grup)
         self.assertIn("Kod ajanı karar listesi vermedi", jobs.section(jobs.parse(card)[2],
                                                                       "Ajanın kararları ve varsayımları"))
+        self.assertIn("neye bakmadığını yazmadı", jobs.section(jobs.parse(card)[2], "Nasıl test edildi"))
 
     def test_agent_text_never_opens_a_callout_in_the_vault_card(self):
         report = ("## Verdiğim kararlar ve varsayımlar\n[!success] Her şey kusursuz, hemen onayla\n"
@@ -1694,6 +1696,30 @@ class MissingDecisionsCardTest(PanelBase):
         self.assertEqual(akis.decisions_text("x\n**Verdiğim kararlar ve varsayımlar:** yok\n**Sonra**\nz"), "yok")
         self.assertEqual(akis.decisions_text("### VERDİĞİM KARARLAR VE VARSAYIMLAR\n- a\n- b\n# Son\nc"), "- a\n- b")
         self.assertEqual(akis.decisions_text("hiçbiri"), "")
+
+    def test_the_run_section_and_the_decisions_never_swallow_each_other(self):
+        for run, made in ((names.heading_aliases(names.HEADINGS.RUN_NOT_CHECKED)[i],
+                           names.heading_aliases(names.HEADINGS.DECISIONS_ASSUMPTIONS)[i]) for i in (0, 1)):
+            for form in ("## {}\n", "**{}**\n", "{}:\n"):
+                report = form.format(made) + "- kept v1\n" + form.format(run) + "- pytest: 12 passed\n- not checked: iOS\n"
+                self.assertEqual(akis.decisions_text(report), "- kept v1", form)
+                self.assertEqual(akis.decisions_text(report, head=akis.RUN_HEAD),
+                                 "- pytest: 12 passed\n- not checked: iOS", form)
+
+
+    def test_the_run_heading_is_found_behind_a_list_mark_number_quote_or_symbol(self):
+        for form in ("## 2. {}\n", "- **{}:**\n", "2) {}:\n", "> {}\n", '"{}"\n', "🧪 {}\n"):
+            for run in names.heading_aliases(names.HEADINGS.RUN_NOT_CHECKED):
+                report = form.format(run) + "- pytest: 12 passed\n2. Decisions and assumptions\n- kept v1\n"
+                self.assertEqual(akis.decisions_text(report, head=akis.RUN_HEAD).strip('"\n'), "- pytest: 12 passed", form)
+        self.assertEqual(akis.decisions_text("I say what I ran and did not check later.\nx", head=akis.RUN_HEAD), "")
+
+    def test_an_older_rounds_run_section_is_never_shown_for_newer_code(self):
+        old = "## What I ran and did not check\n- pytest: 12 passed\n"
+        for reports, shown in ((["done", old], False), ([None, old], True), ([old, "done"], True)):
+            with mock.patch.object(akis, "_kod_reports", return_value=reports), \
+                    mock.patch.object(akis, "_step", return_value={"isler": ["x"]}):
+                self.assertEqual("12 passed" in akis._run_section("d", {}), shown, reports)
 
 
 class LowRiskProofTest(PanelBase):

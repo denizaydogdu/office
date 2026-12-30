@@ -194,7 +194,10 @@ _CONTRACT_TEMPLATE = """This session was started by the office (Ofis) of {owner}
 _KOD_CONTRACT_TEMPLATE = """
 - This is a code job. Your <<DONE>> report must also contain a short section "<<DECISIONS_ASSUMPTIONS>>": the
   defaults you chose, what you treated as out of scope, and how you read requirements that conflicted or were unclear
-  ("yok" if there were none). Run the tests yourself before reporting."""
+  ("yok" if there were none). Run the tests yourself before reporting.
+- The same report must contain a short section "<<RUN_NOT_CHECKED>>", at most 6 bullet lines: what you ran and what came
+  out; what you did not or could not check, and why; which part of the change is hardest to undo. Never write that
+  something works when you did not see it."""
 _PLAN_CONTRACT_TEMPLATE = """
 - This is a planning job: read the project and report, change nothing. The folder is read-only for you; write a
   scratch file only in $TMPDIR. Your <<DONE>> report is the whole plan in the form the task asks for (not one
@@ -206,7 +209,8 @@ def _contract_names():
             "CHECK_FAILED": names.PREFIXES.CHECK_FAILED, "REVIEW_FINDINGS": names.PREFIXES.REVIEW_FINDINGS,
             "OWNER_ANSWER": names.PREFIXES.OWNER_ANSWER, "MANAGER_ANSWER": names.PREFIXES.MANAGER_ANSWER,
             "RESUME": names.PREFIXES.RESUME, "LESSONS": names.HEADINGS.LESSONS, "FRICTION": names.HEADINGS.FRICTION,
-            "DECISIONS_ASSUMPTIONS": names.HEADINGS.DECISIONS_ASSUMPTIONS, "DONE": names.REPORT_KINDS.DONE,
+            "DECISIONS_ASSUMPTIONS": names.HEADINGS.DECISIONS_ASSUMPTIONS,
+            "RUN_NOT_CHECKED": names.HEADINGS.RUN_NOT_CHECKED, "DONE": names.REPORT_KINDS.DONE,
             "STUCK": names.REPORT_KINDS.STUCK, "QUESTION": names.REPORT_KINDS.QUESTION,
             "REPORT_HEAD": names.VERDICTS.REPORT_HEAD}
 

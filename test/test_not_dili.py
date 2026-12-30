@@ -542,7 +542,7 @@ PINNED = {
         "paralel.merge_card": "207dab7b568ad86f",
         "studyo.kart_metni": "a31fc08fac4b79ae",
         "arge.kart_metni": "8095fe98310c4548",
-        "talimat_denetimi.kart_metni": "bd4f6c595fbf36d2",
+        "talimat_denetimi.kart_metni": "04f7a496c6ad124a",
         "akis.proof": "5a73878637ad1e0e",
         "akis.proof.none": "4c330673079a4be8",
         "akis.quiz": "297353f35d354db9",
@@ -595,7 +595,7 @@ PINNED = {
         "uzmanlik.not_metni.general": "62f29d919e055c4a",
     },
     "scorecard": {
-        "karne.records": "8bb97a909db15079",
+        "karne.records": "c7dfa8a9298c9222",
         "karne.summary_text": "0ba8c9a8fc40b108",
         "karne.summary_text.empty": "c44bdfa5af99db81",
         "karne.corrections": "d7ba42469e1e407c",

@@ -37,8 +37,10 @@ C = names.CONFIG
 # tokens = input + output + cache read + cache creation of the same calls (each call once, like cost and calls)
 # danisman_cagri / danisman_hata ({error_code: n}) / danisman_iterasyon: the advisor tool's calls, error results and
 # priced sub-inferences across the job's files (bin/danisman.py; each counted once by its id / message id)
+# versions: the concrete model ids that answered in the job's own sessions (never its helpers'), in order of last use:
+# the last one is the version the job ended on
 Usage = namedtuple("Usage", "cost calls unpriced session_id session_ids tokens danisman_cagri danisman_hata "
-                   "danisman_iterasyon", defaults=((), 0, 0, None, 0))
+                   "danisman_iterasyon versions", defaults=((), 0, 0, None, 0, ()))
 MAX_POLLS = 64  # 4 MB each: a very large backlog is finished on the next check
 RECORD_USD = 0.05
 RECORD_CALLS = 10
@@ -139,8 +141,15 @@ class UsageMeter:
             return None
         cost, calls, unpriced, tokens, seen = 0.0, 0, 0, 0, set()
         advisor_calls, advisor_errors, advisor_iter, anon_iter = set(), {}, {}, 0
+        versions = []
+        own = {f"{sid}.jsonl" for sid in ids}
         for path in self.files(job):
             reader = self._read(path)
+            if os.path.basename(path) in own:
+                for model in reader.model_by_msg.values():
+                    if model in versions:
+                        versions.remove(model)
+                    versions.append(model)
             advisor_calls |= reader.advisor_calls
             advisor_errors.update(reader.advisor_errors)
             advisor_iter.update(reader.advisor_iter_by_msg)
@@ -163,7 +172,7 @@ class UsageMeter:
         for code in advisor_errors.values():
             errors[code] = errors.get(code, 0) + 1
         return Usage(cost + base_cost(job), calls, unpriced, current or ids[-1], tuple(ids), tokens + base_tokens(job),
-                     len(advisor_calls), errors, sum(advisor_iter.values()) + anon_iter)
+                     len(advisor_calls), errors, sum(advisor_iter.values()) + anon_iter, tuple(versions))
 
 
 def advisor_fields(usage):

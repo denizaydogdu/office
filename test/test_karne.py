@@ -121,10 +121,10 @@ class KarneTest(unittest.TestCase):
         text = self.read(f"{REC}2026-11.md")
         self.assertIn("| Tarih | Proje | İş | Katman | Çalışan | Effort | Kontrol ilk turda | Kontrol denemesi | "
                       "Yükseltme | Çağrı | Maliyet ($) | Doğrulanmış maliyet ($) | Süre (dk) | Sonuç | Devam | Akış | Adım | Token | "
-                      "Deneme | Uzmanlık | Dış token |",
+                      "Deneme | Uzmanlık | Dış token | Sürüm |",
                       text)
         self.assertEqual(self.rows(), [f"| 2026-11-10 | blog | [[{jobs.stem(name)}]] | code | Kıdemli (opus) | high | yes | 1 "
-                                       "| no | 17 | 1.2340 | 1.2340 | 30 | done | 0 |  |  | 0 |  |  |  |"])
+                                       "| no | 17 | 1.2340 | 1.2340 | 30 | done | 0 |  |  | 0 |  |  |  |  |"])
         job = jobs.load(self.vault, name)
         self.assertEqual((job.meta[K.SCORECARD], job.meta[K.SPENT_USD], job.meta[K.CALLS]), ("written", "1.234", "17"))
 
@@ -176,7 +176,7 @@ class KarneTest(unittest.TestCase):
         self.process()
         [row] = self.rows(f"{REC}2026-12.md")
         self.assertIn("| 6 | 0.4000 |  |", row)
-        self.assertTrue(row.endswith("| cancelled | 0 |  |  |  |  |  |  |"), row)  # tokens unknown: empty, never 0
+        self.assertTrue(row.endswith("| cancelled | 0 |  |  |  |  |  |  |  |"), row)  # tokens unknown: empty, never 0
 
     def test_the_summary_is_generated_from_all_rows(self):
         a = self.finished(kontrol_deneme="1", kontrol_sonuc="gecti")
@@ -203,6 +203,27 @@ class KarneTest(unittest.TestCase):
         self.finished()
         self.process()
         self.assertIn("haiku → sonnet", self.read(f"{CHG}.md"))
+
+    def test_the_concrete_model_version_is_recorded_and_compared(self):
+        old, new, both = (self.finished(bitis=f"2026-11-{d}T19:08:20") for d in (10, 11, 12))
+        for name, versions in ((old, ("claude-opus-5-5",)), (new, ("claude-opus-5-6", "<bad|id>")),
+                               (both, ("claude-opus-5-5", "claude-opus-5-6"))):
+            self.usages[name] = budget.Usage(1.0, 5, 0, "x", tokens=100, versions=versions)
+        self.process()
+        cells = {r.split(" | ")[2]: r.rstrip(" |").split(" | ")[-1] for r in self.rows()}
+        self.assertEqual(cells, {f"[[{jobs.stem(old)}]]": "claude-opus-5-5", f"[[{jobs.stem(new)}]]": "claude-opus-5-6",
+                                 f"[[{jobs.stem(both)}]]": "claude-opus-5-5 + claude-opus-5-6"})
+        text = karne.summary_text(self.vault)
+        self.assertIn("## Model sürümüne göre", text)
+        self.assertIn("| code | Kıdemli (opus) | claude-opus-5-6 | 1 | %100 (1/1) |", text)
+        self.assertIn("## By model version", karne.summary_text(self.vault, {"language": "en"}))
+        self.assertEqual(karne.current_versions(self.vault), {"opus": "claude-opus-5-6"})
+
+    def test_a_backup_models_version_says_nothing_about_the_alias(self):
+        name = self.finished()
+        self.usages[name] = budget.Usage(1.0, 5, 0, "x", versions=("claude-sonnet-5-6",))
+        self.process()
+        self.assertEqual(karne.current_versions(self.vault), {})
 
     def test_cells_cannot_break_the_table(self):
         name = self.finished(model="a|b", effort="x\ny")
@@ -240,7 +261,7 @@ class KarneTest(unittest.TestCase):
         mine = [r for r in rows if f"[[{jobs.stem(name)}]]" in r]
         self.assertEqual(len(mine), 1)
         self.assertEqual(rows.index(mine[0]), 0, "replaced where it was, not appended")
-        self.assertTrue(mine[0].endswith("| 8 | 4.5000 | 4.5000 | 82 | done | 1 |  |  | 0 |  |  |  |"), mine[0])
+        self.assertTrue(mine[0].endswith("| 8 | 4.5000 | 4.5000 | 82 | done | 1 |  |  | 0 |  |  |  |  |"), mine[0])
         self.assertIn(f"[[{jobs.stem(other)}]]", rows[1])
         self.assertIn("toplam 2 iş", self.read(f"{SUM}.md"))
         self.assertIn("| blog | code | Kıdemli (opus) | 2 | %100 (2/2) |", self.read(f"{SUM}.md"))
@@ -263,7 +284,7 @@ class KarneTest(unittest.TestCase):
         self.finished()
         self.process()
         text = self.read(f"{REC}2026-11.md")
-        self.assertIn(" | Sonuç | Devam | Akış | Adım | Token | Deneme | Uzmanlık | Dış token |\n|" + "---|" * 21 + "\n", text)
+        self.assertIn(" | Sonuç | Devam | Akış | Adım | Token | Deneme | Uzmanlık | Dış token | Sürüm |\n|" + "---|" * 22 + "\n", text)
         self.assertIn("| [[eski-is]] | kolay | haiku | low | yok | 0 | hayır | 2 | 0.01 |  | 0 | tikandi | 0 |  |  |  |",
                       text)
         self.assertIn("toplam 2 iş", self.read(f"{SUM}.md"))
@@ -301,7 +322,7 @@ class KarneTest(unittest.TestCase):
         name = self.finished(akis="akis-1111-100000-blog", adim="2", adim_turu="plan-inceleme")
         self.process()
         [row] = self.rows()
-        self.assertTrue(row.endswith("| done | 0 | akis-1111-100000-blog | plan-review |  |  |  |  |"), row)
+        self.assertTrue(row.endswith("| done | 0 | akis-1111-100000-blog | plan-review |  |  |  |  |  |"), row)
         self.assertIn(f"[[{jobs.stem(name)}]]", row)
 
     def test_a_file_from_before_the_workflow_columns_is_upgraded_and_stays_readable(self):
@@ -316,10 +337,10 @@ class KarneTest(unittest.TestCase):
         self.finished(akis="akis-x", adim="3", adim_turu="kod")
         self.process()
         text = self.read(f"{REC}2026-11.md")
-        self.assertIn(" | Devam | Akış | Adım | Token | Deneme | Uzmanlık | Dış token |\n|" + "---|" * 21 + "\n", text)
+        self.assertIn(" | Devam | Akış | Adım | Token | Deneme | Uzmanlık | Dış token | Sürüm |\n|" + "---|" * 22 + "\n", text)
         self.assertIn("| [[eski-is]] | kolay | haiku | low | yok | 0 | hayır | 2 | 0.0100 |  | 0 | tikandi | 1 |  |  |  |  |",
                       text)
-        self.assertTrue(self.rows()[-1].endswith("| akis-x | code |  |  |  |  |"), self.rows()[-1])
+        self.assertTrue(self.rows()[-1].endswith("| akis-x | code |  |  |  |  |  |"), self.rows()[-1])
         self.assertIn("toplam 2 iş", self.read(f"{SUM}.md"))
 
     def test_a_file_from_before_the_token_column_is_upgraded_and_old_rows_have_no_tokens(self):
@@ -337,9 +358,9 @@ class KarneTest(unittest.TestCase):
         self.usages[name] = budget.Usage(0.5, 4, 0, "x", tokens=182400)
         self.process()
         text = self.read(f"{REC}2026-11.md")
-        self.assertIn(" | Adım | Token | Deneme | Uzmanlık | Dış token |\n|" + "---|" * 21 + "\n", text)
+        self.assertIn(" | Adım | Token | Deneme | Uzmanlık | Dış token | Sürüm |\n|" + "---|" * 22 + "\n", text)
         self.assertIn("| tikandi | 1 |  |  |  |  |", text)
-        self.assertTrue(self.rows()[-1].endswith("| 182400 |  |  |  |"), self.rows()[-1])
+        self.assertTrue(self.rows()[-1].endswith("| 182400 |  |  |  |  |"), self.rows()[-1])
         total = karne.quality(self.vault)["toplam"]
         self.assertEqual((total["toplam_token"], total["token_bilinen"], total["is_sayisi"]), (182400, 1, 2))
         self.assertEqual(jobs.load(self.vault, name).meta[K.SPENT_TOKENS], "182400")
@@ -531,7 +552,7 @@ class KarneTest(unittest.TestCase):
         self.assertEqual((old["Token"], old["Deneme"]), ("120", ""))
         self.assertEqual(karne.mark_trial(self.vault, "eski-is.md"), "isaretlendi")
         text = self.read(f"{REC}2026-11.md")
-        self.assertIn(" | Token | Deneme | Uzmanlık | Dış token |\n|" + "---|" * 21 + "\n", text)
+        self.assertIn(" | Token | Deneme | Uzmanlık | Dış token | Sürüm |\n|" + "---|" * 22 + "\n", text)
         self.assertIn("| tikandi | 1 |  |  | 120 | yes |  |", text)
         self.assertEqual(karne.mark_trial(self.vault, "eski-is.md"), "zaten")
         self.assertEqual(karne.mark_trial(self.vault, "yok.md"), "satir-yok")
@@ -574,13 +595,23 @@ class KarneTest(unittest.TestCase):
         self.assertEqual((old["Deneme"], old["Uzmanlık"]), ("", ""))
         self.assertEqual(karne.mark_trial(self.vault, "eski-is.md"), "isaretlendi")
         text = self.read(f"{REC}2026-11.md")
-        self.assertIn(" | Deneme | Uzmanlık | Dış token |\n|" + "---|" * 21 + "\n", text)
+        self.assertIn(" | Deneme | Uzmanlık | Dış token | Sürüm |\n|" + "---|" * 22 + "\n", text)
         self.assertIn("| 120 | yes |  |", text)
         new = self.finished(bitis="2026-11-10T19:40:00")
         karne.process_pending(self.vault, self.usage_of, now=lambda: NOW,
                               record_of=lambda job: {"uzmanlik": "backend"})
-        self.assertTrue(self.rows()[-1].endswith("|  | backend |  |"), self.rows()[-1])
+        self.assertTrue(self.rows()[-1].endswith("|  | backend |  |  |"), self.rows()[-1])
         self.assertEqual(karne.mark_trial(self.vault, "eski-is.md"), "zaten")
+
+
+class EnglishMonthFileTest(unittest.TestCase):
+    def test_an_english_offices_older_file_gets_the_version_column_in_english(self):
+        en = {"language": "en"}
+        cells = ["2026-11-09", "blog", "[[old]]"] + ["x"] * (len(karne.COLUMNS) - 4)
+        text = karne._upgrade(karne._table_head(karne.COLUMNS[:-1], cfg=en) + "| " + " | ".join(cells) + " |\n")
+        self.assertTrue(text.startswith(karne._table_head(karne.COLUMNS, cfg=en)), text)
+        self.assertTrue(text.endswith("| x |  |\n"), text)
+        self.assertEqual(karne._upgrade(text), text)
 
 
 class EnglishNamesTest(unittest.TestCase):
@@ -606,11 +637,11 @@ class EnglishNamesTest(unittest.TestCase):
 
     def test_english_month_files_and_enum_cells_are_read_next_to_the_turkish_ones(self):
         en = ("| 2026-12-01 | blog | [[en-is]] | code | opus | high | yes | 1 | no | 3 | 1.0000 | 1.0000 | 10 "
-              "| done | 0 |  | code-review | 100 |  | mobile |  |\n")
+              "| done | 0 |  | code-review | 100 |  | mobile |  |  |\n")
         en_trial = ("| 2026-12-02 | blog | [[en-deneme]] | easy | haiku | low | none | 0 | no | 1 | 0.0100 |  | 1 "
-                    "| stuck | 0 |  |  |  | yes | general |  |\n")
+                    "| stuck | 0 |  |  |  | yes | general |  |  |\n")
         tr = ("| 2026-11-30 | blog | [[tr-is]] | code | opus | high | yes | 1 | yes | 3 | 2.0000 | 2.0000 | 10 "
-              "| done | 0 |  |  | 50 |  | mobile |  |\n")
+              "| done | 0 |  |  | 50 |  | mobile |  |  |\n")
         self.put("Scorecard", "Records-2026-12.md", "# x\n\n" + self.head() + en + en_trial)
         self.put("Karne", "Kayitlar-2026-11.md", "# x\n\n" + self.head() + tr)
         rows = karne._rows(self.vault)
@@ -646,7 +677,7 @@ class EnglishNamesTest(unittest.TestCase):
                                                               "bitis": "2026-12-01T10:30:00"}, "")
         line = karne.row(job, None, NOW, ext)
         self.assertIn("| 4 |", line)
-        self.assertTrue(line.endswith("| 77 |"), line)
+        self.assertTrue(line.endswith("| 77 |  |"), line)
         self.assertEqual(karne.uzmanlik_title("mobile"), "Mobil")
         self.assertEqual(karne.uzmanlik_title("mobil"), "Mobil")
         self.assertEqual(karne.uzmanlik_title("x"), "x")

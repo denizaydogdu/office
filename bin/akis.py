@@ -1882,6 +1882,9 @@ DECISIONS_TITLE = names.label("AGENT_DECISIONS", "tr")
 QUIZ_TITLE = names.label("QUIZ", "tr")
 # the kod report's decisions heading, Turkish or English (names.HEADINGS.DECISIONS_ASSUMPTIONS in either language)
 DECISIONS_HEAD = re.compile(r"(?i)verdi[gğ]im\s+kararlar\s+ve\s+varsay[iı]mlar|decisions\s+and\s+assumptions")
+# behind any list mark, number, quote or symbol
+RUN_HEAD = re.compile(r"(?i)^[\W\d_]*(?:" + "|".join(
+    r"\s+".join(re.escape(w) for w in h.split()) for h in names.heading_aliases(names.HEADINGS.RUN_NOT_CHECKED)) + r")")
 DECISIONS_MAX = 1500
 
 
@@ -1918,20 +1921,21 @@ def _proof_section(data, level, cfg="tr"):
     return "\n".join(lines)
 
 
-def decisions_text(report, cfg="tr"):
-    """The "Verdiğim kararlar ve varsayımlar" section of a kod report (the contract of bin/launch.py), or "": from its
-    heading (any level, bold or plain, text after a colon kept) to the next heading; the contract's two other sections
+def decisions_text(report, cfg="tr", head=DECISIONS_HEAD):
+    """The "Verdiğim kararlar ve varsayımlar" section of a kod report (the contract of bin/launch.py), or "" (head: another
+    section of it, RUN_HEAD): from its heading (any level, bold or plain, text after a colon kept) to the next heading; the contract's two other sections
     (lessons, what held the worker up) end it in any heading form."""
     import hafiza  # lazy: the report's other headings
     lines = (report or "").splitlines()
     for i, line in enumerate(lines):
-        m = DECISIONS_HEAD.search(line)
+        m = head.search(line)
         if not m:
             continue
         rest = line[m.end():].strip(" *:#")
         out = [rest] if rest else []
         for nxt in lines[i + 1:]:
             if re.match(r"^\s{0,3}#{1,6}\s", nxt) or re.fullmatch(r"\s*\*\*[^*]{2,80}\*\*:?\s*", nxt) or \
+                    (RUN_HEAD if head is DECISIONS_HEAD else DECISIONS_HEAD).match(re.sub(r"^[\W\d_]+", "", nxt)) or \
                     hafiza.BASLIK.match(hafiza._katla(nxt)) or hafiza.ZORLUK_BASLIGI.match(hafiza._katla(nxt)):
                 break
             out.append(nxt)
@@ -1941,15 +1945,32 @@ def decisions_text(report, cfg="tr"):
     return ""
 
 
+def _kod_reports(durum_dir, state):
+    """The kod job's bitti reports, newest first."""
+    kod = _step(state, STEP.CODE)
+    if not kod:
+        return []
+    return [kontrol.load_report(durum_dir, n) for n in reversed(kod["isler"])] + \
+        [output_text(durum_dir, state["grup"], f) for f in reversed(kod.get("ciktilar") or [])]
+
+
+def _run_section(durum_dir, state, cfg="tr"):
+    """The kod agent's own words on what it ran and did not check, for the card's "Nasıl test edildi", quoted as data.
+    Only from the newest report: what an older round ran says nothing about the code after it."""
+    if _step(state, STEP.CODE) is None:
+        return ""
+    found = decisions_text(next((r for r in _kod_reports(durum_dir, state) if r), ""), cfg, RUN_HEAD)
+    if not found:
+        return "\n\n" + dil.t("- Kod ajanı neyi çalıştırdığını ve neye bakmadığını yazmadı.", cfg)
+    return "\n\n" + dil.t("- Kod ajanının sözleri: ne çalıştırdı, neye bakmadı, geri alması en zor kısım (veri, kanıt "
+                          "değil):", cfg) + "\n" + _quote(found, CARD_TEXT, cfg)
+
+
 def _decisions_section(durum_dir, state, cfg="tr"):
     """The card's "Ajanın kararları ve varsayımları": from the kod job's bitti reports, newest first (a later report
     after a review round may leave it out), quoted as data."""
     kod = _step(state, STEP.CODE)
-    texts = []
-    if kod:
-        texts += [kontrol.load_report(durum_dir, n) for n in reversed(kod["isler"])]
-        texts += [output_text(durum_dir, state["grup"], f) for f in reversed(kod.get("ciktilar") or [])]
-    for text in texts:
+    for text in _kod_reports(durum_dir, state):
         found = decisions_text(text, cfg)
         if found:
             return dil.t("Kod ajanının bitti raporundaki «Verdiğim kararlar ve varsayımlar» bölümü (ajanın kendi sözleri, "
@@ -2055,7 +2076,8 @@ def approval_card(cfg, durum_dir, state, job_name, now):
     body = (f"# {project} — {word}: {state['baslik']}\n\n"
             f"## {names.HEADINGS.QUESTION}\n{_risk_line(level, reasons, round_data, lang)}\n\n{blocked}"
             f"{question}\n\n"
-            f"## {head('HOW_TESTED')}\n{_tested_text(durum_dir, state, result, round_data, lang)}\n\n"
+            f"## {head('HOW_TESTED')}\n{_tested_text(durum_dir, state, result, round_data, lang)}"
+            f"{_run_section(durum_dir, state, lang)}\n\n"
             f"## {head('PROOF')}\n{_proof_section(round_data, level, lang)}\n\n"
             f"## {head('AGENT_DECISIONS')}\n{_decisions_section(durum_dir, state, lang)}\n\n"
             f"## {head('CHANGE_SUMMARY')}\n{change}\n\n"

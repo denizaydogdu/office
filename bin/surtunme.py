@@ -44,7 +44,7 @@ BOS = re.compile(r"^(?:yok|none|n/?a|nothing(?: (?:held me up|slowed me down|to 
 # the contract's other sections, in any heading form
 DIGER_BASLIK = re.compile(r"^\s{0,3}(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:" + "|".join(
     r"\s+".join(re.escape(w) for w in hafiza._katla(h).split())
-    for attr in (names.HEADINGS.DECISIONS_ASSUMPTIONS, names.HEADINGS.FILES_NOT_LISTED)
+    for attr in (names.HEADINGS.DECISIONS_ASSUMPTIONS, names.HEADINGS.RUN_NOT_CHECKED, names.HEADINGS.FILES_NOT_LISTED)
     for h in names.heading_aliases(attr)) + r")\s*(?:\*\*|__)?\s*(?::|$)")
 KARAR = re.compile(r"^\W*(?:" + "|".join(map(re.escape, names.spellings(names.VERDICTS, names.VERDICTS.HEAD))) + r")\W*:")
 

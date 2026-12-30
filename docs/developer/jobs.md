@@ -416,7 +416,10 @@ Projects never message the CEO directly and the CEO never messages them; the ser
   the frame is English while the quoted project text stays as written — data). You do not edit the job note for this; read it if
   you need detail, tell the owner in two plain sentences, and add the log entry (Vault rules). A `code` job's report
   contract (`bin/launch.py`, start and every resume) also requires a short "Decisions and assumptions" section
-  in its done report: the defaults it chose, what it treated as out of scope, how it read conflicting requirements. The same contract (a `code`-tier job and a workflow's code step, start and
+  in its done report: the defaults it chose, what it treated as out of scope, how it read conflicting requirements; and a
+  section "What I ran and did not check" (`HEADINGS.RUN_NOT_CHECKED`, 2026-12-30): what it ran, the changed part used
+  once in the running program when that needs no person, what it did not check and why, what is hardest to undo. The
+  external coder's contract asks for both too. The same contract (a `code`-tier job and a workflow's code step, start and
   every resume) allows parallel helpers (owner decision 2026-11-13): independent parts may go to at most 3 helpers (subagents)
   at once, each owning separate files; the session merges their work and runs the tests itself; helpers never commit,
   push or delete. Their calls already count toward the job's budget and call limit (bin/budget.py reads
@@ -970,7 +973,8 @@ on the first run, attempts, calls, cost, verified cost — four decimals —, du
 rounds, for a workflow step its workflow id and step kind: `Akış`, `Adım`, `Token` — empty for a row from
 before the column; an older month file gets the column, with empty cells, the next time it is written — and `Deneme`:
 "yes" for an office self-test, same upgrade rule — and `Uzmanlık`: the job's specialisation from the server
-record, same upgrade rule) and regenerates `Office/Scorecard/Scorecard-Summary.md` (project × tier × model). A job that went on with `resume` keeps one row:
+record, same upgrade rule; and last `Sürüm`: the concrete model ids that answered in the job's own sessions, from the
+transcripts, e.g. `claude-opus-5-6`; never a helper's, empty when unknown) and regenerates `Office/Scorecard/Scorecard-Summary.md` (project × tier × model). A job that went on with `resume` keeps one row:
 it is replaced in place when the job finishes again. Model/tier proposals are no longer yours to write: the server
 finds them in these rows and writes the cards itself (see "Model selection"); `Office/Scorecard/Mapping-Changes.md` gets its
 row from the server when the owner approves a mapping change.
@@ -1359,7 +1363,11 @@ cannot run slash commands, so the office runs it as one read-only Ar-Ge job.
 - **Trigger** — the permanent mapping (`eslem`) = each global tier's `model` and `advisor` plus each project override's
   `model` (`projects.<P>.tiers.<T>.model`), read from office.json each pass (`current_config`). A model pilot, the advisor
   pilot's arms, `advisor_pilot`, efforts, budgets and the quota fallback are not in it, so temporary changes never
-  trigger. `state/prompt_audit/son.json` holds the last audited mapping (its sha256 `imza`); the first pass ever only
+  trigger. **A new model version behind the same alias triggers too** (2026-12-30: `opus` moved from 5.5 to 5.6 unseen):
+  `karne.current_versions` reads the concrete id from the newest Scorecard rows, `son.json` `surumler` keeps the ids
+  seen per alias, and only an id never seen for an alias the mapping uses counts (a rollout that swings between two
+  versions brings one audit; an alias's first known version is its baseline). It is noticed when the first job on the
+  new version has its row. `state/prompt_audit/son.json` holds the last audited mapping (its sha256 `imza`); the first pass ever only
   stores it. A differing mapping that stayed the same for `BEKLE_SN` (60 s: one change set = one audit) with no open
   audit → ONE audit; `son.json` is updated when the audit is created, so it never repeats. This covers a plain yes on a
   model pilot result (bin/model_secimi.py), the advisor made permanent (bin/danisman.py) and a hand edit seen at start
@@ -1372,7 +1380,7 @@ cannot run slash commands, so the office runs it as one read-only Ar-Ge job.
   `ofis.add_job`: project `arge`, the configured tier and budget, specialisation `analysis`, no Check; record
   `prompt_audit: <id>` (records.TALIMAT) — the post office keeps it out of the Ar-Ge report path and withholds its
   done notice. The brief (Turkish, fits `launch.MAX_TASK`; roles collapse to a glob when long) lists the mapping and, by
-  absolute path, this repo's CLAUDE.md, `roles/*.json`, `roles/checklists/*.md`, the snapshots, docs/DEVELOPER.md (only if useful) and each
+  absolute path, this repo's CLAUDE.md, `docs/ceo/*.md`, `roles/*.json`, `roles/checklists/*.md`, the snapshots, docs/DEVELOPER.md (only if useful) and each
   registered project's CLAUDE.md / REVIEW.md that is a plain file inside its real folder (`launch.resolve_project`:
   never a forbidden project; never under the vault's root; a link out of the folder is dropped). The method: `Skill("claude-api",
   "prompt-audit")` when available, else the same checks by hand. Report: `## Bulgular` (`BULGU: file:line | pattern |

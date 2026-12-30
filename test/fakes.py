@@ -167,7 +167,7 @@ if args[:1] == ["stop"]:
         save()
     sys.exit(0)
 if args[:2] == ["--bg", "--name"]:
-    sid = "c0ffee00-1111-2222-3333-444455556666"
+    sid = str(__import__("uuid").uuid4()) if on("unique-sid") else "c0ffee00-1111-2222-3333-444455556666"
     if not os.path.exists(os.path.join(d, "no-agent-on-start")):
         agents.append({"pid": 1, "cwd": os.getcwd(), "kind": "background", "startedAt": 0, "sessionId": sid,
                        "name": args[2], "status": "busy"})

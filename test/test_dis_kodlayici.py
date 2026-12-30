@@ -1777,7 +1777,7 @@ class EnglishNamesTest(Base):
             text = dis._named(dis._CONTRACT_TEMPLATE) + dis._named(dis._KOD_CONTRACT_TEMPLATE)
         for name in ("[Office · check failed]", "[Office · review findings]", "[Office · owner's answer]",
                      "[Office · manager's answer · ...]", "[Office · resume]", "Lessons learned",
-                     "Decisions and assumptions", "office.py\n  report --kind", "REPORT: done", "REPORT: question"):
+                     "Decisions and assumptions", "What I ran and did not check", "office.py\n  report --kind", "REPORT: done", "REPORT: question"):
             self.assertIn(name, text)
         self.assertNotIn("<<", text)
         self.assertNotIn("RAPOR", text)  # the report head is names.VERDICTS.REPORT_HEAD too

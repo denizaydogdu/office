@@ -173,6 +173,10 @@ KOD_CONTRACT = f"""
 - This is a code job. Your {names.REPORT_KINDS.DONE} report must also contain a short section "{names.HEADINGS.DECISIONS_ASSUMPTIONS}": the
   defaults you chose, what you treated as out of scope, and how you read requirements that conflicted or were unclear
   ("yok" if there were none).
+- The same report must contain a short section "{names.HEADINGS.RUN_NOT_CHECKED}", at most 6 bullet lines: what you ran and
+  what came out (when the change is visible in the running program and it can start here without a person, start it
+  and use the changed part once, not only the tests); what you did not or could not check, and why; which part of the
+  change is hardest to undo. "Not checked" is a useful answer: never write that something works when you did not see it.
 - Parallel helpers: when the work has independent parts, you may give them to at most 3 helpers (subagents) at once.
   Each helper owns its own separate files (no two helpers edit the same file) and works directly in this same working
   folder (no worktree isolation, no clone or copy). You merge their work (check the combined files; no git merge) and

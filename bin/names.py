@@ -1242,6 +1242,7 @@ _area("HEADINGS", "headings", _flat(
     ("LESSONS_VERIFIED", "Lessons (verified)", "Dersler (doğrulanmış)"),  # the memory note (bin/hafiza.py)
     ("LESSONS_UNVERIFIED", "Lessons (unverified)", "Dersler (doğrulanmamış)"),
     ("DECISIONS_ASSUMPTIONS", "Decisions and assumptions", "Verdiğim kararlar ve varsayımlar"),
+    ("RUN_NOT_CHECKED", "What I ran and did not check", "Ne çalıştırdım, neye bakmadım"),
     ("FILES_NOT_LISTED", "Files not in the list", "Listede olmayan dosyalar"),
     ("FRICTION", "What held me up", "Beni zorlayanlar"),  # bin/surtunme.py
     ("REPORT_FAILED", "REPORT FAILED", "BİLDİRİM BAŞARISIZ"),

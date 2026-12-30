@@ -375,6 +375,10 @@ class LaunchTest(unittest.TestCase):
         self.assertIn(H.DECISIONS_ASSUMPTIONS, contract)
         for part in ("defaults you chose", "out of scope", "conflicted"):
             self.assertIn(part, contract)
+        # what was run and what was not checked (2026-12-30): asked for, so a gap is said instead of passed over
+        self.assertIn(H.RUN_NOT_CHECKED, contract)
+        self.assertIn("hardest to undo", contract)
+        self.assertNotIn(H.RUN_NOT_CHECKED, launch.contract("blog", "ofis-x", "genel"))
         # Step 3 (owner decision 2026-11-13): parallel helpers inside a kod job — at most 3, separate files, the session merges
         # and tests, helpers never commit, push or delete
         for part in ("at most 3 helpers", "own separate files", "run the tests yourself", "never commit, push or delete"):

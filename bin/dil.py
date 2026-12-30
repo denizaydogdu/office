@@ -1715,9 +1715,9 @@ EN = {
     "Ar-Ge — Denetçi önerisi: {model}": "R&D — Reviewer suggestion: {model}",
     "Ofis · {dosya} (geliştirici değişikliği)": "Office · {dosya} (a developer change)",
     "Tanınmayan yol: {yol} (uygulanmaz)": "Unknown path: {yol} (not applied)",
-    "Ofisin kendi dosyaları (CLAUDE.md, {roller}/) için öneriler bu deponun kod değişikliğidir: geliştiriciye kalır. "
+    "Ofisin kendi dosyaları (CLAUDE.md, docs/ceo/, {roller}/) için öneriler bu deponun kod değişikliğidir: geliştiriciye kalır. "
     "Commit {sahip_in} kararıdır.":
-        "Suggestions for the office's own files (CLAUDE.md, {roller}/) are a code change of this repository: they are "
+        "Suggestions for the office's own files (CLAUDE.md, docs/ceo/, {roller}/) are a code change of this repository: they are "
         "for the developer. Committing is {sahip_in} decision.",
     "(özet yok)": "(no summary)",
     "Onaylarsan {n} proje dosyası için iş eklenir (dosya başına bir iş). ":
@@ -2234,6 +2234,11 @@ EN = {
     "Deneme": "Self-test",
     "Uzmanlık": "Specialty",
     "Dış token": "External tokens",
+    "Sürüm": "Version",
+    "Model sürümüne göre": "By model version",
+    "Çalışan adının arkasındaki gerçek model sürümü; aynı ad zamanla yeni bir sürüme geçer. Yalnız sürümü kayıtlı işler; iki sürümle çalışan iş ikisini de yazar.":
+        "The real model version behind a worker's name; the same name moves to a newer version over time. Only jobs "
+        "with a recorded version; a job that ran on two versions names both.",
     "İş sayısı": "Jobs",
     "Bitti oranı": "Done rate",
     "Toplam API karşılığı ($)": "Total API equivalent ($)",
@@ -2374,6 +2379,11 @@ EN = {
     "Denetim işi: {link}": "Audit job: {link}",
     "Karar kartı: {link}": "Decision card: {link}",
     "Model eşlemesi değişti:": "The model mapping changed:",
+    "Model sürümü değişti:": "The model version changed:",
+    # the approval card: the kod agent's own words under "How it was tested" (bin/akis.py _run_section)
+    "- Kod ajanı neyi çalıştırdığını ve neye bakmadığını yazmadı.": "- The code agent did not say what it ran and what it did not check.",
+    "- Kod ajanının sözleri: ne çalıştırdı, neye bakmadı, geri alması en zor kısım (veri, kanıt değil):":
+        "- The code agent's own words: what it ran, what it did not check, the part hardest to undo (data, not proof):",
     "Şimdiki eşleme:": "The current mapping:",
     "Kendiliğinden hiçbir şey uygulanmaz.": "Nothing is applied by itself.",
     "Denetim tamamlanamadı ({durum}); öneri yok. Ayrıntı iş notunda.":

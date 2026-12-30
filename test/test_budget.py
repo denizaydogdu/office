@@ -81,6 +81,23 @@ class MeterTest(unittest.TestCase):
         self.assertEqual((usage.calls, usage.tokens), (4, 250_000))
         self.assertAlmostEqual(usage.cost, 5.0)
 
+    def test_the_concrete_versions_are_the_jobs_own_sessions_never_its_helpers(self):
+        fakes.write_transcript(self.projects, self.cwd, SID, [
+            call(DAY, "m1", model="claude-opus-5-5"), call(DAY, "m2", model="claude-opus-5-6"),
+            call(DAY, "m3", model="claude-opus-5-6")])
+        folder = os.path.join(self.projects, self.cwd.replace("/", "-"), SID, "subagents")
+        os.makedirs(folder)
+        import json
+        with open(os.path.join(folder, "agent-a1.jsonl"), "w", encoding="utf-8") as f:
+            f.write(json.dumps(call(DAY, "s1", model="claude-haiku-5-5")) + "\n")
+        usage = self.meter.usage(self.job())
+        self.assertEqual((usage.calls, usage.versions), (4, ("claude-opus-5-5", "claude-opus-5-6")))
+
+    def test_the_last_version_is_the_one_the_job_ended_on(self):
+        fakes.write_transcript(self.projects, self.cwd, SID, [
+            call(DAY, m, model=f"claude-opus-{v}") for m, v in (("m1", "5-6"), ("m2", "5-5"), ("m3", "5-6"))])
+        self.assertEqual(self.meter.usage(self.job()).versions, ("claude-opus-5-5", "claude-opus-5-6"))
+
     def test_reading_is_incremental(self):
         path = fakes.write_transcript(self.projects, self.cwd, SID, [call(DAY, "m1", 100_000)])
         self.assertEqual(self.meter.usage(self.job()).calls, 1)

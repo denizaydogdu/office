@@ -235,7 +235,7 @@ steps count as one entry in the project's queue.
   notice ("akışı onay bekliyor"). **Evidence first, the summary last** — its sections in order: **Question** (short; starts
   with the risk: "Risk: yüksek — <reasons>", and whether the deep review ran) → **Nasıl test edildi** (the Check
   command, exit code, duration, when it last passed, the end of its output, one line on the reviewers / hakem / security
-  reviewer) → **Kontrol neyi kanıtladı / kanıtlamadı** (the hakem's two short lists, see the review panel; "Bu iş için
+  reviewer, then the code agent's own section "What I ran and did not check" quoted as data, or that it wrote none) → **Kontrol neyi kanıtladı / kanıtlamadı** (the hakem's two short lists, see the review panel; "Bu iş için
   değerlendirilemedi" when missing, a low-risk skip said so) → **Ajanın kararları ve varsayımları** (the code job's
   done report section "Decisions and assumptions", quoted as data; "Kod ajanı karar listesi vermedi" when it is
   missing) → **Değişiklik özeti** (`git diff --stat`) → **İnceleme** (verdict, executor, rounds, findings) →

@@ -583,6 +583,7 @@ class SessionTranscript:
         self.unpriced_by_date = {}    # day -> calls of models without a known price
         self._msg_cost = {}           # message id -> usd, for attributing a call's cost to its tool
         self.calls_by_msg = {}        # message id -> usd of the call, None when unpriced (cross-file de-dup)
+        self.model_by_msg = {}        # message id -> the concrete model id that answered ("claude-opus-5-6")
         self.anon_calls = self.anon_unpriced = 0  # calls without a message id (never de-duplicated)
         self.anon_cost = 0.0
         self.tokens_by_msg = {}       # message id -> tokens of the call (input + output + cache read + cache creation)
@@ -677,6 +678,7 @@ class SessionTranscript:
                 if msg_id is not None:
                     self.calls_by_msg[msg_id] = None if cost is None else cost["total"]
                     self.tokens_by_msg[msg_id] = total
+                    self.model_by_msg[msg_id] = model
                 else:
                     self.anon_tokens += total
                     self.anon_calls += 1

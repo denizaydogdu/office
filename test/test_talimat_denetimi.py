@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "bin"))
 sys.path.insert(0, HERE)
 import fakes  # noqa: E402,F401
 import jobs  # noqa: E402
+import karne  # noqa: E402
 import kontrol  # noqa: E402
 import launch  # noqa: E402
 import names  # noqa: E402
@@ -130,6 +131,64 @@ class TriggerTest(Base):
         self.cfg[CT][T.CODE][CT.ADVISOR] = "fable"  # danisman.answer on a successful result
         w.kontrol()
         self.assertEqual(self.audits()[0]["fark"], [f"{T.CODE} danışman: yok → fable"])
+
+    def ran_on(self, day, model, version):
+        """A finished job's scorecard row that ran on this concrete version."""
+        path = os.path.join(self.vault, karne.FOLDER, f"{names.NOTE_PREFIXES.RECORDS}2026-11.md")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        cells = dict.fromkeys(karne.COLUMNS, "")
+        cells.update({"Tarih": f"2026-11-{day}", "Proje": "blog", "İş": f"[[is-{day}]]", "Katman": T.CODE,
+                      "Model": karne.worker(model), "Sürüm": version})
+        head = "" if os.path.exists(path) else karne._table_head(karne.COLUMNS)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(head + "| " + " | ".join(cells.values()) + " |\n")
+
+    def test_a_new_version_behind_the_same_alias_triggers_one_audit(self):
+        w = self.worker()
+        self.baseline(w)
+        self.ran_on(11, "opus", "claude-opus-5-5")
+        w.kontrol()
+        w.kontrol()
+        self.assertEqual(self.added, [], "the first known version is the baseline")
+        self.assertEqual(td.gorulen_surumler(td.son(self.durum)), {"opus": ["claude-opus-5-5"]})
+        self.ran_on(12, "opus", "claude-opus-5-5 + claude-opus-5-6")
+        w.kontrol()
+        w.kontrol()
+        [item] = self.audits()
+        self.assertEqual((item["neden"], item["fark"]), ("surum", ["opus sürümü: claude-opus-5-5 → claude-opus-5-6"]))
+        self.assertIn("Model sürümü değişti:\n- opus", self.added[0]["brief"][names.BRIEF_KEYS.GOAL])
+        self.finish(item["is"], text="## Bulgular\nyok\n## Önerilen değişiklikler\nyok\n## Özet\nTamam.")
+        w.kontrol()
+        self.assertIn("The model version changed:", td.metin(dict(self.audits()[0]), {"language": "en"}))
+        self.assertIn("opus version: claude-opus-5-5", td.metin(dict(self.audits()[0]), {"language": "en"}))
+        # a rollout goes back and forth between two versions: no second audit
+        self.ran_on(13, "opus", "claude-opus-5-5")
+        w.kontrol()
+        self.ran_on(14, "opus", "claude-opus-5-6")
+        w.kontrol()
+        self.assertEqual(len(self.audits()), 1)
+
+    def test_a_version_of_an_alias_no_tier_uses_never_triggers(self):
+        w = self.worker()
+        self.ran_on(11, "haiku", "claude-haiku-5")
+        self.baseline(w)
+        self.ran_on(12, "haiku", "claude-haiku-5-5")
+        w.kontrol()
+        w.kontrol()
+        self.assertEqual(self.added, [])
+
+    def test_a_record_from_before_the_versions_only_gets_its_baseline(self):
+        w = self.worker()
+        self.baseline(w)
+        path = os.path.join(td._root(self.durum), td.SON)
+        old = {k: v for k, v in td.son(self.durum).items() if k != "surumler"}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(old, f)
+        self.ran_on(12, "opus", "claude-opus-5-6")
+        w.kontrol()
+        w.kontrol()
+        self.assertEqual(self.added, [])
+        self.assertEqual(td.son(self.durum)["surumler"], {"opus": ["claude-opus-5-6"]})
 
     def test_a_hand_edit_seen_at_startup_triggers(self):
         self.baseline(self.worker())
@@ -535,7 +594,7 @@ class PostOfficeTest(unittest.TestCase):
 class OfficeFilesTest(unittest.TestCase):
     def test_the_role_checklists_are_audited_too(self):
         paths = [os.path.relpath(p, td.ROOT) for p in td.ofis_dosyalari({})]
-        for want in ("CLAUDE.md", os.path.join("roles", "backend.json"), os.path.join("roles", "checklists", "backend.md")):
+        for want in ("CLAUDE.md", os.path.join("docs", "ceo", "notices.md"), os.path.join("roles", "backend.json"), os.path.join("roles", "checklists", "backend.md")):
             self.assertIn(want, paths)
 
 
