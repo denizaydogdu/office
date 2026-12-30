@@ -5,13 +5,14 @@ This is the reference for anyone who changes code in this repository. Start with
 detailed document for the part you touch.
 
 `CLAUDE.md` is the **CEO session's** rule set only (who talks to it, jobs, notices, decisions, limits). It is loaded on
-every CEO turn, so it stays short. Everything about how the office is built — the server, the post office, the review
+every CEO turn, so it stays short: rules that must hold before anything is read stay in it, the details of one subject are
+a guide in [`ceo/`](ceo) that `CLAUDE.md` tells the CEO to read first. Everything about how the office is built — the server, the post office, the review
 panel, the page, the 3D scene, the NPCs, the API fields, the files — lives here and in [`developer/`](developer). Some
 sections were moved over from `CLAUDE.md`, so in them "you" is the CEO session. Dated remarks such as "owner decision
 2026-11-27" record when and why a behaviour was chosen; they are history, not instructions.
 
 **Keeping the two in step.** A change that alters what the CEO must do (a new notice, a new command, a new rule)
-updates `CLAUDE.md` (the short rule) **and** the matching section here (the full behaviour). A change that only alters
+updates `CLAUDE.md` or its guide in `ceo/` (the short rule) **and** the matching section here (the full behaviour). A change that only alters
 internals updates this reference only.
 
 ## Office 1.0

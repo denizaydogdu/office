@@ -63,6 +63,7 @@ CLAUDE.md) to make the office start CEO sessions over and over. So neither force
 ZORLA_ARALIK seconds of the last successful rotation with reason "elle" or "talimat"; the flag file is kept and a changed
 hash stays different, so the rotation happens on the first delivery after that.
 """
+import glob
 import hashlib
 import json
 import os
@@ -141,12 +142,19 @@ def rotation_settings(cfg):
 
 
 def talimat_ozeti(root):
-    """The SHA-256 (hex) of <root>/CLAUDE.md, or None when it cannot be read."""
+    """The SHA-256 (hex) of <root>/CLAUDE.md and the CEO's guides docs/ceo/*.md, or None when one cannot be read (a CEO
+    that read a guide keeps that text, so a changed guide needs a fresh session too)."""
+    digest = hashlib.sha256()
+    guides = sorted(glob.glob(os.path.join(glob.escape(root), "docs", "ceo", "*.md")))
     try:
-        with open(os.path.join(root, "CLAUDE.md"), "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()
+        for path in [os.path.join(root, "CLAUDE.md"), *guides]:
+            with open(path, "rb") as f:
+                text = f.read()
+            # name and length first: a renamed guide or text moved between two files is a change too
+            digest.update(f"{os.path.relpath(path, root)}\0{len(text)}\0".encode("utf-8", "surrogateescape") + text)
     except OSError:
         return None
+    return digest.hexdigest()
 
 
 def _office_tz(cfg):

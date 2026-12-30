@@ -14,11 +14,12 @@ describe any limits in the relevant guide. Preserve the original release evidenc
 - [`docs/DEVELOPER.md`](docs/DEVELOPER.md) — the developer reference: an index of the detailed documents in
   [`docs/developer/`](docs/developer) (jobs, the post office and dispatcher, workflows and the review panel, the
   page, the 3D scene, server internals, security) and a table of what the files are for.
-- [`CLAUDE.md`](CLAUDE.md) — the CEO session's rule set. It is loaded on every CEO turn, so it stays short; the full
+- [`CLAUDE.md`](CLAUDE.md) — the CEO session's rule set. It is loaded on every CEO turn, so it stays short (a test holds it under 260 lines); its details are
+  the guides in [`docs/ceo/`](docs/ceo), which the CEO reads when their subject comes up; the full
   behaviour lives in `docs/`.
 
 **Keep the two in step.** A change that alters what the CEO must do (a new notice, a new command, a new rule) updates
-`CLAUDE.md` with the short rule **and** the matching section in `docs/developer/` with the full behaviour. A change
+`CLAUDE.md` (or its guide in `docs/ceo/`) with the short rule **and** the matching section in `docs/developer/` with the full behaviour. A change
 that only alters internals updates the reference only. After a `CLAUDE.md` change, a running office picks it up with
 `python3 bin/office.py ceo-renew`.
 

@@ -49,7 +49,8 @@ A message the page delivers at once, without the queue, needs no mark: nothing s
 `bin/durable.py` puts a record on the disk before it replaces the old one, so a power cut leaves the old or the new
 text. `bin/bozuk.py` looks for records that are damaged all the same, at the start of every tick. A file the system
 refuses to read for now is neither damaged nor missing: nothing starts from it, nothing is written over it, and the next
-tick tries again. `test/test_kesinti.py` stops the office at each of these points; the
+tick tries again. `test/test_kesinti.py` stops the office at each of these points, `test/test_rastgele.py` kills it at random ones
+  inside random orders of events (`OFIS_RASTGELE=200` for a longer hunt, `OFIS_TOHUM=<n>` for one order again); the
 damaged files in it are emptied or cut by hand, a real power cut has not been tried.
 
 ### Diagnosing gaps in history
@@ -158,7 +159,8 @@ office's port and under the same one-server lock.
   `/api/state.ceo.baglam_token` is the current context size.
   **Forced rotation**: `python3 bin/office.py ceo-renew` writes the flag `state/ceo-renew`; the next delivery to an
   idle or dormant CEO rotates with reason `elle` ("elle istendi"), also when `ceo_rotation` is off; the flag is removed
-  once a CEO session was started. Use it after CLAUDE.md or the message protocol changed. A fresh session also gets
+  once a CEO session was started. Use it after the message protocol changed; a changed
+  `CLAUDE.md` or `docs/ceo/*.md` is noticed by itself (`ceo.talimat_ozeti`, reason "talimat"). A fresh session also gets
   the owner's name in its system text (`ceo.ceo_system_prompt`, office.json `owner_name`).
 - **Autostart at login** (macOS LaunchAgent, `bin/autostart.py`): `python3 bin/autostart.py install` writes
   `~/Library/LaunchAgents/local.office.server.plist` (the installing python and `bin/server.py` by absolute path, this

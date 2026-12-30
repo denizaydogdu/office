@@ -366,6 +366,32 @@ class TalimatTest(Base):
         self.write_md("# Ofis — yeni kurallar\n")
         self.assertEqual(self.ctl.rotation_reason(OLD), "talimat")
 
+    def test_a_changed_guide_of_the_ceo_is_noticed_too(self):
+        guides = os.path.join(self.root, "docs", "ceo")
+        os.makedirs(guides)
+        path = os.path.join(guides, "notices.md")
+        self.record(talimat_ozeti=ceo.talimat_ozeti(self.root))
+        for text, reason in (("# a", "talimat"), ("# a", None), ("# b", "talimat")):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            self.assertEqual(self.ctl.rotation_reason(OLD), reason)
+            self.record(talimat_ozeti=ceo.talimat_ozeti(self.root))
+
+    def test_the_hash_sees_names_and_boundaries_and_takes_the_folder_literally(self):
+        root = os.path.join(self.root, "a[1]")
+        guides = os.path.join(root, "docs", "ceo")
+        os.makedirs(guides)
+        seen = set()
+        for files in ({"a.md": "xy"}, {"b.md": "xy"}, {"a.md": "x", "b.md": "y"}, {"a.md": "xy", "b.md": ""}):
+            for name in os.listdir(guides):
+                os.remove(os.path.join(guides, name))
+            for path, text in [(os.path.join(root, "CLAUDE.md"), "# rules"),
+                               *((os.path.join(guides, n), t) for n, t in files.items())]:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            seen.add(ceo.talimat_ozeti(root))
+        self.assertEqual(len(seen), 4)
+
     def test_changed_claude_md_rotates_once_with_reason_talimat(self):
         self.record(talimat_ozeti=ceo.talimat_ozeti(self.root))
         self.write_md("# Ofis — yeni kurallar: [Sahip · karar cevabı]\n")

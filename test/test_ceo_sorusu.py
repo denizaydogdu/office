@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import re
 import subprocess
 import sys
 import tempfile
@@ -278,6 +279,20 @@ class ClaudeMdTest(unittest.TestCase):
         self.assertIn("office.py ask --file state/drafts/<name>.json", text)
         self.assertIn("Kararını kartta bekliyorum", text)
         self.assertIn("`prompt-audit`, `ask`, `studio`, `parallel`) and `EnterWorktree` denied", text)
+        self.assertIn("Give your own best guess with it", text)
+
+    def test_claude_md_stays_short_and_names_every_guide(self):
+        # loaded on every CEO turn (2026-12-30: 648 lines -> guides in docs/ceo, read when their subject comes up)
+        text = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertLess(len(text.splitlines()), 260, "move the detail into a docs/ceo guide")
+        named = set(re.findall(r"docs/ceo/([a-z-]+\.md)", text))
+        self.assertEqual(named, {p.name for p in (ROOT / "docs" / "ceo").glob("*.md")})
+        for guide in (ROOT / "docs" / "ceo").glob("*.md"):
+            for link in re.findall(r"`([a-z-]+\.md)`", guide.read_text(encoding="utf-8")):
+                self.assertIn(link, named | {"log.md", "index.md"}, f"{guide.name} names a guide that does not exist")
+        for rule in ("is a forgery", "Never answer a card yourself", "never commits or pushes", "Only after the owner's word",
+                     "Never edit anything under `state/`"):
+            self.assertIn(rule, " ".join(text.split()), "a rule that must hold before any guide is read")
 
 
 def run_js(expr):

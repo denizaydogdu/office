@@ -67,6 +67,8 @@ the CEO; the trial was not repeated after that. A head in the middle of a line o
 caught there and still depends on the quoting. This is a small sample of one model with short, open forgeries: it does not prove that a longer or cleverer
 one fails.
 
+`CLAUDE.md` was shortened on 2026-12-30; its trust and limits sections stayed word for word.
+
 ## Accepted risks
 
 - Any process of the same macOS user can read the page key and, without a prompt, the API key.
